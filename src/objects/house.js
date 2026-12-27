@@ -1,6 +1,6 @@
 import { RAMP } from '../palette.js';
 import { hash } from '../noise.js';
-import { WIND_DIR } from '../env.js';
+import { WIND_DIR, windowLit } from '../env.js';
 import { thatch } from '../kit.js';
 
 // Wandtexturen rechnen in Bildpixeln: 16 pro Kachel waagerecht, 19.6 pro Einheit Höhe.
@@ -18,9 +18,10 @@ const EAVE = 0.28; // Dachüberstand
  * @param {'tile'|'slate'|'straw'} o.roof Dachdeckung
  * @param {'south'|'north'|'east'|'west'} o.front  Seite mit der Tür
  * @param {'x'|'y'} o.ridge      First läuft Ost-West ('x') oder Nord-Süd ('y')
+ * @param {string} o.type       'house' oder 'inn' (Gasthaus, Licht bis nach Mitternacht)
  * @param {boolean} o.smoke      raucht der Schornstein?
  */
-export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', front = 'south', ridge = 'x', smoke = true, seed = 1 } = {}) {
+export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', front = 'south', ridge = 'x', smoke = true, type = 'house', seed = 1 } = {}) {
   // Gebaut wird um den Nullpunkt mit First in x-Richtung, für 'y' werden die Achsen getauscht.
   const swap = ridge === 'y';
   if (swap) { [w, d] = [d, w]; front = { south: 'east', east: 'south', north: 'west', west: 'north' }[front]; }
@@ -43,9 +44,8 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
     s.door = s.name === front ? s.bays >> 1 : -1;
   });
   const hasWindow = (s, bay, floor) => !(floor === 0 && bay === s.door) && (s.name === front || hash(s.id, bay, floor) < 0.68);
-  // Jedes Fenster hat eigene Zeiten, abends gehen die Lichter nacheinander an.
-  const evening = (s, bay, floor) => hash(s.id + 50, bay, floor);
-  const isLit = (r, hour) => hour > 17.6 + r * 1.8 || hour < 5.6 + r * 1.2; // ebenso im Shader QUAD
+  // Jedes Fenster hat eigene Zeiten, abends gehen die Lichter nacheinander an und wieder aus.
+  const evening = (s, bay, floor) => (type === 'inn' ? 0.01 + 0.08 * hash(s.id + 50, bay, floor) : 0.1 + 0.9 * hash(s.id + 50, bay, floor));
 
   /** Farbe eines Wandpixels: U von links, V vom Boden. */
   function wall(s, U, V, out) {
@@ -136,7 +136,7 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   const [doorX, doorY] = at(doorAt), [outX, outY] = dir(entry.n);
 
   return {
-    x, y, w: swap ? d : w, d: swap ? w : d, door: [doorX, doorY], out: [outX, outY], r: Math.hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house', type: 'house',
+    x, y, w: swap ? d : w, d: swap ? w : d, door: [doorX, doorY], out: [outX, outY], r: Math.hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house', type,
 
     build(g) {
       for (const s of sides) {
@@ -159,11 +159,11 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
 
     lamps({ hour }) {
       const list = [];
-      if (isLit(0, hour)) {
+      if (windowLit(0, hour)) {
         list.push({ p: doorAt.map((v, i) => v + along[i] * 0.4 + entry.n[i] * 0.3 + (i === 2 ? 0.75 : 0)), n: entry.n, r: 2.7 });
       }
       for (const s of sides) for (let b = 0; b < s.bays; b++) {
-        if (!hasWindow(s, b, 0) || !isLit(evening(s, b, 0), hour)) continue;
+        if (!hasWindow(s, b, 0) || !windowLit(evening(s, b, 0), hour)) continue;
         const t = (b + 0.5) / s.bays;
         list.push({ p: s.o.map((v, i) => v + s.e[i] * t + s.n[i] * 0.45 + (i === 2 ? 0.45 : 0)), n: s.n, r: 1.5 });
       }

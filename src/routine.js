@@ -1,0 +1,132 @@
+// Tagesablauf: wer auf der Insel wohnt, was er wann tut und wo die Orte dafür liegen.
+import { villager } from './objects/villager.js';
+import { VILLAGE } from './plan.js';
+import { hash, rng } from './noise.js';
+
+const STEP = 0.25; // Punktabstand der Wege in Kacheln
+
+/**
+ * Ein Ort, an dem man sich aufhält.
+ * @typedef {object} Place
+ * @property {number[]} node    Anschluss ans Wegenetz, meist eine Haustür
+ * @property {number[][]} leg   Punkte vom Anschluss bis zum Standplatz
+ * @property {boolean} inside   dort ist man unsichtbar, etwa im Haus
+ * @property {string} act       Tätigkeit: 'sit', 'hoe', 'fish' oder nichts
+ * @property {number[]} face    Blickrichtung
+ * @property {number[][]} spots zwischen diesen Punkten geht man hin und her
+ * @property {object} vessel    Boot, das man hier besteigt
+ */
+
+/** Bevölkert die Insel. stand stellt einen Punkt auf Boden, Brücke oder Steg. */
+export function populate(plan, land, stand, seed) {
+  const rand = rng(seed * 13 + 5), { buildings, posts, harbor } = plan, people = [], ways = new Map();
+  const off = (p, dir, s) => [p[0] + dir[0] * s, p[1] + dir[1] * s];
+  let count = 0;
+  const place = (o) => ({ leg: [], id: count++, ...o });
+
+  const indoors = new Map(buildings.map((b) => [b, place({ node: b.door, inside: true })]));
+  const doorsteps = new Map(buildings.map((b) => [b, place({ node: b.door, leg: [off(b.door, b.out, 1.1)], face: b.out })]));
+
+  // --- Markt: vor und hinter den Ständen, am Brunnen ---
+  const ring = (a) => { const i = Math.round(a / (Math.PI / 6) + 12) % 12; return land.ring[i]; }, polar = (a, q) => [Math.cos(a) * q, Math.sin(a) * q];
+  const counters = posts.stalls.map((a) => place({ node: ring(a + 0.55), leg: [polar(a + 0.44, 3.2), polar(a + 0.32, 4.05), polar(a, 3.85)], face: polar(a, -1) }));
+  const market = [
+    ...posts.stalls.flatMap((a) => [-0.17, 0.17].map((k) => place({ node: ring(a), leg: [polar(a + k, 2.6)], face: polar(a, 1) }))),
+    ...[0.2, 1.6, 3.6, 4.7].map((a) => place({ node: ring(a), leg: [polar(a, 1.2)], face: polar(a, -1) })),
+  ];
+  // --- Gasthaus: Bänke vor der Tür, sonst die Stube ---
+  const { inn } = posts, across = [inn.out[1], -inn.out[0]], front = (s, t) => off(off(inn.door, across, s), inn.out, t);
+  const seats = [];
+  for (const k of [0.35, -0.35]) for (const s of [1.75, -1.75]) for (const t of [1.25, 0.35]) {
+    const way = t > 1 ? [front(0, 1.1), front(s + k, 1.75)] : [front(0, 1.1), front(Math.sign(s) * 0.85, 0.4)];
+    seats.push(place({ node: inn.door, leg: [...way, front(s + k, t)], act: 'sit', face: inn.out.map((v) => (t > 1 ? -v : v)) }));
+  }
+  // --- Steg: Angeln am Ende ---
+  const deck = (s, t) => off(off(harbor.from, [harbor.out[1], -harbor.out[0]], s), harbor.out, t), L = harbor.length;
+  const anglers = [-0.7, 0.1, 0.9].map((s) => place({ node: plan.gate.door, leg: [deck(0, L * 0.5), deck(0, L + 0.5), deck(s, L + 1.25)], act: 'fish', face: harbor.out }));
+
+  const groups = { market, pub: seats, pier: anglers };
+
+  /** Weg zwischen zwei Orten als dichte Punktfolge, null ohne Verbindung. */
+  function way(a, b) {
+    const id = `${a.id}>${b.id}`;
+    if (!ways.has(id)) {
+      const road = a.node === b.node ? [a.node] : land.route(a.node, b.node);
+      const start = road && road.length > 1 && a.leg.length ? 1 : 0, end = road && road.length - start > 1 && b.leg.length ? -1 : undefined; // nicht erst in die Tür und wieder heraus
+      ways.set(id, road && line([...[...a.leg].reverse(), ...road.slice(start, end), ...b.leg]));
+    }
+    return ways.get(id);
+  }
+  function line(points) {
+    const out = [];
+    let rest = 0;
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1], points[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let s = rest;
+      for (; s < len; s += STEP) out.push([a[0] + (b[0] - a[0]) * s / len, a[1] + (b[1] - a[1]) * s / len]);
+      rest = s - len;
+    }
+    out.push(points.at(-1));
+    return out.map(stand);
+  }
+
+  /** Zieht jemanden ein. day(hour, day, wet) nennt das Ziel: einen Ort oder den Namen einer Gruppe. */
+  function settle(home, day, look) {
+    const inside = indoors.get(home);
+    if (!way(inside, market[0])) return;
+    people.push(villager({ home: inside, tap: indoors.get(inn), groups, way, line, step: STEP, seed: Math.floor(rand() * 1e6), day: day(inside), ...look }));
+  }
+
+  const span = (a, b) => a + rand() * (b - a), wake = () => span(5.6, 7), sleep = () => span(20.6, 23.4);
+  const houses = buildings.filter((b) => b.type === 'house' && !posts.farms.some((f) => f.house === b)), nearby = buildings.filter((b) => Math.hypot(b.x, b.y) < VILLAGE + 2);
+  const evening = (home, pub, bed) => (hour, wet) => (hour > bed ? home : pub && hour > 18 ? (wet || hour > 22 ? 'taproom' : 'pub') : home);
+
+  /** Dorfleute: Besorgungen in Etappen von gut zwei Stunden, abends ins Gasthaus. */
+  const townsfolk = (house) => (home) => {
+    const up = wake(), bed = sleep(), shift = rand() * 2.2, own = Math.floor(rand() * 1e5), hardy = rand() < 0.2, late = evening(home, rand() < 0.6, bed), start = span(17.6, 19);
+    const friends = nearby.filter((b) => b !== house).sort((a, b) => Math.hypot(a.x - house.x, a.y - house.y) - Math.hypot(b.x - house.x, b.y - house.y)).slice(0, 8).map((b) => indoors.get(b));
+    const angler = Math.hypot(house.x - harbor.x, house.y - harbor.y) < 34 ? 0.16 : 0.05;
+    return (hour, date, wet) => {
+      if (hour < up) return home;
+      if (hour > start) return late(hour, wet);
+      if (wet && !hardy) return home;
+      const slot = Math.floor((hour + shift) / 2.2), r = hash(own, date, slot);
+      return r < 0.45 ? 'market' : r < 0.45 + angler ? 'pier' : r < 0.84 ? friends[Math.floor(hash(slot, own, date) * friends.length)] : home;
+    };
+  };
+  const trader = (counter) => (home) => {
+    const open = span(7.4, 8.4), close = span(17, 18), late = evening(home, rand() < 0.7, sleep());
+    return (hour, date, wet) => (hour < open ? home : hour < close ? (wet ? home : counter) : late(hour, wet));
+  };
+  const farmer = (field) => (home) => {
+    const up = wake(), noon = span(11.4, 12), back = noon + span(0.8, 1.4), end = span(17.4, 18.6);
+    return (hour, date, wet) => (!wet && ((hour > up && hour < noon) || (hour > back && hour < end)) ? field : home);
+  };
+  const fisher = (berth) => (home) => {
+    const out = span(4.8, 5.4), back = span(10.6, 11.6), start = span(17.5, 18.3), late = evening(home, true, span(20.4, 21.4));
+    return (hour, date, wet) => (hour < out ? home : hour < back ? (wet ? home : berth) : hour > start ? late(hour, wet) : wet || hour < 13.5 ? home : 'pier');
+  };
+  /** Der Nachtwächter dreht mit der Laterne seine Runden. */
+  const watchman = (home) => (hour, date) => (hour > 20.5 || hour < 5.2 ? doorsteps.get(nearby[Math.floor(hash(Math.floor(hour * 1.3), date, seed) * nearby.length)]) : hour > 14 && hour < 17 ? 'market' : home);
+
+  houses.forEach((house, i) => {
+    settle(house, i < counters.length ? trader(counters[i]) : townsfolk(house));
+    if (i === counters.length) settle(house, () => watchman(indoors.get(house)), { lantern: true });
+    else if (rand() < 0.6) settle(house, townsfolk(house));
+  });
+  for (const { house, fields } of posts.farms) for (const f of fields) {
+    const px = Math.max(f.x - f.w / 2, Math.min(f.x + f.w / 2, house.door[0])), py = Math.max(f.y - f.d / 2, Math.min(f.y + f.d / 2, house.door[1]));
+    // Im hohen Weizen sähe man sie nicht, dort arbeiten sie am Rand
+    const rim = f.crop === 'wheat', spots = Array.from({ length: 9 }, (_, i) => {
+      const u = span(-0.42, 0.42), v = rim ? (i % 4 < 2 ? 0.5 : -0.5) : span(-0.4, 0.4), k = rim ? Math.sign(v) * 0.25 : 0;
+      return i % 2 ? [f.x + u * f.w, f.y + v * f.d + k] : [f.x + v * f.w + k, f.y + u * f.d];
+    });
+    settle(house, farmer(place({ node: house.door, leg: [off(house.door, house.out, 1.1), [px, py]], act: 'hoe', spots, face: [1, 0] })), { straw: true });
+  }
+  buildings.filter((b) => b.type === 'hut').forEach((hut, i) => {
+    const boat = posts.boats[i];
+    if (boat) settle(hut, fisher(place({ node: plan.gate.door, leg: [deck(0, boat.berth[1]), deck(Math.sign(boat.berth[0]) * 0.5, boat.berth[1])], inside: true, vessel: boat, face: harbor.out })));
+  });
+  for (const b of buildings) if (b.type === 'lighthouse' || b.type === 'mill') settle(b, townsfolk(b));
+  return people;
+}

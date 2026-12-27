@@ -3,7 +3,7 @@
 import { grass } from './objects/grass.js';
 import { tree } from './objects/tree.js';
 import { bridge, onBridge } from './objects/bridge.js';
-import { villager } from './objects/villager.js';
+import { populate } from './routine.js';
 import { ducks } from './objects/ducks.js';
 import { fireflies } from './objects/fireflies.js';
 import { lilies, rock } from './objects/shore.js';
@@ -85,20 +85,8 @@ export function generate(seed) {
   }
 
   // 4. Leben
-  const life = dice(seed * 13 + 1), walk = (points) => stride(points, land, harbor);
-  for (const home of buildings) {
-    if (life.next() > 0.85) continue;
-    // Besucht wird eines der nächsten Gebäude
-    const near = buildings.filter((h) => h !== home).sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y)).slice(0, 7);
-    const points = land.route(home.door, life.pick(near).door);
-    if (points) objects.push(villager({ route: walk(points), step: STEP, seed: life.int(1, 1e6) }));
-  }
-  // Fischer und Spaziergänger gehen bis ans Ende des Stegs
-  const byShore = [...buildings].sort((a, b) => Math.hypot(a.x - harbor.x, a.y - harbor.y) - Math.hypot(b.x - harbor.x, b.y - harbor.y)).slice(0, 4);
-  for (const home of byShore) {
-    const points = land.route(home.door, plan.gate.door);
-    if (points) objects.push(villager({ route: walk([...points, harbor.to]), step: STEP, seed: life.int(1, 1e6) }));
-  }
+  const life = dice(seed * 13 + 1);
+  objects.push(...populate(plan, land, (p) => stand(p, land, harbor), seed));
   const { x: lx, y: ly, size } = land.lake;
   objects.push(
     ducks({ x: lx, y: ly, radius: size * 0.55, adults: 2, chicks: 4, seed: life.int(1, 999) }),
@@ -123,23 +111,11 @@ function group(objects) {
   return fields;
 }
 
-const STEP = 0.25;
-/** Teilt einen Linienzug in gleich lange Schritte und stellt ihn auf Boden, Brücken und Steg. */
-function stride(points, land, pier) {
-  const out = [];
-  let rest = 0;
-  for (let i = 1; i < points.length; i++) {
-    const [a, b] = [points[i - 1], points[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    let s = rest;
-    for (; s < len; s += STEP) out.push([a[0] + (b[0] - a[0]) * s / len, a[1] + (b[1] - a[1]) * s / len]);
-    rest = s - len;
-  }
-  out.push(points.at(-1));
-  return out.map((p) => {
-    for (const b of land.bridges) { const q = onBridge(b, p); if (q) return q; }
-    const t = (p[0] - pier.from[0]) * pier.out[0] + (p[1] - pier.from[1]) * pier.out[1], near = Math.hypot(p[0] - pier.x, p[1] - pier.y) < pier.length;
-    return [...p, near && t > 0 ? DECK : land.height(...p)];
-  });
+/** Stellt einen Punkt auf Boden, Brücke oder Steg. */
+function stand(p, land, pier) {
+  for (const b of land.bridges) { const q = onBridge(b, p); if (q) return q; }
+  const dx = p[0] - pier.from[0], dy = p[1] - pier.from[1], t = dx * pier.out[0] + dy * pier.out[1], s = Math.abs(dx * pier.out[1] - dy * pier.out[0]);
+  return [p[0], p[1], t > 0 && t < pier.length + 2 && s < 2.5 ? DECK : land.height(p[0], p[1])];
 }
 
 function dice(seed) {

@@ -59,12 +59,19 @@ function hull(b, f, long, wide, high, ramp) {
   for (const t of [-0.28, 0.1]) box(b, f, [-wide * 0.44, t * long, high * 0.45], [wide * 0.88, 0.2, 0.06], [RAMP.bark, 0.36]);
 }
 
+const ROWER = ['..YYY..', '.YYYYY.', 'yyyyyyy', '.ssss..', '..sss..', '.TTTTT.', 'TTTTTTT', 'sTTTTTs'];
+const SAILOR = { Y: [RAMP.yellow, 0.42], y: [RAMP.yellow, 0.26], s: [RAMP.skin, 0.4], T: [RAMP.glass, 0.34] };
+
 /**
  * Boot. Ohne course liegt es fest und schaukelt, mit course (Punkte [x, y]) fährt es im Kreis darauf.
+ * Mit route (Punkte vom Liegeplatz zum Fischgrund) rudert es hinaus, solange row() mit out = true gerufen wird.
  * @param {boolean} o.sail   mit Segel
  */
-export function boat({ x = 0, y = 0, heading = [0, 1], course, speed = 0.9, sail = false, paint = 'timber', seed = 1 }) {
+export function boat({ x = 0, y = 0, heading = [0, 1], course, route, speed = 0.9, sail = false, paint = 'timber', seed = 1 }) {
   const long = sail ? 3.4 : 2, wide = sail ? 1.3 : 0.95, phase = seed % 6.28;
+  let done = 0, crew = false, rowing = false; // Strecke auf der route
+  const legs = route && route.slice(1).map((q, i) => Math.hypot(q[0] - route[i][0], q[1] - route[i][1])), reach = legs ? legs.reduce((a, b) => a + b) : 0;
+  const onRoute = (s) => { let i = 0; while (i < legs.length - 1 && s > legs[i]) s -= legs[i++]; const p = route[i], q = route[i + 1], t = Math.max(0, Math.min(1, s / legs[i])); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
   let parts, spot = [x, y], ahead = heading, total = 0;
   const marks = course && course.map((p, i) => { const at = total, q = course[(i + 1) % course.length]; total += Math.hypot(q[0] - p[0], q[1] - p[1]); return at; });
   const along = (s) => {
@@ -76,6 +83,14 @@ export function boat({ x = 0, y = 0, heading = [0, 1], course, speed = 0.9, sail
   };
   return {
     x, y, r: 3, h: sail ? 4 : 1, low: SEA + 1.5, kind: 'boat', sailing: !!course,
+    /** Rudert dt Sekunden hinaus oder zurück; wahr, wenn es wieder am Liegeplatz ist. */
+    row(dt, out) {
+      const was = done;
+      done = Math.max(0, Math.min(reach, done + (out ? dt : -dt) * 0.75));
+      crew = out || done > 0; rowing = done !== was;
+      return done === 0;
+    },
+    get away() { return done; },
     at: (time) => (course ? along(time * speed + seed * 13) : [x, y]),
     build(scene) {
       const b = (parts = recorder(scene)), f = frame(0, 0);
@@ -95,6 +110,12 @@ export function boat({ x = 0, y = 0, heading = [0, 1], course, speed = 0.9, sail
       quad(b, f, [0, 0.3, 3.3], [0, -0.5, 0], [0, 0, 0.22], [-1, 0, 0], [RAMP.yellow, 0.45]);
     },
     update({ time }) {
+      if (route) { // Bug voraus; am Fischgrund dreht es sich langsam zurück
+        spot = onRoute(done);
+        const p = onRoute(done - 0.9), q = onRoute(done + 0.9), dx = q[0] - p[0], dy = q[1] - p[1], w = Math.max(0, 1 - done / 1.8), v = [dx + heading[0] * w * 3, dy + heading[1] * w * 3], len = Math.hypot(...v) || 1;
+        ahead = [v[0] / len, v[1] / len];
+        [this.x, this.y] = spot;
+      }
       if (!course) return;
       spot = this.at(time);
       const p = this.at(time + 1.2), q = this.at(time - 1.2), len = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
@@ -104,6 +125,11 @@ export function boat({ x = 0, y = 0, heading = [0, 1], course, speed = 0.9, sail
     live(g, { time, sky }) {
       const bob = Math.sin(time * 1.3 + phase) * (0.05 + sky.storm * 0.13), f = frame(...spot, ahead, -SEA + bob);
       parts.play(g, f);
+      if (crew) { // Fischer an den Riemen
+        sprite(g, f.at([0, -0.12, 0.2]), ROWER, SAILOR);
+        const beat = rowing ? time * 2.6 : 0.6, swing = Math.sin(beat) * 0.5, dip = rowing ? Math.cos(beat) * 0.14 : 0.1;
+        for (const s of [-1, 1]) for (let i = 0; i <= 14; i++) { const t = i / 14; g.project(...f.at([s * (0.2 + t * 1.25), swing * t, 0.42 - t * (0.3 - dip)])); g.put(Math.round(g.px), Math.round(g.py), g.pc + 0.05, RAMP.bark, 0.4, 0.4); }
+      }
       const foam = (a, t) => { g.project(...f.at([a, t, 0.02 - bob])); g.put(Math.round(g.px), Math.round(g.py), g.pc, RAMP.white, 0.5, g.sun[2] * 0.6); };
       if (course) for (let k = 0; k < 26; k++) { // Bugwelle, die nach hinten auseinanderläuft
         const t = (k / 26 + time * 0.35) % 1, a = 0.1 + t * 1.3;

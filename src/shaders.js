@@ -209,13 +209,19 @@ void main() {
   gl_Position = dot(F, n) <= 0.001 ? nowhere() : clip(screen(p), dot(F, p));
 }`, `${FRAGMENT}${ATLAS}
 flat in float light; uniform float hour;
+bool windowLit(float on) { // wie windowLit in env.js
+  if (on < 0.002) return hour > 17.6 || hour < 5.6;
+  if (on < 0.1) return hour > 17.6 || hour < 0.6;
+  float own = fract(on * 7.3);
+  return (hour > 17.6 + on * 1.8 && hour < 20.8 + own * 3.0) || (hour > 4.6 + own && hour < 5.8 + on);
+}
 void main() {
   vec4 t = texel();
   int ramp = int(t.r * 255.0 + 0.5);
   if (ramp == 255) discard;
   float amb = t.g, on = (t.b * 255.0 - 1.0) / 254.0;
   // Fenster haben eigene Zeiten, abends gehen die Lichter nacheinander an (wie isLit in house.js)
-  if (on > -0.001 && (hour > 17.6 + on * 1.8 || hour < 5.6 + on * 1.2)) { ramp = GLOW; amb = t.a; }
+  if (on > -0.001 && windowLit(on)) { ramp = GLOW; amb = t.a; }
   emit(ramp, (amb - 0.2) / 0.8, light);
 }`];
 

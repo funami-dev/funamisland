@@ -48,7 +48,7 @@ Wellen, Uferschaum, Spiegelung und Wasserfall berechnet der Shader `COMPOSE` in 
 
 ## Bewohner und Tiere
 
-Alle Bewegungen folgen allein aus der Uhr (`env.time`), es gibt keinen gespeicherten Zustand.
+Bewegungen folgen allein aus der Uhr (`env.time`). Nur Bewohner und Fischerboote merken sich, wo sie gerade sind.
 
 - `villager({ route, step })` pendelt zwischen zwei Haustüren. `land.route(vonTür, zuTür)` liefert den Weg.
   Abends gehen die meisten schlafen, einige sind mit Laterne unterwegs.
@@ -76,7 +76,7 @@ In `build(b)` stehen `b.addQuad()` (Fläche, einfarbig oder mit Bild aus einer F
 werfen ihren Schatten von selbst.
 
 `env` enthält `time`, `travel` (Weg des Windes), `wind` (0 bis 1),
-`hour` (Uhrzeit) und `calm` (reduzierte Bewegung gewünscht). Die vier Ansichten, Verdeckung, Licht,
+`hour` (Uhrzeit), `day` (Tage seit dem Start) und `calm` (reduzierte Bewegung gewünscht). Die vier Ansichten, Verdeckung, Licht,
 Konturen und Tageszeit ergeben sich von selbst. Farben kommen als Rampe aus `src/palette.js`.
 
 ## Grafik
@@ -104,12 +104,19 @@ eingestellt hat, startet mit stehender Uhr. Die Wetterlagen stehen in `WEATHER` 
 
 `forecast(stunden, seed)` sagt die Lage im Modus „Auto“ voraus. Objekte lesen den aktuellen Himmel aus `env.sky`.
 
+## Tagesablauf
+
+`src/routine.js` legt fest, wer wo wohnt und wann was tut. Jede Rolle (`trader`, `farmer`, `fisher`, `townsfolk`,
+`watchman`) ist eine Funktion `(hour, date, wet)`, die ein Ziel nennt: einen Ort oder eine Gruppe von Orten
+(`market`, `pub`, `pier`), von denen ein freier gewählt wird. `villager` geht dann zu Fuß dorthin.
+Springt die Uhr, spielt er die letzten anderthalb Stunden nach, damit alle dort sind, wo sie hingehören.
+
 ## Gebäude und Boote
 
 | Funktion | Datei | Was |
 | --- | --- | --- |
 | `house` | `house.js` | Fachwerkhaus, mit Strohdach Bauernhaus, mit drei Stockwerken Gasthaus |
-| `church`, `plaza`, `well`, `stall` | `village.js` | Kirche, Marktplatz, Brunnen, Marktstand |
+| `church`, `plaza`, `well`, `stall`, `table` | `village.js` | Kirche, Marktplatz, Brunnen, Marktstand, Gasthaustisch |
 | `shed` | `farm.js` | Scheune (`barn: true`) oder Fischerhütte |
 | `windmill`, `acre`, `fence`, `hay`, `herd` | `farm.js` | Mühle, Acker, Koppel, Stroh, Vieh |
 | `pier`, `boat`, `lighthouse`, `gulls`, `driftwood` | `harbor.js` | Steg, Ruder- und Segelboote, Leuchtturm, Möwen, Treibholz |

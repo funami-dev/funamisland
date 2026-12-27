@@ -139,13 +139,13 @@ export function terrain(seed, half) {
     }
     // Der Marktplatz: ein Rundweg um den Brunnen, an den alle Wege anschließen
     path.stamp(plaza.x - 6, plaza.y - 6, plaza.x + 6, plaza.y + 6, (x, y) => Math.hypot(x - plaza.x, y - plaza.y) - plaza.r + 0.1);
-    const ring = Array.from({ length: 12 }, (_, i) => [plaza.x + Math.cos(i * Math.PI / 6) * 1.9, plaza.y + Math.sin(i * Math.PI / 6) * 1.9]);
+    ring = Array.from({ length: 12 }, (_, i) => [plaza.x + Math.cos(i * Math.PI / 6) * 1.9, plaza.y + Math.sin(i * Math.PI / 6) * 1.9]);
     ring.forEach((p, i) => { const q = ring[(i + 1) % 12]; join(p, q); join(q, p); if (!net.has(cellOf(...p))) net.set(cellOf(...p), p); });
     const order = [...houses].sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
     for (const h of order) walk(h);
   }
 
-  let walls = [];
+  let walls = [], ring = [];
   /** Schiebt einen Punkt, der zu nah an einem Haus liegt, zur nächsten Hauskante hinaus. */
   function outside([x, y]) {
     for (const h of walls) {
@@ -231,6 +231,7 @@ export function terrain(seed, half) {
     steep: (x, y) => steep.at(x, y),
     height: (x, y) => coastHeight(coast.at(x, y), steep.at(x, y)),
     inland,
+    get ring() { return ring; }, // Rundweg auf dem Marktplatz
     flow: turn(down, 0), river, lake: { x: lake[0], y: lake[1], size }, bridges, connect, route, isles,
   };
 }

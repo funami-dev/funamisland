@@ -83,7 +83,7 @@ function draw(now) {
     angle = t < 1 ? from + (state.turn - from) * (t * t * (3 - 2 * t)) : state.turn;
     if (t === 1) turnStart = -1;
   }
-  const env = { time, travel, wind: force, hour: state.hour, calm: calm.matches, sky };
+  const env = { time, travel, wind: force, hour: state.hour, day: state.day, calm: calm.matches, sky };
   if (relit) { lamps = world.flatMap((o) => o.lamps?.(env) ?? []); relit = false; }
   for (const o of world) o.update?.(env);
   const night = state.hour > 19 || state.hour < 6;
