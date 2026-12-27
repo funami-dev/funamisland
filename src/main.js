@@ -12,7 +12,7 @@ import { builder } from './builder.js';
 import { minimap } from './minimap.js';
 import { connect, createIsland } from './net.js';
 import { party } from './party.js';
-import { hoursAt, ISLAND } from './protocol.js';
+import { hoursAt, ISLAND, WORLD } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world'), g = new Gpu(canvas);
@@ -24,7 +24,7 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', LOOK = 'funamisland.figur';
+const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
@@ -196,6 +196,9 @@ function sharedClock() {
   time = (Date.now() + shared.offset - shared.epoch) / 1000 % WRAP; travel = time * 2.3;
 }
 function welcome(msg) {
+  if (msg.world !== WORLD && recall(NEWER) !== String(msg.world)) { // Seite ist älter als der Server: einmal neu laden
+    try { localStorage.setItem(NEWER, msg.world); location.reload(); return; } catch { /* kein Speicher: so weiterspielen */ }
+  }
   shared.epoch = msg.epoch; shared.offset = msg.now - Date.now();
   if (shared.ready) return enter(); // nach einem Funkloch
   shared.ready = true;

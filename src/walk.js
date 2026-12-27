@@ -54,7 +54,7 @@ export function walkable(objects, land, start) {
     else if (o.kind === 'rock') block(o.x, o.y, 0.1 + o.r * 0.5);
     else if (o.type === 'mill' || o.type === 'lighthouse') block(o.x, o.y, o.w / 2 + 0.2);
     else if (o.kind === 'house') near(o.x, o.y, o.r + 0.5, (c, x, y) => { if (Math.abs(x - o.x) < o.w / 2 + 0.22 && Math.abs(y - o.y) < o.d / 2 + 0.22) open[c] = 0; });
-    else if (o.kind === 'fence') for (const [ax, ay, bx, by] of o.rails) for (let t = 0; t <= 1; t += 0.1) block(ax + (bx - ax) * t, ay + (by - ay) * t, 0.2);
+    else if (o.rails) for (const [ax, ay, bx, by] of o.rails) for (let t = 0; t <= 1; t += 0.1) block(ax + (bx - ax) * t, ay + (by - ay) * t, o.thick ?? 0.2);
   }
   const deck = (s, t) => [pier.from[0] + pier.out[1] * s + pier.out[0] * t, pier.from[1] - pier.out[0] * s + pier.out[1] * t];
   for (const [s, t, r] of [[-1.7, L + 1, 0.4], [-1.25, L + 1.1, 0.4], [1.55, L + 0.32, 0.35]]) block(...deck(s, t), r); // Fracht
@@ -153,5 +153,6 @@ export function walkable(objects, land, start) {
     for (let c = 0; c < N * N; c++) if (reach[c]) out[c >> 3] |= 1 << (c & 7);
     return out;
   }
-  return { free, pass, height, nearest, find, pick, hidden, bits };
+  const middle = (x, y) => center(cellOf(x, y));
+  return { free, middle, pass, height, nearest, find, pick, hidden, bits };
 }

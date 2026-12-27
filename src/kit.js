@@ -2,6 +2,7 @@
 // Gebaut wird in eigenen Koordinaten: die Front zeigt nach +y, frame() dreht alles an seinen Platz.
 import { RAMP } from './palette.js';
 import { hash } from './noise.js';
+import { WIND_DIR } from './env.js';
 
 export const PX = 16, PZ = 19.6; // Bildpixel pro Kachel waagerecht und pro Einheit Höhe
 export const DIRS = { south: [0, 1], north: [0, -1], east: [1, 0], west: [-1, 0] };
@@ -19,7 +20,7 @@ export function facing(x, y, tx = 0, ty = 0) {
   return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : (dy > 0 ? 'south' : 'north');
 }
 
-/** Quader. look ist [Rampe, Helligkeit] oder tex(U, V, out, Seite) in Bildpixeln; top färbt den Deckel. */
+/** Quader. look ist [Rampe, Helligkeit] oder tex(U, V, out, Seite) in Bildpixeln; top färbt den Deckel: [Rampe, Helligkeit] oder tex(u, v, out). */
 export function box(b, f, [x, y, z], [w, d, h], look, top = Array.isArray(look) ? [look[0], look[1] + 0.08] : [RAMP.bark, 0.3]) {
   const up = [0, 0, h];
   for (const [side, o, e, n, len] of [
@@ -29,7 +30,7 @@ export function box(b, f, [x, y, z], [w, d, h], look, top = Array.isArray(look) 
     const tex = (u, v, out) => look(Math.floor(u * len * PX), Math.floor(v * h * PZ), out, side);
     quad(b, f, o, e, up, n, Array.isArray(look) ? look : tex, [len * PX, h * PZ]);
   }
-  quad(b, f, [x, y, z + h], [w, 0, 0], [0, d, 0], [0, 0, 1], top);
+  quad(b, f, [x, y, z + h], [w, 0, 0], [0, d, 0], [0, 0, 1], top, [w * PX, d * PX]);
 }
 
 /** Waagerechte Scheibe. */
@@ -131,4 +132,44 @@ export function recorder(scene) {
     addQuad(o, e1, e2, n, look, size) { parts.push([o, e1, e2, n, scene.image(look, size)]); },
     play(g, f) { for (const [o, e1, e2, n, rect] of parts) g.quad(f.at(o), f.dir(e1), f.dir(e2), f.dir(n), rect); },
   };
+}
+
+const paint = (out, ramp, amb) => { out.ramp = ramp; out.amb = amb; return true; };
+/** Brettertür mit Rahmen; a ist der Abstand zur Türmitte. true, wenn das Pixel dazugehört. */
+export function door(a, U, V, out, half = 4, high = 22, frame = RAMP.white) {
+  if (a > half + 1 || V > high) return false;
+  if (a > half || V === high) return paint(out, frame, 0.38);
+  return paint(out, RAMP.bark, U % 3 ? 0.22 : 0.12);
+}
+/** Sprossenfenster um die Mitte m mit Unterkante v0. goods(x, v) legt Auslagen hinein: [Rampe, Helligkeit] oder nichts. */
+export function pane(U, V, m, v0, half, high, out, on = 0.3, goods) {
+  const x = Math.floor(U - m), a = Math.abs(x + 0.5), v = V - v0;
+  if (a > half + 1 || v < 0 || v > high) return false;
+  if (a > half || v === 0 || v === high) return paint(out, RAMP.white, 0.38);
+  if ((half < 6 && x === 0) || v === Math.round(high * 0.62)) return paint(out, RAMP.white, 0.3);
+  out.on = on; out.glow = 0.55;
+  const g = goods?.(x, v);
+  return g ? paint(out, ...g) : paint(out, RAMP.glass, (x + v + 99) % 7 < 2 ? 0.4 : 0.16);
+}
+/** Gestreiftes Vordach an der Front: Oberkante bei z, reicht out Kacheln vor die Wand. */
+export function awning(b, f, [x, y, z], w, out, ramp) {
+  const drop = out * 0.42, nl = Math.hypot(out, drop), n = [0, drop / nl, out / nl], strips = Math.round(w / 0.3) | 1;
+  quad(b, f, [x - w / 2, y, z], [w, 0, 0], [0, out, -drop], n, (u, v, c) => {
+    const s = u * strips;
+    if (v > 0.86 && Math.abs(s % 1 - 0.5) > 0.34) return false;
+    const pale = Math.floor(s) % 2;
+    paint(c, pale ? RAMP.white : ramp, pale ? 0.42 : 0.32);
+  }, [w * PX, nl * 20]);
+  quad(b, f, [x - w / 2, y, z - 0.02], [w, 0, 0], [0, out, -drop], n.map((v) => -v), [RAMP.bark, 0.14]);
+}
+
+/** Rauch: steigt von p auf und wird vom Wind mitgenommen. */
+export function smoke(g, [fx, fy, fz], { time, wind, calm }, seed) {
+  if (calm) return;
+  for (let i = 0; i < 20; i++) {
+    const t = (time * 0.16 + i / 20) % 1, drift = t * t * (0.35 + wind * 2.6);
+    const curl = Math.sin(t * 9 + i * 2) * 0.2 * t;
+    const r = (0.07 + 0.2 * Math.sin(Math.PI * Math.min(1, t * 0.95 + 0.05))) * (0.6 + 0.6 * hash(i, seed));
+    g.ball(fx + WIND_DIR[0] * drift + curl, fy + WIND_DIR[1] * drift - curl, fz + t * (1.5 - wind * 0.5) + curl * 0.5, r, RAMP.white, 0.34);
+  }
 }

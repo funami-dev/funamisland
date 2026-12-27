@@ -3,7 +3,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { onBits } from '../src/grid.js';
 import { cleanLook } from '../src/look.js';
-import { CLOSED, MAX_PLAYERS, PING, PONG, round, SPEED } from '../src/protocol.js';
+import { CLOSED, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
 const SLACK = 1.25, RESERVE = 6; // Zuschlag aufs Lauftempo und Vorrat in Kacheln, falls Nachrichten gebündelt ankommen
 const RATE = 12, BURST = 40; // Nachrichten pro Sekunde und Vorrat
@@ -13,7 +13,8 @@ export class Island extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.island = ctx.storage.kv.get('island'); // {seed, epoch}
-    this.survey = ctx.storage.kv.get('survey'); // {sum, bits}, entsteht kurz nach dem Anlegen
+    const survey = ctx.storage.kv.get('survey'); // {sum, bits, world}, entsteht kurz nach dem Anlegen
+    this.survey = survey?.world === WORLD ? survey : undefined;
     // Lebenszeichen beantwortet Cloudflare, ohne die Insel aufzuwecken
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
   }
@@ -31,7 +32,7 @@ export class Island extends DurableObject {
     if (!this.island || this.survey) return;
     const [{ generate }, { fingerprint, walkable }] = await Promise.all([import('../src/world.js'), import('../src/walk.js')]);
     const { objects, land, gate } = generate(this.island.seed), bits = walkable(objects, land, gate).bits();
-    const survey = { sum: fingerprint(objects, bits), bits };
+    const survey = { sum: fingerprint(objects, bits), bits, world: WORLD };
     this.ctx.storage.kv.put('survey', survey);
     this.survey = survey;
   }
@@ -39,8 +40,9 @@ export class Island extends DurableObject {
   async fetch() {
     const [client, server] = Object.values(new WebSocketPair());
     if (!this.island) { server.accept(); server.close(CLOSED.unknown, 'unbekannt'); return new Response(null, { status: 101, webSocket: client }); }
+    if (!this.survey && await this.ctx.storage.getAlarm() === null) await this.ctx.storage.setAlarm(Date.now()); // neue Fassung der Welt: neu vermessen
     this.ctx.acceptWebSocket(server);
-    this.send(server, { t: 'insel', ...this.island, now: Date.now(), sum: this.survey?.sum });
+    this.send(server, { t: 'insel', ...this.island, now: Date.now(), world: WORLD, sum: this.survey?.sum });
     return new Response(null, { status: 101, webSocket: client });
   }
 

@@ -8,7 +8,7 @@ const UMBRELLA = ['.....u.....', '...UUUUU...', '.UUUUUUUUU.', 'UUuUUUUUuUU', 'u
 
 /** Spielfigur. Sie wird von außen gesteuert: go() setzt eine Laufrichtung, walkTo() ein Ziel. */
 export function player(look, map, [sx, sy]) {
-  let art = figure(look), heading = [1, 0], dir = null, path = [], gone = 0, moving = false;
+  let art = figure(look), heading = [1, 0], dir = null, path = [], gone = 0, moving = false, retries = 0;
   const [x0, y0] = map.nearest(sx, sy);
 
   return {
@@ -18,7 +18,7 @@ export function player(look, map, [sx, sy]) {
     dress(next) { this.look = look = next; art = figure(next); },
     /** Läuft in Richtung (dx, dy) der Welt, null bleibt stehen. */
     go(d) { dir = d; if (d) path = []; },
-    walkTo(p) { path = map.find([this.x, this.y], p); },
+    walkTo(p) { path = map.find([this.x, this.y], p); retries = 3; },
 
     step(dt) {
       const from = [this.x, this.y];
@@ -39,7 +39,12 @@ export function player(look, map, [sx, sy]) {
           this.x = nx; this.y = ny;
           return true;
         });
-        if (turned === undefined) { path = []; break; }
+        if (turned === undefined) { // hängt an einer Kante: von der Zellmitte aus neu suchen
+          const goal = path.at(-1);
+          path = !dir && goal && retries-- > 0 ? [map.middle(this.x, this.y), ...map.find(map.middle(this.x, this.y), goal)] : [];
+          if (!path.length) break;
+          [this.x, this.y] = path[0];
+        }
       }
       return this.settle(from, dt);
     },

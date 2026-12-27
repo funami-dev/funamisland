@@ -50,7 +50,10 @@ export function populate(plan, land, stand, seed) {
   const deck = (s, t) => off(off(harbor.from, [harbor.out[1], -harbor.out[0]], s), harbor.out, t), L = harbor.length;
   const anglers = [-0.7, 0.1, 0.9].map((s) => place({ node: plan.gate.door, leg: [deck(0, L * 0.5), deck(0, L + 0.5), deck(s, L + 1.25)], act: 'fish', face: harbor.out }));
 
-  const groups = { market, pub: seats, pier: anglers };
+  // --- Ruine: Abende am Lagerfeuer ---
+  const camp = posts.camp ? posts.camp.seats.map(({ way, face }) => place({ node: posts.camp.door, leg: way, act: 'sit', face })) : [];
+
+  const groups = { market, pub: seats, pier: anglers, camp };
 
   /** Weg zwischen zwei Orten als dichte Punktfolge, null ohne Verbindung. */
   function way(a, b) {
@@ -84,7 +87,11 @@ export function populate(plan, land, stand, seed) {
 
   const span = (a, b) => a + rand() * (b - a), wake = () => span(5.6, 7), sleep = () => span(20.6, 23.4);
   const houses = buildings.filter((b) => b.type === 'house' && !posts.farms.some((f) => f.house === b)), nearby = buildings.filter((b) => hypot(b.x, b.y) < VILLAGE + 2);
-  const evening = (home, pub, bed) => (hour, wet) => (hour > bed ? home : pub && hour > 18 ? (wet || hour > 22 ? 'taproom' : 'pub') : home);
+  const evening = (home, pub, bed) => {
+    const camper = pub && camp.length && rand() < 0.3 && way(home, camp[0])?.length * STEP < 60;
+    bed = Math.min(bed, 26 - (way(home, market[0])?.length ?? 0) * STEP / 25); // wer weit draußen wohnt, bricht früher auf
+    return (hour, wet) => (hour > bed ? home : camper && !wet && hour < 21.5 ? 'camp' : pub && hour > 18 ? (wet || hour > 22 ? 'taproom' : 'pub') : home);
+  };
 
   /** Dorfleute: Besorgungen in Etappen von gut zwei Stunden, abends ins Gasthaus. */
   const townsfolk = (house) => (home) => {
@@ -103,36 +110,40 @@ export function populate(plan, land, stand, seed) {
     const open = span(7.4, 8.4), close = span(17, 18), late = evening(home, rand() < 0.7, sleep());
     return (hour, date, wet) => (hour < open ? home : hour < close ? (wet ? home : counter) : late(hour, wet));
   };
-  const farmer = (field) => (home) => {
+  const farmer = (field, later = field) => (home) => {
     const up = wake(), noon = span(11.4, 12), back = noon + span(0.8, 1.4), end = span(17.4, 18.6);
-    return (hour, date, wet) => (!wet && ((hour > up && hour < noon) || (hour > back && hour < end)) ? field : home);
+    return (hour, date, wet) => (wet || hour < up || hour > end || (hour > noon && hour < back) ? home : hour < back ? field : later);
   };
   const fisher = (berth) => (home) => {
     const out = span(4.8, 5.4), back = span(10.6, 11.6), start = span(17.5, 18.3), late = evening(home, true, span(20.4, 21.4));
     return (hour, date, wet) => (hour < out ? home : hour < back ? (wet ? home : berth) : hour > start ? late(hour, wet) : wet || hour < 13.5 ? home : 'pier');
   };
   /** Der Nachtwächter dreht mit der Laterne seine Runden. */
-  const watchman = (home) => (hour, date) => (hour > 20.5 || hour < 2 ? doorsteps.get(nearby[Math.floor(hash(Math.floor(hour * 1.3), date, seed) * nearby.length)]) : hour > 14 && hour < 17 ? 'market' : home);
+  const watchman = (home) => (hour, date) => (hour > 20.5 || hour < 1 ? doorsteps.get(nearby[Math.floor(hash(Math.floor(hour * 1.3), date, seed) * nearby.length)]) : hour > 14 && hour < 17 ? 'market' : home);
 
   houses.forEach((house, i) => {
     settle(house, i < counters.length ? trader(counters[i]) : townsfolk(house));
     if (i === counters.length) settle(house, () => watchman(indoors.get(house)), { lantern: true });
     else if (rand() < 0.6) settle(house, townsfolk(house));
   });
-  for (const { house, fields } of posts.farms) for (const f of fields) {
+  for (const { house, fields, glass } of posts.farms) for (const [i, f] of fields.entries()) {
+    const shelter = i === 0 && glass && land.route(house.door, glass.door) ? indoors.get(glass) : undefined; // nachmittags ins Gewächshaus
     const px = Math.max(f.x - f.w / 2, Math.min(f.x + f.w / 2, house.door[0])), py = Math.max(f.y - f.d / 2, Math.min(f.y + f.d / 2, house.door[1]));
     // Im hohen Weizen sähe man sie nicht, dort arbeiten sie am Rand
     const rim = f.crop === 'wheat', spots = Array.from({ length: 9 }, (_, i) => {
       const u = span(-0.42, 0.42), v = rim ? (i % 4 < 2 ? 0.5 : -0.5) : span(-0.4, 0.4), k = rim ? Math.sign(v) * 0.25 : 0;
       return i % 2 ? [f.x + u * f.w, f.y + v * f.d + k] : [f.x + v * f.w + k, f.y + u * f.d];
     });
-    settle(house, farmer(place({ node: house.door, leg: [off(house.door, house.out, 1.1), [px, py]], act: 'hoe', spots, face: [1, 0] })), { straw: true });
+    settle(house, farmer(place({ node: house.door, leg: [off(house.door, house.out, 1.1), [px, py]], act: 'hoe', spots, face: [1, 0] }), shelter), { straw: true });
   }
   buildings.filter((b) => b.type === 'hut').forEach((hut, i) => {
     const boat = posts.boats[i];
     if (boat) settle(hut, fisher(place({ node: plan.gate.door, leg: [deck(0, boat.berth[1]), deck(Math.sign(boat.berth[0]) * 0.5, boat.berth[1])], inside: true, vessel: boat, face: harbor.out })));
   });
-  for (const b of buildings) if (b.type === 'lighthouse' || b.type === 'mill') settle(b, townsfolk(b));
+  for (const b of buildings) {
+    if (b.work) settle(b, farmer(place({ node: b.door, leg: b.work.way, act: 'hoe', face: b.work.face }))); // Schmied, Holzfäller
+    else if (['lighthouse', 'mill', 'watermill', 'bakery', 'shop', 'townhall'].includes(b.type)) settle(b, townsfolk(b));
+  }
   return [clockwork(people, beat, seed), ...people];
 }
 

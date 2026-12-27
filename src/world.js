@@ -50,7 +50,7 @@ export function generate(seed) {
 
   // 1. Dorf, Höfe, Hafen und Leuchtturm, dann Wege von jeder Tür zum Marktplatz
   const plan = settle(dice(seed * 1009 + 7), land), { buildings, harbor } = plan;
-  land.connect([...buildings, plan.gate], plan.taken.filter((t) => t.solid), plan.plaza);
+  land.connect([...buildings, plan.gate, ...(plan.posts.camp ? [plan.posts.camp] : [])], plan.taken.filter((t) => t.solid), plan.plaza);
   const objects = [...land.bridges.map(bridge), ...buildings, ...plan.things, ...plan.trees.map(tree)];
 
   // 2. Wiese und Bäume in den Lücken

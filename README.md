@@ -126,6 +126,8 @@ Der Server (`server/`) läuft bei Cloudflare: ein Worker nimmt Anfragen an, jede
 - Bewohner ändern ihren Zustand nur in `advance()` und `reset()`, nie abhängig von Bildrate oder `Math.random()`.
 - `fingerprint()` in `src/walk.js` vergleicht die Insel mit der des Servers. Weicht sie ab, steht eine Warnung in der Konsole.
 
+Ändert sich die Gestaltung der Welt, muss `WORLD` in `src/protocol.js` um eins steigen. Der Server vermisst bestehende Inseln dann neu.
+
 Nachrichten und gemeinsame Regeln stehen in `src/protocol.js`. Der Server prüft Lauftempo, begehbare Stellen, Aussehen, Größe und Zahl der Nachrichten. Gespeichert werden nur Startwert, Beginn und Vermessung einer Insel, keine Namen oder Figuren.
 
 ```
@@ -148,13 +150,15 @@ Springt die Uhr, spielt er den Tag ab 4 Uhr nach, damit alle dort sind, wo sie h
 | `house` | `house.js` | Fachwerkhaus, mit Strohdach Bauernhaus, mit drei Stockwerken Gasthaus |
 | `church`, `plaza`, `well`, `stall`, `table` | `village.js` | Kirche, Marktplatz, Brunnen, Marktstand, Gasthaustisch |
 | `shed` | `farm.js` | Scheune (`barn: true`) oder Fischerhütte |
+| `smithy`, `bakery`, `shop`, `townhall` | `trades.js` | Schmiede mit offener Esse, Bäckerei mit Backofen, Laden, Rathaus |
+| `watermill`, `cabin`, `greenhouse`, `ruin` | `outskirts.js` | Wassermühle am Fluss, Blockhaus, Gewächshaus, begehbare Burgruine |
 | `windmill`, `acre`, `fence`, `hay`, `herd` | `farm.js` | Mühle, Acker, Koppel, Stroh, Vieh |
 | `pier`, `boat`, `lighthouse`, `gulls`, `driftwood` | `harbor.js` | Steg, Ruder- und Segelboote, Leuchtturm, Möwen, Treibholz |
 
 Neue Gebäude entstehen aus dem Baukasten `src/kit.js`: `box` (Quader), `hall` (Halle mit Satteldach), `round`
 (runder Turm), `spire` (Pyramidendach) und fertige Oberflächen wie `masonry`, `boards`, `shingles`. Gebaut wird
 mit der Front nach vorn, `frame(x, y, richtung)` dreht alles an seinen Platz. Damit Wege die Tür finden, gibt ein
-Gebäude `w`, `d`, `door` (Ort) und `out` (Richtung) zurück. Bewegte Flächen zeichnet `g.quad()` in `live`.
+Gebäude `w`, `d`, `door` (Ort) und `out` (Richtung) zurück. `work` ist ein Arbeitsplatz im Freien, `rails` sind einzelne Mauerstücke, zwischen denen man hindurchgehen kann. Bewegte Flächen zeichnet `g.quad()` in `live`.
 
 ## Haus
 

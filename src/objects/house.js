@@ -1,8 +1,8 @@
 import { RAMP } from '../palette.js';
 import { hash } from '../noise.js';
-import { WIND_DIR, windowLit } from '../env.js';
-import { thatch } from '../kit.js';
-import { hypot, sin } from '../exact.js';
+import { windowLit } from '../env.js';
+import { smoke as puff, thatch } from '../kit.js';
+import { hypot } from '../exact.js';
 
 // Wandtexturen rechnen in Bildpixeln: 16 pro Kachel waagerecht, 19.6 pro Einheit Höhe.
 const PX = 16, PZ = 19.6;
@@ -171,15 +171,6 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
       return list.map((l) => ({ p: at(l.p), n: dir(l.n), r: l.r }));
     },
 
-    live(g, { time, wind, calm }) {
-      if (calm || !smoke) return;
-      const [fx, fy, fz] = at(flue);
-      for (let i = 0; i < 20; i++) { // Rauch: steigt auf und wird vom Wind mitgenommen
-        const t = (time * 0.16 + i / 20) % 1, drift = t * t * (0.35 + wind * 2.6);
-        const curl = sin(t * 9 + i * 2) * 0.2 * t;
-        const r = (0.07 + 0.2 * sin(Math.PI * Math.min(1, t * 0.95 + 0.05))) * (0.6 + 0.6 * hash(i, seed));
-        g.ball(fx + WIND_DIR[0] * drift + curl, fy + WIND_DIR[1] * drift - curl, fz + t * (1.5 - wind * 0.5) + curl * 0.5, r, RAMP.white, 0.34);
-      }
-    },
+    live(g, env) { if (smoke) puff(g, at(flue), env, seed); },
   };
 }

@@ -4,7 +4,9 @@ import { house } from './objects/house.js';
 import { church, plaza, stall, table, well } from './objects/village.js';
 import { acre, fence, hay, herd, shed, windmill } from './objects/farm.js';
 import { boat, driftwood, gulls, lighthouse, pier } from './objects/harbor.js';
-import { facing } from './kit.js';
+import { bakery, shop, smithy, townhall } from './objects/trades.js';
+import { cabin, greenhouse, ruin, watermill, WHEEL } from './objects/outskirts.js';
+import { DIRS, facing } from './kit.js';
 import { cos, hypot, sin } from './exact.js';
 
 export const VILLAGE = 18; // Radius des Dorfs
@@ -12,7 +14,7 @@ const PLAZA = 4.4;
 
 export function settle(r, land) {
   const buildings = [], things = [], taken = [], trees = [], bare = [];
-  const posts = { stalls: [0.8, 2.35, -0.8], boats: [], farms: [], inn: null }; // Orte für den Tagesablauf
+  const posts = { stalls: [0.8, 2.35, -0.8], boats: [], farms: [], inn: null, camp: null }; // Orte für den Tagesablauf
   /** Belegt eine Fläche; solid heißt, dass auch Wege außen herum müssen. */
   const take = (x, y, w, d, solid = true) => { taken.push({ x, y, w, d, solid }); };
   /** Ist das Rechteck frei, trocken und eben? gap ist der Abstand zu allem anderen. */
@@ -26,6 +28,7 @@ export function settle(r, land) {
   };
   const add = (o) => {
     buildings.push(o);
+    if (o.type === 'smithy') bare.push(o); // der Boden ist zu sehen
     take(o.x, o.y, o.w, o.d);
     take(o.door[0] + o.out[0], o.door[1] + o.out[1], 1.8, 1.8, false); // vor der Tür bleibt Platz
     return o;
@@ -92,7 +95,8 @@ export function settle(r, land) {
     const x = first.x + dx, y = first.y + dy;
     if (hypot(x, y) > PLAZA + 1.6 && fits(x, y, 1, 1, 1.1)) { trees.push({ x, y, size: 1.1, seed: 11 }); take(x, y, 1.6, 1.6); break; } // und sein Baum
   }
-  for (let i = r.int(10, 13); i > 0; i--) near(8, (x, y, front) => cottage(r, x, y, front));
+  for (const [make, from] of [[townhall, 7.5], [shop, 7.5], [bakery, 8], [smithy, 9]]) { const seed = r.int(1, 999); near(from, (x, y, front) => make({ x, y, front, seed })); }
+  for (let i = r.int(8, 10); i > 0; i--) near(8, (x, y, front) => cottage(r, x, y, front));
 
   // --- Leuchtturm: weit draußen auf einer Klippe ---
   let best = null;
@@ -111,6 +115,35 @@ export function settle(r, land) {
     if (hypot(x, y) > VILLAGE + 1 && fits(x, y, o.w, o.d, 1.6, 0.9)) { add(o); set++; }
   }
 
+  // --- Burgruine über der Küste, die Ansprüche sinken mit der Zahl der Versuche ---
+  for (let i = 0; i < 5000; i++) {
+    const ease = i / 5000, a = r.span(0, 6.28), q = r.span(23, 50), x = cos(a) * q, y = sin(a) * q, inland = land.inland(x, y);
+    if (inland > 6 + ease * 12 || land.steep(x, y) < 0.7 - ease || (best && hypot(x - best.x, y - best.y) < 16) || hypot(x - start[0], y - start[1]) < 14 || !fits(x, y, 7, 7, 1.4, 1.2)) continue;
+    const o = ruin({ x, y, front: facing(x, y), seed: r.int(1, 999) });
+    things.push(o); posts.camp = o; take(x, y, o.w, o.d); take(x + o.out[0] * 1.5, y + o.out[1] * 1.5, 10, 10, false); // frei von Bäumen
+    break;
+  }
+
+  // --- Wassermühle: Rückwand am Ufer, wo der Fluss gerade läuft ---
+  const flow = land.flow, mills = [];
+  land.river.forEach(([rx, ry], i) => {
+    if (i < 10 || i > land.river.length - 3 || hypot(rx, ry) < VILLAGE + 2) return;
+    for (const side of [1, -1]) {
+      const out = flow[0] ? [0, side] : [side, 0], front = Object.keys(DIRS).find((k) => DIRS[k][0] === out[0] && DIRS[k][1] === out[1]);
+      let edge = 0;
+      while (edge < 4 && land.water(rx + out[0] * edge, ry + out[1] * edge) < 0.2) edge += 0.1;
+      const at = (s, t) => [rx + flow[0] * s + out[0] * (edge + t), ry + flow[1] * s + out[1] * (edge + t)]; // s flussab, t landeinwärts
+      const wet = Math.max(...[-WHEEL.r * 0.8, 0, WHEEL.r * 0.8].map((s) => land.water(...at(s, -WHEEL.y)))), dry = Math.min(...[-1.9, 0, 1.9].flatMap((s) => [0.05, 1.6, 3.2].map((t) => land.water(...at(s, t)) - (t > 1 ? 0.6 : 0))));
+      const [x, y] = at(0, 1.6);
+      if (edge < 4 && wet < -0.12 && dry > 0.02 && land.inland(x, y) > 3 && !taken.some((t) => Math.abs(t.x - x) < t.w / 2 + 4 && Math.abs(t.y - y) < t.d / 2 + 4)) mills.push({ x, y, front, wheel: at(0, -WHEEL.y) });
+    }
+  });
+  if (mills.length) {
+    const { x, y, front, wheel } = r.pick(mills);
+    add(watermill({ x, y, front, flow, seed: r.int(1, 999) })); take(...wheel, 3, 3);
+    take(wheel[0] * 2 - x, wheel[1] * 2 - y, 9, 9, false); // vom anderen Ufer sieht man das Rad
+  }
+
   // --- Ein bis zwei Höfe, weit weg vom Dorf ---
   const farms = [], wanted = r.int(1, 2);
   for (let i = 0; i < 6000 && farms.length < wanted; i++) {
@@ -119,6 +152,25 @@ export function settle(r, land) {
     farms.push([x, y]);
     farm(x, y, long, farms.length === 1);
   }
+  // Gewächshaus beim Hof, Blockhaus in der Wildnis mit eigenem Wäldchen
+  const seek = (cx, cy, from, to, w, d, make) => {
+    for (let i = 0; i < 3000; i++) {
+      const a = r.span(0, 6.28), q = r.span(from, from + (to - from) * (0.3 + i / 3000)), x = cx + cos(a) * q, y = cy + sin(a) * q;
+      if (hypot(x, y) > VILLAGE + 3 && Math.max(Math.abs(x), Math.abs(y)) < 48 && fits(x, y, w, d, 1.5)) return add(make(x, y));
+    }
+    return null;
+  };
+  if (farms.length) posts.farms.at(-1).glass = seek(...farms.at(-1), 9, 20, 4.4, 4.4, (x, y) => greenhouse({ x, y, front: facing(x, y, ...farms.at(-1)), seed: r.int(1, 999) }));
+  { const o = posts.farms.at(-1)?.glass; if (o) take(o.x, o.y, 10, 10, false); }
+  const lodge = seek(0, 0, 24, 48, 9, 9, (x, y) => cabin({ x, y, front: facing(x, y), seed: r.int(1, 999) }));
+  if (lodge) for (let i = 0, set = 0; i < 200 && set < 9; i++) {
+    const a = r.span(0, 6.28), q = r.span(6.5, 9), x = lodge.x + cos(a) * q, y = lodge.y + sin(a) * q, ahead = (x - lodge.x) * lodge.out[0] + (y - lodge.y) * lodge.out[1];
+    if (ahead > 0 && Math.abs((x - lodge.x) * lodge.out[1] - (y - lodge.y) * lodge.out[0]) < 4) continue; // Blick und Weg zur Tür bleiben frei
+    if (fits(x, y, 1, 1, 0.9)) { trees.push({ x, y, size: r.pick([0.85, 1, 1.15]), seed: r.int(11, 14) }); take(x, y, 1.6, 1.6); set++; }
+  }
+
+  if (lodge) take(lodge.x + lodge.out[0] * 2, lodge.y + lodge.out[1] * 2, 10, 10, false);
+
   /** Ein Hof: oben Haus, Scheune, Mühle, unten Acker und Weide. long tauscht die Achsen. */
   function farm(cx, cy, long, mill) {
     const at = (a, b) => (long ? [cx + a, cy + b] : [cx + b, cy + a]), span = (w, d) => (long ? { w, d } : { w: d, d: w }), front = long ? 'south' : 'east';

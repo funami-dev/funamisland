@@ -1,7 +1,7 @@
 // Was Spiel und Server gemeinsam haben: Regeln, Uhr und Nachrichten.
 // Alle Nachrichten sind JSON mit dem Feld t. Positionen sind Kacheln, auf Hundertstel gerundet.
 //
-// Server -> Spiel   insel {seed, epoch, now, sum}      gleich nach dem Verbinden
+// Server -> Spiel   insel {seed, epoch, now, sum, world}  gleich nach dem Verbinden
 //                   da    {id, x, y, others}           man ist auf der Insel, others: [{id, look, x, y}]
 //                   neu   {id, look, x, y}             jemand kommt dazu oder ändert sein Aussehen
 //                   geh   {id, x, y}                   jemand ist gelaufen
@@ -11,6 +11,8 @@
 //                   geh   {x, y}                       höchstens alle SEND_MS
 //                   look  {look}
 
+/** Fassung der Weltgestaltung. Erhöhen, sobald derselbe Startwert eine andere Insel ergibt: Der Server vermisst dann neu. */
+export const WORLD = 2;
 export const MAX_PLAYERS = 20;
 export const SPEED = 3; // Kacheln pro Sekunde
 export const SEND_MS = 200;
