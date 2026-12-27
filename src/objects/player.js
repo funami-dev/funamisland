@@ -1,8 +1,9 @@
 import { RAMP } from '../palette.js';
 import { figure, LANTERN } from '../look.js';
+import { SPEED } from '../protocol.js';
 import { sprite } from '../sprite.js';
+import { cos, hypot, sin } from '../exact.js';
 
-const SPEED = 3; // Kacheln pro Sekunde
 const UMBRELLA = ['.....u.....', '...UUUUU...', '.UUUUUUUUU.', 'UUuUUUUUuUU', 'u....k....u', '.....k.....', '.....k.....'];
 
 /** Spielfigur. Sie wird von außen gesteuert: go() setzt eine Laufrichtung, walkTo() ein Ziel. */
@@ -25,22 +26,31 @@ export function player(look, map, [sx, sy]) {
       while (left > 1e-6) { // in kleinen Schritten, damit nichts übersprungen wird
         let d = dir, len = Math.min(left, 0.1);
         if (!d) {
-          while (path.length && Math.hypot(path[0][0] - this.x, path[0][1] - this.y) < 0.02) path.shift();
+          while (path.length && hypot(path[0][0] - this.x, path[0][1] - this.y) < 0.02) path.shift();
           if (!path.length) break;
-          const dx = path[0][0] - this.x, dy = path[0][1] - this.y, far = Math.hypot(dx, dy);
+          const dx = path[0][0] - this.x, dy = path[0][1] - this.y, far = hypot(dx, dy);
           d = [dx / far, dy / far]; len = Math.min(len, far);
         }
         left -= len;
         // An Hindernissen entlanggleiten: immer schräger versuchen
         const turned = [0, 0.5, -0.5, 1, -1, 1.35, -1.35].find((a) => {
-          const c = Math.cos(a), s = Math.sin(a), k = len * c, nx = this.x + (d[0] * c - d[1] * s) * k, ny = this.y + (d[0] * s + d[1] * c) * k;
+          const c = cos(a), s = sin(a), k = len * c, nx = this.x + (d[0] * c - d[1] * s) * k, ny = this.y + (d[0] * s + d[1] * c) * k;
           if (!map.pass(this.x, this.y, nx, ny)) return false;
           this.x = nx; this.y = ny;
           return true;
         });
         if (turned === undefined) { path = []; break; }
       }
-      const dx = this.x - from[0], dy = this.y - from[1], far = Math.hypot(dx, dy);
+      return this.settle(from, dt);
+    },
+    /** Setzt die Figur an eine Stelle, ohne dass sie dorthin läuft. */
+    put(x, y) { this.x = x; this.y = y; this.z = map.height(x, y); path = []; moving = false; },
+    /** Bewegt eine Figur, die woanders gesteuert wird. */
+    glide(x, y, dt) { const from = [this.x, this.y]; this.x = x; this.y = y; return this.settle(from, dt); },
+
+    /** Blickrichtung, Schritte und Höhe nach einer Bewegung. */
+    settle(from, dt) {
+      const dx = this.x - from[0], dy = this.y - from[1], far = hypot(dx, dy);
       moving = far > 0.001;
       if (moving) { heading = [dx / far, dy / far]; gone += far; } else { gone = 0; if (dir) heading = dir; }
       const z = map.height(this.x, this.y); // kleine Stufen weich nehmen
@@ -61,7 +71,7 @@ export function player(look, map, [sx, sy]) {
       if (goal) for (let i = 0; i < 16; i++) { // Ring am Ziel
         if ((i + Math.floor(time * 6)) % 4 === 0) continue;
         const a = i * Math.PI / 8;
-        g.project(goal[0] + Math.cos(a) * 0.32, goal[1] + Math.sin(a) * 0.32, map.height(...goal) + 0.03);
+        g.project(goal[0] + cos(a) * 0.32, goal[1] + sin(a) * 0.32, map.height(...goal) + 0.03);
         g.put(Math.round(g.px), Math.round(g.py), g.pc + 0.1, RAMP.glow, 0.75, 0);
       }
     },

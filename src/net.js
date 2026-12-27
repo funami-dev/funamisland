@@ -1,0 +1,67 @@
+// Verbindung zu einer gemeinsamen Insel. Bricht sie ab, wird sie von selbst neu aufgebaut.
+import { CLOSED, PING, PONG, round, SEND_MS } from './protocol.js';
+
+/** Legt eine gemeinsame Insel an und liefert ihre Kennung. */
+export async function createIsland(seed) {
+  let answer;
+  try { answer = await fetch(`api/insel?seed=${seed}`, { method: 'POST' }); } catch { throw new Error('Der Server ist gerade nicht zu erreichen.'); }
+  if (answer.status === 429) throw new Error('Das waren viele Inseln auf einmal. Bitte warte eine Minute.');
+  if (!answer.ok) throw new Error('Hier läuft kein Server für gemeinsame Inseln.');
+  return (await answer.json()).id;
+}
+
+/**
+ * @param {string} id  Kennung aus dem Einladungslink
+ * @param {object} on  insel, da, neu, geh, weg, halt: Nachrichten (siehe protocol.js); lost(): Verbindung weg, neuer Versuch läuft; end(grund): endgültig vorbei
+ */
+export function connect(id, on) {
+  // Weist diese Seite beim Neuverbinden aus. Bleibt geheim, andere sehen nur eine Nummer.
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+  let ws, tries = 0, heard = 0, inside = false, sentAt = 0, sx, sy, timer;
+
+  function open() {
+    const mine = ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/insel/${id}`);
+    heard = Date.now();
+    mine.onmessage = ({ data }) => {
+      if (mine !== ws) return;
+      heard = Date.now();
+      if (data === PONG) return;
+      const msg = JSON.parse(data);
+      if (msg.t === 'da') { inside = true; tries = 0; }
+      on[msg.t]?.(msg);
+    };
+    mine.onclose = ({ code }) => { if (mine === ws) dropped(code); };
+  }
+  function dropped(code) {
+    ws = null; inside = false;
+    const reason = Object.keys(CLOSED).find((k) => CLOSED[k] === code);
+    if (reason) { clearInterval(beat); on.end(reason); return; }
+    on.lost();
+    clearTimeout(timer);
+    timer = setTimeout(open, Math.min(15000, 800 * 2 ** tries++) * (0.7 + Math.random() * 0.6));
+  }
+  const send = (msg) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); };
+  // Lebenszeichen; bleibt die Antwort aus, ist die Leitung tot, auch wenn der Browser es noch nicht weiß
+  const beat = setInterval(() => {
+    if (!ws) return;
+    if (Date.now() - heard > 130000) { const dead = ws; dropped(); dead.close(); } // Hintergrund-Tabs melden sich nur jede Minute
+    else if (ws.readyState === WebSocket.OPEN) ws.send(PING);
+  }, 20000);
+  addEventListener('online', () => { if (!ws) { clearTimeout(timer); tries = 0; open(); } });
+  open();
+
+  return {
+    enter(look, x, y) { [sx, sy] = [round(x), round(y)]; send({ t: 'rein', key, look, x: sx, y: sy }); },
+    /** Meldet die Position, aber nicht öfter als nötig. */
+    move(x, y) {
+      x = round(x); y = round(y);
+      const now = performance.now();
+      if (!inside || (x === sx && y === sy) || now - sentAt < SEND_MS) return;
+      sentAt = now; sx = x; sy = y;
+      send({ t: 'geh', x, y });
+    },
+    look(look) { send({ t: 'look', look }); },
+    /** Der Server hat einen Schritt abgelehnt und die Figur steht nun hier. */
+    settled(x, y) { sx = x; sy = y; },
+  };
+}

@@ -3,19 +3,20 @@ import { RAMP } from '../palette.js';
 import { rng } from '../noise.js';
 import { ROCK } from '../scene.js';
 import { WATER_DEPTH } from '../terrain.js';
+import { cos, sin } from '../exact.js';
 
 /** Fels aus ein paar Brocken. z ist die Höhe des Untergrunds. */
 export function rock({ x = 0, y = 0, z = 0, size = 0.4, seed = 1 } = {}) {
   const rand = rng(seed);
   const lumps = [[x, y, z + size * 0.2, size], ...Array.from({ length: 2 }, () => {
     const a = rand() * 6.28, r = size * (0.4 + rand() * 0.3);
-    return [x + Math.cos(a) * size * 0.9, y + Math.sin(a) * size * 0.9, z + r * 0.2, r];
+    return [x + cos(a) * size * 0.9, y + sin(a) * size * 0.9, z + r * 0.2, r];
   })];
   if (size > 0.45) { // große Felsen ragen auf und haben mehr Schultern
     lumps.push([x, y, z + size * 0.9, size * 0.72]);
     for (let i = 0; i < 3; i++) {
       const a = i * 2.1 + rand() * 1.2, q = size * 0.75, r = size * (0.5 + rand() * 0.25);
-      lumps.push([x + Math.cos(a) * q, y + Math.sin(a) * q, z + size * rand() * 0.6, r]);
+      lumps.push([x + cos(a) * q, y + sin(a) * q, z + size * rand() * 0.6, r]);
     }
   }
   return {

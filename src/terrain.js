@@ -1,6 +1,7 @@
 // Gelände: Küste, Fluss, See und Wege als Abstandsfelder über der ganzen Welt.
 // Negativ heißt "mittendrin", positiv ist der Abstand zum Rand in Kacheln.
 import { noise, rng, smoothstep } from './noise.js';
+import { atan2, cbrt, cos, exp, hypot, sin } from './exact.js';
 
 export const FIELD_RES = 4;
 const RES = FIELD_RES; // Stützstellen pro Kachel
@@ -52,7 +53,7 @@ class Field {
       const wa = width(i - 1), wb = width(i);
       this.stamp(Math.min(ax, bx) - reach, Math.min(ay, by) - reach, Math.max(ax, bx) + reach, Math.max(ay, by) + reach, (x, y) => {
         const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / q));
-        return Math.hypot(x - ax - dx * t, y - ay - dy * t) - wa - (wb - wa) * t + wobble(x, y) * rough;
+        return hypot(x - ax - dx * t, y - ay - dy * t) - wa - (wb - wa) * t + wobble(x, y) * rough;
       });
     }
   }
@@ -67,36 +68,36 @@ export function terrain(seed, half) {
   const flip = r() < 0.5, side = r() < 0.5 ? -1 : 1, down = r() < 0.5 ? -1 : 1;
   const turn = (t, c) => (flip ? [c, t] : [t, c]); // Längs- und Querachse
   const [p1, p2, f1, f2] = [span(0, 6.28), span(0, 6.28), span(0.055, 0.08), span(0.13, 0.19)];
-  const bend = (t) => side * (21 + 5 * Math.sin(t * f1 + p1) + 2.5 * Math.sin(t * f2 + p2));
+  const bend = (t) => side * (21 + 5 * sin(t * f1 + p1) + 2.5 * sin(t * f2 + p2));
   const lt = span(-22, 22), size = span(6.5, 8.5), lake = turn(lt, bend(lt) + side * 4);
 
   // --- Küste: um die Mitte gelegte Linie, mal Strand, mal Klippe ---
   const [c1, c2, c3, c4, s1, s2, s3] = Array.from({ length: 7 }, () => span(0, 6.28));
-  const angleTo = ([x, y]) => Math.atan2(y, x), rho = (x, y) => Math.cbrt(Math.abs(x) ** 3 + Math.abs(y) ** 3);
-  const around = (a, b, w) => { const q = Math.atan2(Math.sin(a - b), Math.cos(a - b)) / w; return Math.exp(-(q ** 4)); };
+  const angleTo = ([x, y]) => atan2(y, x), rho = (x, y) => cbrt(Math.abs(x * x * x) + Math.abs(y * y * y));
+  const around = (a, b, w) => { const q = atan2(sin(a - b), cos(a - b)) / w; return exp(-(q * q * q * q)); };
   const mouth = angleTo(turn(down * 46, bend(down * 46))), lakeAngle = angleTo(lake);
-  const bays = (a) => 46 + 3.2 * Math.sin(a * 2 + c1) + 2.8 * Math.sin(a * 3 + c2) + 2.6 * Math.sin(a * 5 + c3) + 1.7 * Math.sin(a * 8 + c4);
+  const bays = (a) => 46 + 3.2 * sin(a * 2 + c1) + 2.8 * sin(a * 3 + c2) + 2.6 * sin(a * 5 + c3) + 1.7 * sin(a * 8 + c4);
   const lift = Math.max(0, rho(...lake) + size * 1.3 + 5.5 - bays(lakeAngle)); // der See braucht Land um sich
   for (let j = 0, i = 0; j < coast.n; j++) for (let k = 0; k < coast.n; k++, i++) {
-    const x = k / RES - coast.off, y = j / RES - coast.off, a = Math.atan2(y, x);
-    const rocky = smoothstep(-0.2, 0.25, 0.6 * Math.sin(a * 2 + s1) + 0.5 * Math.sin(a * 3 + s2) + 0.35 * Math.sin(a * 5 + s3));
+    const x = k / RES - coast.off, y = j / RES - coast.off, a = atan2(y, x);
+    const rocky = smoothstep(-0.2, 0.25, 0.6 * sin(a * 2 + s1) + 0.5 * sin(a * 3 + s2) + 0.35 * sin(a * 5 + s3));
     steep.v[i] = Math.max(rocky, around(a, mouth, 0.3), lift && around(a, lakeAngle, 0.6)); // an der Mündung immer ein Wasserfall
     coast.v[i] = Math.min(52.5, bays(a) + lift * around(a, lakeAngle, 0.75)) - rho(x, y)
       + (noise(x * 0.35 + 3, y * 0.35 + 9) - 0.5) * 3 + (noise(x * 1.1 + 7, y * 1.1) - 0.5) * steep.v[i];
     // Rund um den See bleibt immer ein Streifen Wiese
-    coast.v[i] = Math.max(coast.v[i], coastWidth(steep.v[i]) + 2 - Math.max(0, Math.hypot(x - lake[0], y - lake[1]) - size * 1.35) * 1.5);
+    coast.v[i] = Math.max(coast.v[i], coastWidth(steep.v[i]) + 2 - Math.max(0, hypot(x - lake[0], y - lake[1]) - size * 1.35) * 1.5);
   }
   // Vorgelagerte Felsinseln mit Graskappe
   const isles = [];
   for (let i = 0; i < 400 && isles.length < 6; i++) {
-    const a = span(0, 6.28), q = span(42, 52), x = Math.cos(a) * q, y = Math.sin(a) * q, size = span(1.5, 3), d = coast.at(x, y);
-    if (d > -size - 1.6 || d < -size - 5 || isles.some((o) => Math.hypot(o.x - x, o.y - y) < o.size + size + 3) || Math.abs(Math.atan2(Math.sin(a - mouth), Math.cos(a - mouth))) < 0.16) continue;
+    const a = span(0, 6.28), q = span(42, 52), x = cos(a) * q, y = sin(a) * q, size = span(1.5, 3), d = coast.at(x, y);
+    if (d > -size - 1.6 || d < -size - 5 || isles.some((o) => hypot(o.x - x, o.y - y) < o.size + size + 3) || Math.abs(atan2(sin(a - mouth), cos(a - mouth))) < 0.16) continue;
     isles.push({ x, y, size });
   }
   for (const { x: ix, y: iy, size: s } of isles) {
     const reach = 11, cell = (v) => Math.max(0, Math.min(coast.n - 1, Math.round((v + coast.off) * RES)));
     for (let j = cell(iy - reach); j <= cell(iy + reach); j++) for (let k = cell(ix - reach); k <= cell(ix + reach); k++) {
-      const x = k / RES - coast.off, y = j / RES - coast.off, d = s - Math.hypot(x - ix, y - iy) + (noise(x * 0.8 + 11, y * 0.8) - 0.5) * 1.6, i = j * coast.n + k;
+      const x = k / RES - coast.off, y = j / RES - coast.off, d = s - hypot(x - ix, y - iy) + (noise(x * 0.8 + 11, y * 0.8) - 0.5) * 1.6, i = j * coast.n + k;
       if (d > coast.v[i]) { coast.v[i] = d; steep.v[i] = Math.max(steep.v[i], smoothstep(-2.5, -0.5, d)); }
     }
   }
@@ -108,13 +109,13 @@ export function terrain(seed, half) {
   let source = lt;
   while (Math.abs(source) < 40 && inland(...turn(source - down, bend(source - down))) > 5) source -= down;
   for (let t = source; Math.abs(t) <= half + 6; t += down * 0.75) river.push(turn(t, bend(t)));
-  water.line(river, (i) => (1.35 + 0.35 * Math.sin(i * 0.21 + p2)) * Math.min(1, 0.3 + i * 0.07), 0.9);
+  water.line(river, (i) => (1.35 + 0.35 * sin(i * 0.21 + p2)) * Math.min(1, 0.3 + i * 0.07), 0.9);
 
   // --- See: eine Ausbuchtung des Flusses ---
   const shape = [span(0, 6.28), span(0, 6.28)];
   water.stamp(lake[0] - 15, lake[1] - 15, lake[0] + 15, lake[1] + 15, (x, y) => {
-    const dx = x - lake[0], dy = y - lake[1], a = Math.atan2(dy, dx);
-    return Math.hypot(dx, dy) - size * (1 + 0.13 * Math.sin(a * 2 + shape[0]) + 0.08 * Math.sin(a * 3 + shape[1])) + wobble(x, y) * 1.3;
+    const dx = x - lake[0], dy = y - lake[1], a = atan2(dy, dx);
+    return hypot(dx, dy) - size * (1 + 0.13 * sin(a * 2 + shape[0]) + 0.08 * sin(a * 3 + shape[1])) + wobble(x, y) * 1.3;
   });
 
   // --- Wege: jede Haustür sucht den günstigsten Weg zum schon vorhandenen Netz ---
@@ -138,10 +139,10 @@ export function terrain(seed, half) {
       if (gap < 0.7) cost[c] += gap < 0.2 ? 500 : 25; // hindurch nie, dicht vorbei nur zur Not
     }
     // Der Marktplatz: ein Rundweg um den Brunnen, an den alle Wege anschließen
-    path.stamp(plaza.x - 6, plaza.y - 6, plaza.x + 6, plaza.y + 6, (x, y) => Math.hypot(x - plaza.x, y - plaza.y) - plaza.r + 0.1);
-    ring = Array.from({ length: 12 }, (_, i) => [plaza.x + Math.cos(i * Math.PI / 6) * 1.9, plaza.y + Math.sin(i * Math.PI / 6) * 1.9]);
+    path.stamp(plaza.x - 6, plaza.y - 6, plaza.x + 6, plaza.y + 6, (x, y) => hypot(x - plaza.x, y - plaza.y) - plaza.r + 0.1);
+    ring = Array.from({ length: 12 }, (_, i) => [plaza.x + cos(i * Math.PI / 6) * 1.9, plaza.y + sin(i * Math.PI / 6) * 1.9]);
     ring.forEach((p, i) => { const q = ring[(i + 1) % 12]; join(p, q); join(q, p); if (!net.has(cellOf(...p))) net.set(cellOf(...p), p); });
-    const order = [...houses].sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+    const order = [...houses].sort((a, b) => hypot(a.x, a.y) - hypot(b.x, b.y));
     for (const h of order) walk(h);
   }
 

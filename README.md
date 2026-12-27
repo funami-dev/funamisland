@@ -1,6 +1,6 @@
 # Funamisland
 
-Isometrische Pixelwelt im Browser, in vier Stufen drehbar. Kein Build-Schritt, keine Abhängigkeiten.
+Isometrische Pixelwelt im Browser, in vier Stufen drehbar. Allein läuft sie ohne Build-Schritt und ohne Abhängigkeiten.
 
 ## Starten
 
@@ -116,12 +116,30 @@ eingestellt hat, startet mit stehender Uhr. Die Wetterlagen stehen in `WEATHER` 
 Ein Aussehen ist ein Objekt aus Zahlen und einem Namen. `cleanLook()` prüft es, auch wenn es von außen kommt.
 Wer etwas Neues mit einem Hindernis in die Welt stellt, trägt es in `walk.js` ein.
 
+## Zusammen spielen
+
+„Zusammen“ macht aus der aktuellen Insel eine gemeinsame und erzeugt einen Einladungslink (`?insel=…`). Wer ihn hat, kann mitspielen, höchstens 20 gleichzeitig, ohne Konto. Uhrzeit und Wetter laufen dort für alle gleich, die Regler dafür gibt es nur allein.
+
+Der Server (`server/`) läuft bei Cloudflare: ein Worker nimmt Anfragen an, jede Insel ist ein eigenes Durable Object. Er kennt nur Startwert, Uhr und Mitspieler. Welt, Wetter und Bewohner rechnet jeder Browser selbst aus, sie hängen nur von Startwert und Uhr ab. Dafür gelten drei Regeln:
+
+- Alles, was Standorte bestimmt, nimmt `sin`, `cos`, `hypot` usw. aus `src/exact.js`, nicht aus `Math`. Dessen Ergebnisse dürfen sich je Browser unterscheiden.
+- Bewohner ändern ihren Zustand nur in `advance()` und `reset()`, nie abhängig von Bildrate oder `Math.random()`.
+- `fingerprint()` in `src/walk.js` vergleicht die Insel mit der des Servers. Weicht sie ab, steht eine Warnung in der Konsole.
+
+Nachrichten und gemeinsame Regeln stehen in `src/protocol.js`. Der Server prüft Lauftempo, begehbare Stellen, Aussehen, Größe und Zahl der Nachrichten. Gespeichert werden nur Startwert, Beginn und Vermessung einer Insel, keine Namen oder Figuren.
+
+```
+npm install
+npm run dev      # Spiel und Server lokal
+npm run deploy   # bei Cloudflare bereitstellen
+```
+
 ## Tagesablauf
 
 `src/routine.js` legt fest, wer wo wohnt und wann was tut. Jede Rolle (`trader`, `farmer`, `fisher`, `townsfolk`,
 `watchman`) ist eine Funktion `(hour, date, wet)`, die ein Ziel nennt: einen Ort oder eine Gruppe von Orten
 (`market`, `pub`, `pier`), von denen ein freier gewählt wird. `villager` geht dann zu Fuß dorthin.
-Springt die Uhr, spielt er die letzten anderthalb Stunden nach, damit alle dort sind, wo sie hingehören.
+Springt die Uhr, spielt er den Tag ab 4 Uhr nach, damit alle dort sind, wo sie hingehören.
 
 ## Gebäude und Boote
 

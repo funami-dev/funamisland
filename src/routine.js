@@ -1,9 +1,13 @@
 // Tagesablauf: wer auf der Insel wohnt, was er wann tut und wo die Orte dafür liegen.
 import { villager } from './objects/villager.js';
 import { VILLAGE } from './plan.js';
+import { forecast, wetness, WEATHER } from './weather.js';
 import { hash, rng } from './noise.js';
+import { cos, hypot, sin } from './exact.js';
 
 const STEP = 0.25; // Punktabstand der Wege in Kacheln
+const TICK = 0.25, PER_HOUR = 80; // Schrittweite in Sekunden, Schritte je Spielstunde
+const DAWN = 4; // um diese Stunde schlafen alle, hier beginnt jeder Tag neu
 
 /**
  * Ein Ort, an dem man sich aufhält.
@@ -21,6 +25,7 @@ const STEP = 0.25; // Punktabstand der Wege in Kacheln
 export function populate(plan, land, stand, seed) {
   const rand = rng(seed * 13 + 5), { buildings, posts, harbor } = plan, people = [], ways = new Map();
   const off = (p, dir, s) => [p[0] + dir[0] * s, p[1] + dir[1] * s];
+  const beat = { lag: 0, dt: 0, jump: true };
   let count = 0;
   const place = (o) => ({ leg: [], id: count++, ...o });
 
@@ -28,7 +33,7 @@ export function populate(plan, land, stand, seed) {
   const doorsteps = new Map(buildings.map((b) => [b, place({ node: b.door, leg: [off(b.door, b.out, 1.1)], face: b.out })]));
 
   // --- Markt: vor und hinter den Ständen, am Brunnen ---
-  const ring = (a) => { const i = Math.round(a / (Math.PI / 6) + 12) % 12; return land.ring[i]; }, polar = (a, q) => [Math.cos(a) * q, Math.sin(a) * q];
+  const ring = (a) => { const i = Math.round(a / (Math.PI / 6) + 12) % 12; return land.ring[i]; }, polar = (a, q) => [cos(a) * q, sin(a) * q];
   const counters = posts.stalls.map((a) => place({ node: ring(a + 0.55), leg: [polar(a + 0.44, 3.2), polar(a + 0.32, 4.05), polar(a, 3.85)], face: polar(a, -1) }));
   const market = [
     ...posts.stalls.flatMap((a) => [-0.17, 0.17].map((k) => place({ node: ring(a), leg: [polar(a + k, 2.6)], face: polar(a, 1) }))),
@@ -61,7 +66,7 @@ export function populate(plan, land, stand, seed) {
     const out = [];
     let rest = 0;
     for (let i = 1; i < points.length; i++) {
-      const [a, b] = [points[i - 1], points[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [a, b] = [points[i - 1], points[i]], len = hypot(b[0] - a[0], b[1] - a[1]);
       let s = rest;
       for (; s < len; s += STEP) out.push([a[0] + (b[0] - a[0]) * s / len, a[1] + (b[1] - a[1]) * s / len]);
       rest = s - len;
@@ -74,18 +79,18 @@ export function populate(plan, land, stand, seed) {
   function settle(home, day, look) {
     const inside = indoors.get(home);
     if (!way(inside, market[0])) return;
-    people.push(villager({ home: inside, tap: indoors.get(inn), groups, way, line, step: STEP, seed: Math.floor(rand() * 1e6), day: day(inside), ...look }));
+    people.push(villager({ home: inside, tap: indoors.get(inn), groups, way, line, step: STEP, beat, seed: Math.floor(rand() * 1e6), day: day(inside), ...look }));
   }
 
   const span = (a, b) => a + rand() * (b - a), wake = () => span(5.6, 7), sleep = () => span(20.6, 23.4);
-  const houses = buildings.filter((b) => b.type === 'house' && !posts.farms.some((f) => f.house === b)), nearby = buildings.filter((b) => Math.hypot(b.x, b.y) < VILLAGE + 2);
+  const houses = buildings.filter((b) => b.type === 'house' && !posts.farms.some((f) => f.house === b)), nearby = buildings.filter((b) => hypot(b.x, b.y) < VILLAGE + 2);
   const evening = (home, pub, bed) => (hour, wet) => (hour > bed ? home : pub && hour > 18 ? (wet || hour > 22 ? 'taproom' : 'pub') : home);
 
   /** Dorfleute: Besorgungen in Etappen von gut zwei Stunden, abends ins Gasthaus. */
   const townsfolk = (house) => (home) => {
     const up = wake(), bed = sleep(), shift = rand() * 2.2, own = Math.floor(rand() * 1e5), hardy = rand() < 0.2, late = evening(home, rand() < 0.6, bed), start = span(17.6, 19);
-    const friends = nearby.filter((b) => b !== house).sort((a, b) => Math.hypot(a.x - house.x, a.y - house.y) - Math.hypot(b.x - house.x, b.y - house.y)).slice(0, 8).map((b) => indoors.get(b));
-    const angler = Math.hypot(house.x - harbor.x, house.y - harbor.y) < 34 ? 0.16 : 0.05;
+    const friends = nearby.filter((b) => b !== house).sort((a, b) => hypot(a.x - house.x, a.y - house.y) - hypot(b.x - house.x, b.y - house.y)).slice(0, 8).map((b) => indoors.get(b));
+    const angler = hypot(house.x - harbor.x, house.y - harbor.y) < 34 ? 0.16 : 0.05;
     return (hour, date, wet) => {
       if (hour < up) return home;
       if (hour > start) return late(hour, wet);
@@ -107,7 +112,7 @@ export function populate(plan, land, stand, seed) {
     return (hour, date, wet) => (hour < out ? home : hour < back ? (wet ? home : berth) : hour > start ? late(hour, wet) : wet || hour < 13.5 ? home : 'pier');
   };
   /** Der Nachtwächter dreht mit der Laterne seine Runden. */
-  const watchman = (home) => (hour, date) => (hour > 20.5 || hour < 5.2 ? doorsteps.get(nearby[Math.floor(hash(Math.floor(hour * 1.3), date, seed) * nearby.length)]) : hour > 14 && hour < 17 ? 'market' : home);
+  const watchman = (home) => (hour, date) => (hour > 20.5 || hour < 2 ? doorsteps.get(nearby[Math.floor(hash(Math.floor(hour * 1.3), date, seed) * nearby.length)]) : hour > 14 && hour < 17 ? 'market' : home);
 
   houses.forEach((house, i) => {
     settle(house, i < counters.length ? trader(counters[i]) : townsfolk(house));
@@ -128,5 +133,42 @@ export function populate(plan, land, stand, seed) {
     if (boat) settle(hut, fisher(place({ node: plan.gate.door, leg: [deck(0, boat.berth[1]), deck(Math.sign(boat.berth[0]) * 0.5, boat.berth[1])], inside: true, vessel: boat, face: harbor.out })));
   });
   for (const b of buildings) if (b.type === 'lighthouse' || b.type === 'mill') settle(b, townsfolk(b));
-  return people;
+  return [clockwork(people, beat, seed), ...people];
+}
+
+/**
+ * Taktgeber: führt alle Bewohner in festen Schritten durch den Tag.
+ * Mit gemeinsamer Uhr (env.shared) hängt jeder Schritt nur von Startwert, Tag und Schrittnummer ab.
+ * Wer später dazukommt, spielt den Tag ab DAWN nach und sieht jeden am selben Ort wie die anderen.
+ */
+function clockwork(people, beat, seed) {
+  let date, n = 0, clock, seen, skipped = 0, together = false;
+  function begin(d) { date = d; n = 0; for (const p of people) p.reset(d); }
+  function tick(wet) {
+    const h = DAWN + n++ / PER_HOUR, late = h >= 24;
+    for (const p of people) p.advance(TICK, late ? h - 24 : h, late ? date + 1 : date, wet ?? wetness(WEATHER[forecast(date * 24 + h - 0.15, seed)]));
+  }
+  return {
+    x: 0, y: 0, r: 0, h: 0, kind: 'clockwork',
+    update({ time, hour, day, sky, shared }) {
+      const total = day * 24 + hour - DAWN, d = Math.floor(total / 24), want = (total - d * 24) * PER_HOUR, fresh = clock === undefined || together !== !!shared;
+      together = !!shared;
+      beat.jump = fresh;
+      if (shared) {
+        beat.dt = fresh ? 0 : Math.max(0, total - seen) * PER_HOUR * TICK;
+        const missed = want - n;
+        if (fresh || d !== date || missed < -1) { beat.jump = true; begin(d); } else if (missed > 8) beat.jump = true;
+        while (n < Math.floor(want)) tick();
+        beat.lag = Math.max(0, want - n) * TICK;
+      } else {
+        const dt = beat.dt = fresh ? 0 : time - clock;
+        skipped += fresh ? 1 : Math.max(0, Math.abs(((total - seen + 36) % 24) - 12) - dt * 0.06);
+        if (skipped > 0.3) { // Uhr verstellt: den Tag bis hierher nachspielen, als wäre das Wetter so geblieben
+          skipped = 0; beat.jump = true; beat.lag = 0; begin(d);
+          for (const wet = wetness(sky); n < want;) tick(wet);
+        } else for (beat.lag += dt; beat.lag >= TICK; beat.lag -= TICK) for (const p of people) p.advance(TICK, hour, day, wetness(sky));
+      }
+      clock = time; seen = total;
+    },
+  };
 }

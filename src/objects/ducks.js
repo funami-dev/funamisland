@@ -2,6 +2,7 @@ import { RAMP } from '../palette.js';
 import { rng } from '../noise.js';
 import { sprite } from '../sprite.js';
 import { WATER_DEPTH } from '../terrain.js';
+import { cos, hypot, sin } from '../exact.js';
 
 const DUCK = ['......hh.', '......heo', '.t....nn.', 'ttwwwwbb.', '.bwwwbbb.', '..bbbbb..'];
 const DIVE = ['...t...', '..tt...', '..bbb..', '.bbbbb.']; // Köpfchen unter Wasser
@@ -22,9 +23,9 @@ export function ducks({ x = 0, y = 0, radius = 3, adults = 2, chicks = 0, seed =
   });
   /** Bahn um die Mitte; mal schneller, mal fast im Stillstand. */
   const at = (time) => {
-    const t = time + 2.2 * Math.sin(time * 0.3 + wave), a = start + turn * t * 0.32 / radius;
-    const r = radius * (0.85 + 0.15 * Math.sin(a * 3 + wave));
-    return [x + Math.cos(a) * r, y + Math.sin(a) * r];
+    const t = time + 2.2 * sin(time * 0.3 + wave), a = start + turn * t * 0.32 / radius;
+    const r = radius * (0.85 + 0.15 * sin(a * 3 + wave));
+    return [x + cos(a) * r, y + sin(a) * r];
   };
 
   return {
@@ -32,12 +33,12 @@ export function ducks({ x = 0, y = 0, radius = 3, adults = 2, chicks = 0, seed =
     live(g, { time }) {
       for (const b of birds) {
         const t = time - b.lag, p = at(t), q = at(t + 0.2), left = g.sideways(q[0] - p[0], q[1] - p[1]) < 0;
-        const bob = Math.sin(time * 2.2 + b.phase) > 0.4 ? 1 : 0, diving = !b.chick && (time + b.dives) % 25 < 2;
+        const bob = sin(time * 2.2 + b.phase) > 0.4 ? 1 : 0, diving = !b.chick && (time + b.dives) % 25 < 2;
         const spot = [...p, -WATER_DEPTH];
         sprite(g, spot, b.chick ? CHICK : diving ? DIVE : DUCK, b.colors, left, diving ? 0 : bob);
         // Kielwasser: zwei auseinanderlaufende Spuren
         for (let k = 1; k <= (b.chick ? 1 : 3); k++) {
-          const w = at(t - 0.5 * k - (b.chick ? 0.2 : 0.7)), dx = p[0] - w[0], dy = p[1] - w[1], len = Math.hypot(dx, dy);
+          const w = at(t - 0.5 * k - (b.chick ? 0.2 : 0.7)), dx = p[0] - w[0], dy = p[1] - w[1], len = hypot(dx, dy);
           if (len < 0.1 * k) continue; // steht fast, kein Kielwasser
           for (const s of [-0.09 * k, 0.09 * k]) {
             g.project(w[0] - dy / len * s, w[1] + dx / len * s, -WATER_DEPTH + 0.01);

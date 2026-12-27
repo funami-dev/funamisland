@@ -11,6 +11,7 @@ import { SEA, terrain, WATER_DEPTH } from './terrain.js';
 import { noise, rng } from './noise.js';
 import { settle, VILLAGE } from './plan.js';
 import { DECK } from './objects/harbor.js';
+import { cos, hypot, sin } from './exact.js';
 
 export const FIELDS = 9; // Felder je Kante
 export const FIELD = 12; // Kacheln je Feld
@@ -30,15 +31,15 @@ function scatter(r, count, houses, land, fx, fy) {
   for (let tries = 0; list.length < count && tries < 80; tries++) {
     // Nur wenige Größen und Formen, damit sich Bäume ihre Geometrie teilen
     const t = { x: r.span(-4.8, 4.8), y: r.span(-4.8, 4.8), size: r.pick([0.7, 0.85, 1, 1.15]), seed: r.int(11, 14) };
-    const free = list.every((o) => Math.hypot(o.x - t.x, o.y - t.y) > 1.5 * (o.size + t.size))
-      && houses.every((h) => Math.hypot(Math.max(0, Math.abs(h.x - t.x) - h.w / 2), Math.max(0, Math.abs(h.y - t.y) - h.d / 2)) > 1.7 * t.size);
+    const free = list.every((o) => hypot(o.x - t.x, o.y - t.y) > 1.5 * (o.size + t.size))
+      && houses.every((h) => hypot(Math.max(0, Math.abs(h.x - t.x) - h.w / 2), Math.max(0, Math.abs(h.y - t.y) - h.d / 2)) > 1.7 * t.size);
     if (free && land.inland(fx + t.x, fy + t.y) > t.size && land.water(fx + t.x, fy + t.y) > 0.5 * t.size + 0.3 && land.path(fx + t.x, fy + t.y) > 0.6 * t.size + 0.1) list.push(t);
   }
   return list;
 }
 
 function chooseKind(r, col, row, shift) {
-  if (Math.hypot(col, row) * FIELD < VILLAGE) return 'dorf';
+  if (hypot(col, row) * FIELD < VILLAGE) return 'dorf';
   // Rauschen statt reinem Würfeln: Wälder wachsen über mehrere Felder zusammen
   return noise(col * 2.3 + shift, row * 2.3 + shift * 1.7) > 0.52 ? 'wald' : r.pick(['wiese', 'wiese', 'hain', 'hain', 'hain']);
 }
@@ -70,17 +71,17 @@ export function generate(seed) {
   }
   const [sx, sy] = land.river[0];
   for (let i = 0; i < 5; i++) {
-    const a = i * 1.26 + r.span(0, 0.6), px = sx + Math.cos(a) * 1.1, py = sy + Math.sin(a) * 1.1;
+    const a = i * 1.26 + r.span(0, 0.6), px = sx + cos(a) * 1.1, py = sy + sin(a) * 1.1;
     if (land.water(px, py) > -0.6 && land.path(px, py) > 0.8) objects.push(rock({ x: px, y: py, size: r.span(0.3, 0.6), seed: r.int(1, 999) }));
   }
   for (let i = 0, set = 0; i < 4000 && set < 70; i++) { // vor Klippen viele und große, am Strand wenige
     const x = r.span(-HALF, HALF), y = r.span(-HALF, HALF), d = land.coast(x, y), steep = land.steep(x, y);
-    if (d < -3.5 || d > 2 || (steep > 0.5 && d > 0) || land.water(x, y) < 1.5 || land.path(x, y) < 1.2 || Math.hypot(x - harbor.x, y - harbor.y) < 9 || r.next() > 0.12 + steep * 0.88) continue;
+    if (d < -3.5 || d > 2 || (steep > 0.5 && d > 0) || land.water(x, y) < 1.5 || land.path(x, y) < 1.2 || hypot(x - harbor.x, y - harbor.y) < 9 || r.next() > 0.12 + steep * 0.88) continue;
     objects.push(rock({ x, y, z: Math.max(-SEA, land.height(x, y)), size: r.span(0.25, 0.4 + steep * 0.6), seed: r.int(1, 999) }));
     set++;
   }
   for (let i = 0; i < 16; i++) {
-    const a = r.span(0, 6.28), q = r.span(0.3, 1) * land.lake.size, x = land.lake.x + Math.cos(a) * q, y = land.lake.y + Math.sin(a) * q;
+    const a = r.span(0, 6.28), q = r.span(0.3, 1) * land.lake.size, x = land.lake.x + cos(a) * q, y = land.lake.y + sin(a) * q;
     if (land.water(x, y) < -1.4 && land.path(x, y) > 2) objects.push(lilies({ x, y, count: r.int(3, 7), seed: r.int(1, 999) }));
   }
 
@@ -94,7 +95,7 @@ export function generate(seed) {
   );
   for (let i = 0; i < 260; i++) { // Glühwürmchen mögen Ufer und Waldränder, keine Wege
     const x = life.span(-HALF + 3, HALF - 3), y = life.span(-HALF + 3, HALF - 3), w = land.water(x, y);
-    const shady = objects.some((o) => o.kind === 'tree' && Math.hypot(o.x - x, o.y - y) < 3.5);
+    const shady = objects.some((o) => o.kind === 'tree' && hypot(o.x - x, o.y - y) < 3.5);
     if (w > 0.3 && land.inland(x, y) > 0.5 && land.path(x, y) > 1 && (w < 3 || (shady && life.next() < 0.45))) objects.push(fireflies({ x, y, count: life.int(5, 8), seed: life.int(1, 1e6) }));
   }
   return { objects, land, fields: group(objects), gate: plan.gate.door };

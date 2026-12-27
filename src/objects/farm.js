@@ -3,6 +3,7 @@ import { RAMP } from '../palette.js';
 import { hash, rng } from '../noise.js';
 import { boards, box, DIRS, disc, frame, hall, masonry, quad, round, shingles, thatch } from '../kit.js';
 import { sprite } from '../sprite.js';
+import { cos, hypot, sin } from '../exact.js';
 
 /**
  * Bretterhalle mit Tor im Giebel: Scheune oder Fischerhütte.
@@ -14,7 +15,7 @@ export function shed({ x = 0, y = 0, w = 3.4, d = 4.6, h = 1.9, front = 'south',
   const f = frame(x, y, DIRS[front]), wood = boards(RAMP[paint], 0.32, seed), across = DIRS[front][0] !== 0;
   const white = (out, amb = 0.36) => { out.ramp = RAMP.white; out.amb = amb; };
   return {
-    x, y, w: across ? d : w, d: across ? w : d, door: f.at([0, d / 2, 0]).slice(0, 2), out: DIRS[front], r: Math.hypot(w, d) / 2 + 0.4, h: h + w / 2 + 0.3, kind: 'house', type: barn ? 'barn' : 'hut',
+    x, y, w: across ? d : w, d: across ? w : d, door: f.at([0, d / 2, 0]).slice(0, 2), out: DIRS[front], r: hypot(w, d) / 2 + 0.4, h: h + w / 2 + 0.3, kind: 'house', type: barn ? 'barn' : 'hut',
     build(b) {
       hall(b, f, {
         w, d, h, rise: w * (barn ? 0.42 : 0.5), roof: roof === 'straw' ? thatch(seed) : shingles(RAMP[roof], seed),
@@ -79,7 +80,7 @@ export function windmill({ x = 0, y = 0, front = 'south', seed = 1 } = {}) {
     live(g, { travel }) {
       const turn = travel * 0.42 + seed, n = f.dir([0, 1, 0]), o = f.at(hub);
       for (let i = 0; i < 4; i++) {
-        const a = turn + i * Math.PI / 2, up = f.dir([Math.sin(a), 0, Math.cos(a)]), side = f.dir([Math.cos(a), 0, -Math.sin(a)]);
+        const a = turn + i * Math.PI / 2, up = f.dir([sin(a), 0, cos(a)]), side = f.dir([cos(a), 0, -sin(a)]);
         const from = o.map((v, k) => v - side[k] * 0.2 + n[k] * 0.02), e1 = side.map((v) => v * 0.78), e2 = up.map((v) => v * 3);
         g.quad(from, e1, e2, n, sails); g.quad(from, e1, e2, n.map((v) => -v), sails);
       }
@@ -91,14 +92,14 @@ export function windmill({ x = 0, y = 0, front = 'south', seed = 1 } = {}) {
 /** Acker mit Furchen. crop: 'wheat', 'cabbage' oder 'pumpkin'. */
 export function acre({ x = 0, y = 0, w = 6, d = 5, crop = 'wheat', seed = 1 } = {}) {
   return {
-    x, y, w, d, r: Math.hypot(w, d) / 2, h: 0.7, kind: 'acre',
+    x, y, w, d, r: hypot(w, d) / 2, h: 0.7, kind: 'acre',
     build(b) {
       const long = w >= d, rand = rng(seed), gap = crop === 'wheat' ? 0.34 : 0.62;
       quad(b, frame(x, y), [-w / 2, -d / 2, 0.012], [w, 0, 0], [0, d, 0], [0, 0, 1], (u, v, out) => {
         const X = Math.floor(u * w * 16), Y = Math.floor(v * d * 16), edge = Math.min(X, Y, w * 16 - 1 - X, d * 16 - 1 - Y);
         if (edge < hash(X >> 2, Y >> 2, seed) * 3) return false;
         const f = ((long ? v * d : u * w) / gap) % 1;
-        out.ramp = RAMP.soil; out.amb = 0.24 + Math.sin(f * 6.28) * 0.13 + (hash(X, Y, seed) - 0.5) * 0.1;
+        out.ramp = RAMP.soil; out.amb = 0.24 + sin(f * 6.28) * 0.13 + (hash(X, Y, seed) - 0.5) * 0.1;
       }, [w * 16, d * 16]);
       const rows = Math.floor((long ? d : w) / gap - 0.4), len = (long ? w : d) - 0.5;
       for (let i = 0; i < rows; i++) for (let s = 0; s < len; s += crop === 'wheat' ? 0.075 : 0.5) {
@@ -120,7 +121,7 @@ export function fence({ x = 0, y = 0, w = 6, d = 5, gate = 'north' } = {}) {
     return { ox, oy, len, posts, dir, o, gap: side === gate ? posts >> 1 : -1 };
   });
   return {
-    x, y, r: Math.hypot(w, d) / 2, h: 0.9, kind: 'fence',
+    x, y, r: hypot(w, d) / 2, h: 0.9, kind: 'fence',
     /** Strecken [x1, y1, x2, y2] mit Latten, für die Lauffläche. */
     rails: sides.flatMap(({ len, posts, dir, o, gap }) => Array.from({ length: posts }, (_, i) => i).filter((i) => i !== gap).map((i) => [0, 1].flatMap((k) => { const t = (i + k) / posts * len; return [x + o[0] + dir[0] * t, y + o[1] + dir[1] * t]; }))),
     build(b) {
@@ -161,12 +162,12 @@ export function herd({ x = 0, y = 0, w = 5, d = 4, count = 3, kind = 'cow', seed
   const coat = (i) => ({ w: [RAMP.white, cow ? 0.4 : 0.46], k: [hash(i, seed) < 0.5 ? RAMP.bark : RAMP.umber, 0.16], h: [cow ? RAMP.white : RAMP.bark, cow ? 0.36 : 0.2], n: [RAMP.blossom, 0.36], e: [RAMP.bark, 0], f: [RAMP.bark, 0.1], t: [RAMP.bark, 0.2] });
   const animals = Array.from({ length: count }, (_, i) => ({ colors: coat(i), shift: hash(i, 3, seed) * beat }));
   const place = (a, i, time) => {
-    const s = (time + a.shift) / beat, k = Math.floor(s), p = spot(i, k), q = spot(i, k + 1), len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const s = (time + a.shift) / beat, k = Math.floor(s), p = spot(i, k), q = spot(i, k + 1), len = hypot(q[0] - p[0], q[1] - p[1]);
     const part = Math.min(0.75, len / 0.45 / beat), t = Math.min(1, (s - k) / part); // gleichmäßig langsam
     return { p: [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], to: [q[0] - p[0], q[1] - p[1]], walking: t < 1 };
   };
   return {
-    x, y, r: Math.hypot(w, d) / 2, h: 1, kind: 'herd', type: kind, at: (i, time) => place(animals[i], i, time).p,
+    x, y, r: hypot(w, d) / 2, h: 1, kind: 'herd', type: kind, at: (i, time) => place(animals[i], i, time).p,
     shadow(g, { time }) { animals.forEach((a, i) => { const { p } = place(a, i, time); for (const k of [-0.18, 0, 0.18]) g.cast(p[0] + k, p[1], 0.42, cow ? 0.2 : 0.15); }); },
     live(g, { time }) {
       animals.forEach((a, i) => {

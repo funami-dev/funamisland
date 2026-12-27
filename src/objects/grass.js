@@ -1,5 +1,6 @@
 import { RAMP } from '../palette.js';
 import { noise, rng } from '../noise.js';
+import { hypot } from '../exact.js';
 
 // Farbflecken der Wiese hängen an der Weltposition, deshalb gehen Felder nahtlos ineinander über.
 // Den Boden färbt der Shader GROUND mit denselben Formeln.
@@ -20,7 +21,7 @@ export function grass({ x = 0, y = 0, w = 12, d = 12, density = 24, flowers = 0.
   const x0 = x - w / 2, y0 = y - d / 2;
 
   return {
-    x, y, r: Math.hypot(w, d) / 2, h: 0.5, kind: 'grass',
+    x, y, r: hypot(w, d) / 2, h: 0.5, kind: 'grass',
 
     build(b) {
       const rand = rng(seed), acres = bare.filter((a) => Math.abs(a.x - x) < (a.w + w) / 2 && Math.abs(a.y - y) < (a.d + d) / 2);

@@ -1,6 +1,7 @@
 import { RAMP } from '../palette.js';
 import { rng } from '../noise.js';
 import { sprite } from '../sprite.js';
+import { hypot } from '../exact.js';
 
 const FACE = ['..HHH..', '.HHHHH.', '.HsssH.', '.ssese.', '..sss..'];
 const NAPE = ['..HHH..', '.HHHHH.', '.HHHHH.', '.HHHHH.', '..HHH..'];
@@ -27,20 +28,22 @@ const LAP = ['.PPPPP.', '.B...B.'];
 const HOE = [['.....w', '.....w', '....k.', '...k..', '..k...', '.k....'], ['......', '......', '......', '.kkk..', '....kk', '.....w']];
 const ROD = ['......kk', '....kk.w', '..kk...w', 'kk.....w', '.......w', '.......w', '.......w', '.......w'];
 const TOOL = { k: [RAMP.bark, 0.36], w: [RAMP.white, 0.4] };
-const WARP = 1.5, WARP_STEP = 0.25, PACE = 20; // Stunden Vorlauf nach einem Zeitsprung, Schrittweite in s, Sekunden je Stunde
 
 /**
  * Bewohner mit Tagesablauf. day(hour, date, wet) nennt sein Ziel, er geht zu Fuß dorthin.
- * Springt die Uhr, wird sein Tag ab anderthalb Stunden vorher nachgespielt. Orte und Rollen stehen in routine.js.
+ * Wann er einen Schritt macht, bestimmt der Taktgeber in routine.js, dort stehen auch Orte und Rollen.
+ * Gleiche Takte ergeben überall denselben Tag, deshalb zählt hier nur, was in advance() und reset() steht.
  * @param {object} o
  * @param {Place} o.home      hier schläft er und wartet Regen ab
  * @param {Place} o.tap       Stube im Gasthaus, falls draußen kein Platz ist
  * @param {object} o.groups   Name -> Orte, von denen einer frei sein muss
  * @param {Function} o.way    Weg zwischen zwei Orten
  * @param {Function} o.line   Weg aus Punkten
+ * @param {object} o.beat     Takt: lag = Sekunden seit dem letzten Schritt, dt = seit dem letzten Bild, jump = Zeitsprung, wet = Nässe
  */
-export function villager({ home, tap, groups, way, line, step, day, lantern = false, straw, seed = 1 }) {
-  const rand = rng(seed), pick = (list) => list[Math.floor(rand() * list.length)];
+export function villager({ home, tap, groups, way, line, step, beat, day, lantern = false, straw, seed = 1 }) {
+  let rand = rng(seed);
+  const pick = (list) => list[Math.floor(rand() * list.length)];
   const speed = 0.8 + rand() * 0.3, dress = rand() < 0.45, bold = 0.2 + rand() * 0.25, shift = rand() * 9;
   straw ??= rand() < 0.25;
   const pack = rand() < 0.4, coat = pick([RAMP.tile, RAMP.slate, RAMP.leaf, RAMP.yellow, RAMP.blossom, RAMP.white, RAMP.glass]);
@@ -54,7 +57,7 @@ export function villager({ home, tap, groups, way, line, step, day, lantern = fa
 
   let place = home, target = home, wish = home; // wo er ist (oder herkommt), wohin er geht, was er sich vorgenommen hat
   let path = null, at = 0, local = false, wait = 0, turn = 0; // Weg, Stelle darauf, Weg innerhalb eines Orts
-  let shown = false, visible = false, heading = [1, 0], z = 0, dark = false, clock, seen, skipped = 0;
+  let shown = false, visible = false, heading = [1, 0], z = 0, dark = false;
 
   const claim = (p) => { if (target.by === seed) target.by = undefined; target = p; if (p.shared) p.by = seed; };
   /** Macht aus dem Vorhaben einen Ort; in Gruppen den nächsten freien. */
@@ -73,16 +76,19 @@ export function villager({ home, tap, groups, way, line, step, day, lantern = fa
     if (!next) { claim(home); return; }
     if (!path) { if (to !== place) { path = next; at = 0; } return; }
     if (local) { path = line([place.leg.at(-1), [path[Math.round(at)][0], path[Math.round(at)][1]]]); at = path.length - 1; local = false; }
-    // Zurück bis dorthin, wo alter und neuer Weg sich trennen
-    const back = [];
-    for (let i = Math.min(path.length - 1, Math.floor(at)); i >= 0; i--) {
+    // Zurück bis dorthin, wo alter und neuer Weg sich trennen. Das Gelaufene bleibt vorn stehen,
+    // so findet er auch nach mehrmaligem Umplanen bis zum Ausgangspunkt zurück
+    const here = Math.min(path.length - 1, Math.floor(at)), back = [];
+    let join = 0;
+    search: for (let i = here; i >= 0; i--) {
       back.push(path[i]);
-      for (let j = next.length - 1; j >= 0; j--) if (Math.hypot(next[j][0] - path[i][0], next[j][1] - path[i][1]) < 0.35) { path = [...back, ...next.slice(j)]; at = 0; return; }
+      i = path.findIndex((p) => hypot(p[0] - path[i][0], p[1] - path[i][1]) < 0.2); // Schleifen nicht noch einmal gehen
+      for (let j = next.length - 1; j >= 0; j--) if (hypot(next[j][0] - path[i][0], next[j][1] - path[i][1]) < 0.35) { join = j; break search; }
     }
-    path = [...back, ...next]; at = 0;
+    path = [...path.slice(0, here + 1), ...back, ...next.slice(join)]; at = here + 1;
   }
-  function advance(dt, hour, date, wet) {
-    const goal = day(hour, date, wet);
+  function advance(dt, hour, date, wetness) {
+    const goal = day(hour, date, wetness > bold);
     if (goal !== wish) {
       const { vessel } = place;
       if (vessel && !path && !vessel.row(dt, false)) return; // erst wieder anlegen
@@ -95,43 +101,35 @@ export function villager({ home, tap, groups, way, line, step, day, lantern = fa
       if (place.spots) { at = path.length - 1; local = true; wait += dt; if (wait > 4) { wait = 0; path = line([path.at(-1).slice(0, 2), place.spots[turn++ % place.spots.length]]); at = 0; } } else path = null;
     }
   }
-  /** Spielt die letzten anderthalb Stunden nach. */
-  function warp(hour, date, wet) {
-    const start = hour - WARP, then = (h) => (h < 0 ? [h + 24, date - 1] : [h, date]);
+  /** Früh am Morgen eines Tages: alle liegen im Bett. */
+  function reset(date) {
+    rand = rng(seed + date * 7919);
     place.vessel?.row(Infinity, false);
-    path = null; local = false; wait = 0; turn = 0;
-    wish = day(...then(start), wet);
-    const to = resolve(wish);
-    claim(way(home, to) ? to : home); place = target;
-    if (place.spots) { path = line([place.leg.at(-1), place.spots[0]]); at = path.length - 1; local = true; }
-    for (let t = 0; t < WARP * PACE; t += WARP_STEP) advance(WARP_STEP, ...then(start + t / PACE), wet);
+    path = null; local = false; at = wait = turn = 0;
+    wish = home; claim(home); place = home;
   }
 
   return {
     x: home.node[0], y: home.node[1], r: 0.5, h: 0.9, kind: 'villager',
     get place() { return place; }, get busy() { return !!path && !local; },
 
-    update({ time, hour, day: date, sky }) {
-      dark = hour > 19 || hour < 6;
-      const wet = Math.max(sky.rain, sky.storm * 0.8) > bold, fresh = clock === undefined, dt = fresh ? 0 : time - clock;
-      const gone = fresh ? 0 : Math.abs(((hour - seen + 36) % 24) - 12);
-      skipped += Math.max(0, gone - dt * 0.06);
-      clock = time; seen = hour;
-      const jump = fresh || skipped > 0.3;
-      if (jump) { skipped = 0; warp(hour, date, wet); } else advance(dt, hour, date, wet);
+    reset, advance,
 
+    update({ hour }) {
+      const { lag, dt, jump } = beat;
+      dark = hour > 19 || hour < 6;
       shown = !!path || !place.inside;
       if (!shown) { visible = false; [this.x, this.y] = place.leg.at(-1) ?? place.node; return; }
       let goal;
       if (path) {
-        const s = Math.min(at, path.length - 1), i = Math.max(0, Math.min(path.length - 2, Math.floor(s))), f = Math.min(1, s - i), a = path[i], b = path[i + 1] ?? a, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const s = Math.min(at + lag * speed / step, path.length - 1), i = Math.max(0, Math.min(path.length - 2, Math.floor(s))), f = Math.min(1, s - i), a = path[i], b = path[i + 1] ?? a, len = hypot(b[0] - a[0], b[1] - a[1]);
         if (len > 0.01) heading = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
         // Rechts gehen, damit Entgegenkommende aneinander vorbeipassen; an den Enden mittig
         const lane = 0.16 * Math.max(0, Math.min(1, s / 4, (path.length - 1 - s) / 4));
         goal = [a[0] + (b[0] - a[0]) * f - heading[1] * lane, a[1] + (b[1] - a[1]) * f + heading[0] * lane];
         z = a[2] + (b[2] - a[2]) * f;
       } else { goal = place.leg.at(-1); z = place.z ??= line([goal, goal]).at(-1)[2]; heading = place.face; }
-      const dx = goal[0] - this.x, dy = goal[1] - this.y, far = Math.hypot(dx, dy), most = dt * speed * 2;
+      const dx = goal[0] - this.x, dy = goal[1] - this.y, far = hypot(dx, dy), most = dt * speed * 2;
       const k = jump || !visible || far <= most ? 1 : most / far; // Wechsel der Wegseite nicht springen lassen
       this.x += dx * k; this.y += dy * k;
       visible = true;

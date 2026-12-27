@@ -30,12 +30,31 @@ input::-webkit-slider-runnable-track{height:6px;background:#63403f}
 input::-moz-range-track{height:6px;background:#63403f}
 input::-webkit-slider-thumb{appearance:none;width:14px;height:22px;margin-top:-8px;background:#f6f3e2;box-shadow:inset 0 -4px #aab4c6}
 input::-moz-range-thumb{width:14px;height:22px;border:0;border-radius:0;background:#f6f3e2}
-#tag{position:fixed;left:0;top:0;padding:1px 6px 2px;background:#241a30cc;font-size:18px;white-space:nowrap;pointer-events:none}
-#tag:empty{display:none}
+#tag,.tag{position:fixed;left:0;top:0;padding:1px 6px 2px;background:#241a30cc;font-size:18px;white-space:nowrap;pointer-events:none}
+#tag:empty,.tag:empty{display:none}
+#tag{color:#f7d65c}
+#note{position:fixed;left:14px;top:14px;margin:0;padding:8px 12px;background:#241a30}
+#note:empty{display:none}
+.shared #dice,.shared #clock,.shared #wind,.shared #hour{display:none}
+.shared .tools #weather{grid-column:3}
+.waiting .bar,.waiting .maps,.waiting #world{display:none}
+#weather:disabled{background:none;color:#f7d65c;cursor:default}
+#party form{padding-bottom:16px}
+#party p{margin:0 0 12px;line-height:1.2}
+#party [hidden]{display:none}
+#party ul{margin:0 0 14px;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 14px;max-height:120px;overflow:auto;color:#c9bdd2}
+.copy{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:14px}
+.copy input{height:44px;min-width:0;padding:0 10px;background:#402a38;color:inherit;font:inherit;border:0;border-radius:0;cursor:text}
+#party [data-error]{color:#ff9d84}
+#party [data-error]:empty{display:none}
+.pair button:only-child{grid-column:1/-1}
+.quiet{background:#63403f;box-shadow:inset 0 3px #80564f,inset 0 -3px #402a38}
+.quiet:hover{background:#73493f}
 #world:focus{outline:none}
+.tools [hidden]{display:none}
 .tools #figure{grid-column:1/3}
-.tools #me[hidden]{display:none}
-.tools #figure:has(+#me[hidden]){grid-column:1/-1}
+.tools #figure:has(+#together[hidden]){grid-column:1/-1}
+.tools #me{grid-column:1/-1}
 dialog{width:min(430px,calc(100% - 20px));max-height:calc(100dvh - 20px);padding:0;border:0;background:#241a30;color:inherit;font:inherit;box-shadow:0 -3px #402a38,0 3px #160f20,-3px 0 #402a38,3px 0 #160f20}
 dialog::backdrop{background:#160f2066}
 dialog form{padding:14px 16px 0}
@@ -63,9 +82,10 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 @media(max-width:620px){.bar{grid-template-columns:1fr 1fr;gap:10px 18px;padding:10px 12px}.turn{grid-column:1/-1}}
 </style>
 </head>
-<body>
+<body class="waiting">
 <canvas id="world" role="img" tabindex="-1" aria-label="Isometrische Pixelwelt mit deiner Figur. Laufen mit den Pfeiltasten oder W, A, S, D, oder ein Ziel antippen."></canvas>
 <div id="tag" aria-hidden="true"></div>
+<p id="note" role="status"></p>
 <p id="nogl" hidden>Dein Browser unterstützt WebGL 2 nicht oder hat es abgeschaltet. Bitte aktualisiere ihn oder schalte die Hardwarebeschleunigung ein.</p>
 <div class="maps">
   <canvas id="map" width="168" height="92" role="img" aria-label="Übersichtskarte, Antippen springt an die Stelle"></canvas>
@@ -76,6 +96,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
     <button id="clock" aria-label="Zeit läuft"><svg width="16" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 1h4v14H2zM10 1h4v14h-4z"/></svg><svg width="16" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 0h3v16H3zM6 2h3v12H6zM9 5h3v6H9zM12 7h2v2h-2z"/></svg></button>
     <button id="weather" title="Wetter wechseln"></button>
     <button id="figure">Figur</button>
+    <button id="together">Zusammen</button>
     <button id="me" hidden>Zu mir</button>
   </div>
 </div>
@@ -100,6 +121,28 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
     </div>
     <div data-parts></div>
     <div class="go"><p>Laufen: Ziel antippen oder W, A, S, D</p><button autofocus>Loslaufen</button></div>
+  </form>
+</dialog>
+<dialog id="party" aria-labelledby="partyTitle">
+  <form method="dialog">
+    <h1 id="partyTitle">Zusammen spielen</h1>
+    <div data-invite>
+      <p>Mach aus dieser Insel eine gemeinsame. Du bekommst einen Link, und wer ihn hat, kann mitkommen: bis zu 20 Leute. Ein Konto braucht niemand.</p>
+      <p>Uhrzeit und Wetter laufen dort für alle gleich.</p>
+      <p data-error role="alert"></p>
+      <div class="pair"><button type="button" data-share>Link erstellen</button><button class="quiet">Schließen</button></div>
+    </div>
+    <div data-here hidden>
+      <p>Schick diesen Link an alle, die mitspielen sollen.</p>
+      <div class="copy"><input data-link readonly aria-label="Einladungslink"><button type="button" data-copy>Kopieren</button></div>
+      <p data-count></p>
+      <ul data-names></ul>
+      <div class="pair"><button autofocus>Weiterspielen</button><button type="button" class="quiet" data-leave>Insel verlassen</button></div>
+    </div>
+    <div data-over hidden>
+      <p data-why></p>
+      <div class="pair"><button type="button" data-again>Noch einmal versuchen</button><button type="button" class="quiet" data-solo>Alleine spielen</button></div>
+    </div>
   </form>
 </dialog>
 <script type="module" src="src/main.js"></script>

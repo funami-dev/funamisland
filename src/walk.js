@@ -2,10 +2,20 @@
 import { onBridge } from './objects/bridge.js';
 import { DECK } from './objects/harbor.js';
 import { SEA } from './terrain.js';
+import { CELL, HALF, N } from './grid.js';
+import { hypot } from './exact.js';
 
-const CELL = 0.2, HALF = 57, N = Math.round(HALF * 2 / CELL);
 const ROUND = { well: 0.8, stall: 0.8, table: 0.85, hay: 0.8 }; // runde Hindernisse nach Art
 const STEP_UP = 0.3; // höchste Stufe, die man nimmt
+
+/** Prüfsumme einer Insel über alles, was fest steht, und die Lauffläche. Gleiche Summe heißt gleiche Insel. */
+export function fingerprint(objects, bits) {
+  let h = 0x811c9dc5;
+  const eat = (bytes) => { for (const b of bytes) h = Math.imul(h ^ b, 0x01000193); };
+  for (const o of objects) if (o.kind !== 'boat' && o.kind !== 'villager') eat(new Uint8Array(Float64Array.of(o.x, o.y, o.r).buffer));
+  eat(bits);
+  return h >>> 0;
+}
 
 /** start ist ein Punkt, von dem aus alles Begehbare erreichbar sein muss. */
 export function walkable(objects, land, start) {
@@ -14,7 +24,7 @@ export function walkable(objects, land, start) {
 
   /** Bretter unter den Füßen: Höhe von Brücke oder Steg, sonst null. */
   function boards(x, y, margin = 0.12) {
-    for (const b of bridges) { const q = onBridge(b, [x, y]); if (q && Math.hypot(q[0] - x, q[1] - y) < 0.58 - margin) return q[2]; }
+    for (const b of bridges) { const q = onBridge(b, [x, y]); if (q && hypot(q[0] - x, q[1] - y) < 0.58 - margin) return q[2]; }
     const dx = x - pier.from[0], dy = y - pier.from[1], t = dx * pier.out[0] + dy * pier.out[1], s = Math.abs(dx * pier.out[1] - dy * pier.out[0]);
     return t > -0.1 && t < L + 1.5 - margin && s < (t < L + margin ? 0.65 : pier.head / 2) - margin ? DECK : null;
   }
@@ -34,10 +44,10 @@ export function walkable(objects, land, start) {
     const i0 = Math.floor((x - r + HALF) / CELL), i1 = Math.ceil((x + r + HALF) / CELL), j0 = Math.floor((y - r + HALF) / CELL), j1 = Math.ceil((y + r + HALF) / CELL);
     for (let j = Math.max(0, j0); j < Math.min(N, j1); j++) for (let i = Math.max(0, i0); i < Math.min(N, i1); i++) f(j * N + i, ...center(j * N + i));
   };
-  for (const b of [pier, ...bridges.map((b) => ({ x: (b.a[0] + b.b[0]) / 2, y: (b.a[1] + b.b[1]) / 2, r: Math.hypot(b.a[0] - b.b[0], b.a[1] - b.b[1]) / 2 + 1 }))]) {
+  for (const b of [pier, ...bridges.map((b) => ({ x: (b.a[0] + b.b[0]) / 2, y: (b.a[1] + b.b[1]) / 2, r: hypot(b.a[0] - b.b[0], b.a[1] - b.b[1]) / 2 + 1 }))]) {
     near(b.x, b.y, b.r + 1, (c, x, y) => { const z = boards(x, y); if (z !== null) { open[c] = 1; level[c] = z; } });
   }
-  const block = (x, y, r) => near(x, y, r, (c, px, py) => { if (Math.hypot(px - x, py - y) < r) open[c] = 0; });
+  const block = (x, y, r) => near(x, y, r, (c, px, py) => { if (hypot(px - x, py - y) < r) open[c] = 0; });
   for (const o of objects) {
     if (ROUND[o.kind]) block(o.x, o.y, ROUND[o.kind]);
     else if (o.kind === 'tree') block(o.x, o.y, 0.1 + o.r * 0.15);
@@ -70,7 +80,7 @@ export function walkable(objects, land, start) {
   const pass = (ax, ay, bx, by) => free(bx, by) && Math.abs(level[cellOf(bx, by)] - level[cellOf(ax, ay)]) < STEP_UP;
   const nearest = (x, y) => { if (free(x, y)) return [x, y]; const lim = HALF - 1, cl = (v) => Math.max(-lim, Math.min(lim, v)); return center(closest(cellOf(cl(x), cl(y)), (c) => reach[c])); };
   function straight(a, b) {
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(len / 0.1);
+    const len = hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(len / 0.1);
     let p = a;
     for (let i = 1; i <= n; i++) { const q = [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]; if (!pass(...p, ...q)) return false; p = q; }
     return true;
@@ -134,8 +144,14 @@ export function walkable(objects, land, start) {
     for (let t = 0.3; z + F[2] * t < 6; t += 0.25) { const q = [x + F[0] * t, y + F[1] * t, z + F[2] * t]; if (buildings.some((o) => inside(o, ...q))) return true; }
     return trees.some((o) => {
       const s = o.r / 2.4, d = [o.x - x, o.y - y, 3.5 * s - z], along = d[0] * F[0] + d[1] * F[1] + d[2] * F[2];
-      return along > 0 && Math.hypot(d[0] - F[0] * along, d[1] - F[1] * along, d[2] - F[2] * along) < 1.6 * s;
+      return along > 0 && hypot(d[0] - F[0] * along, d[1] - F[1] * along, d[2] - F[2] * along) < 1.6 * s;
     });
   }
-  return { free, pass, height, nearest, find, pick, hidden };
+  /** Begehbare Zellen als Bits, damit prüft der Server die Schritte. */
+  function bits() {
+    const out = new Uint8Array(Math.ceil(N * N / 8));
+    for (let c = 0; c < N * N; c++) if (reach[c]) out[c >> 3] |= 1 << (c & 7);
+    return out;
+  }
+  return { free, pass, height, nearest, find, pick, hidden, bits };
 }

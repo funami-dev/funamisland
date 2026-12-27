@@ -3,6 +3,7 @@ import { rng } from '../noise.js';
 import { WIND_DIR } from '../env.js';
 import { BARK, CORE } from '../scene.js';
 import { STAMP_COUNT, SWAY_MAX } from '../shaders.js';
+import { cos, hypot, sin } from '../exact.js';
 
 const models = new Map();
 
@@ -15,7 +16,7 @@ function model(size, leaves, seed) {
 
 function build(size, leaves, seed) {
   const rand = rng(seed);
-  const at = (r, a, z) => [Math.cos(a) * r * size, Math.sin(a) * r * size, z * size];
+  const at = (r, a, z) => [cos(a) * r * size, sin(a) * r * size, z * size];
 
   // --- Krone: überlappende Laubkugeln, bewusst unsymmetrisch ---
   const start = rand() * 6.28;
@@ -31,12 +32,12 @@ function build(size, leaves, seed) {
     for (let i = 0; i < count; i++) {
       // gleichmäßig auf der Kugel verteilt (Fibonacci) plus etwas Unordnung
       const nz = 1 - 2 * (i + 0.5) / count, a = i * 2.39996 + rand() * 0.5, q = Math.sqrt(1 - nz * nz);
-      const n = [Math.cos(a) * q, Math.sin(a) * q, nz], r = b.r * (0.92 + rand() * 0.16);
+      const n = [cos(a) * q, sin(a) * q, nz], r = b.r * (0.92 + rand() * 0.16);
       const p = n.map((v, k) => b.p[k] + v * r);
-      if (blobs.some((o) => o !== b && Math.hypot(p[0] - o.p[0], p[1] - o.p[1], p[2] - o.p[2]) < o.r * 0.8)) continue;
+      if (blobs.some((o) => o !== b && hypot(p[0] - o.p[0], p[1] - o.p[1], p[2] - o.p[2]) < o.r * 0.8)) continue;
       // Normale zwischen Büschel und ganzer Krone: ergibt große, ruhige Lichtflächen
-      const out = p.map((v, k) => v - heart[k]), len = Math.hypot(...out) || 1;
-      const m = n.map((v, k) => v * 0.65 + out[k] / len * 0.35), ml = Math.hypot(...m);
+      const out = p.map((v, k) => v - heart[k]), len = hypot(...out) || 1;
+      const m = n.map((v, k) => v * 0.65 + out[k] / len * 0.35), ml = hypot(...m);
       foliage.push({
         x: p[0], y: p[1], z: p[2], nx: m[0] / ml, ny: m[1] / ml, nz: m[2] / ml,
         amb: 0.27 + nz * 0.09 + (rand() - 0.5) * 0.07,
@@ -48,7 +49,7 @@ function build(size, leaves, seed) {
   // --- Holz: Kugelketten entlang der Äste ---
   const wood = [];
   const limb = (a, b, ra, rb) => {
-    const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 14);
+    const steps = Math.ceil(hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 14);
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       wood.push([...a.map((v, k) => v + (b[k] - v) * t), (ra + (rb - ra) * t) * size]);
@@ -97,9 +98,9 @@ export function tree({ x = 0, y = 0, size = 1, leaves = 1, seed = 1 } = {}) {
       if (wind < 0.05) return;
       for (const f of m.falling) {
         const turns = travel * 0.045 + f.t + x * 0.37, u = turns - Math.floor(turns);
-        const drift = u * 3.2 + Math.sin(u * 20 + f.phase) * 0.18;
+        const drift = u * 3.2 + sin(u * 20 + f.phase) * 0.18;
         g.project(x + f.p[0] + wx * drift, y + f.p[1] + wy * drift, Math.max(0.05, f.p[2] * (1 - u)));
-        const px = Math.round(g.px), py = Math.round(g.py), flat = Math.sin(u * 40 + f.phase) > 0;
+        const px = Math.round(g.px), py = Math.round(g.py), flat = sin(u * 40 + f.phase) > 0;
         g.put(px, py, g.pc + 0.1, RAMP.leaf, 0.4, g.sun[2]);
         g.put(px + (flat ? 1 : 0), py + (flat ? 0 : 1), g.pc + 0.1, RAMP.leaf, 0.3, g.sun[2]);
       }

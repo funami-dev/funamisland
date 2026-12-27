@@ -2,6 +2,7 @@ import { RAMP } from '../palette.js';
 import { hash } from '../noise.js';
 import { WIND_DIR, windowLit } from '../env.js';
 import { thatch } from '../kit.js';
+import { hypot, sin } from '../exact.js';
 
 // Wandtexturen rechnen in Bildpixeln: 16 pro Kachel waagerecht, 19.6 pro Einheit Höhe.
 const PX = 16, PZ = 19.6;
@@ -86,7 +87,7 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
       return set(RAMP.bark, 0.1); // Streben im fensterlosen Feld
     }
     if (floor === floors && s.gable) { // Giebelfeld
-      const gx = Math.floor(U - s.W / 2), r = Math.hypot(gx + 0.5, v - 9);
+      const gx = Math.floor(U - s.W / 2), r = hypot(gx + 0.5, v - 9);
       if (r < 3.2) { lamp(evening(s, 9, 9), 0.6); return set(RAMP.glass, 0.25); }
       if (r < 4.4) return set(RAMP.white, 0.32);
       if (Math.abs(Math.abs(gx + 0.5) - 9) < 1) return set(RAMP.bark, 0.1);
@@ -98,7 +99,7 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   }
 
   // --- Dach ---
-  const run = d / 2 + EAVE, rx = x0 - EAVE, rw = w + 2 * EAVE, nl = Math.hypot(1, slope);
+  const run = d / 2 + EAVE, rx = x0 - EAVE, rw = w + 2 * EAVE, nl = hypot(1, slope);
   const pitches = [1, -1].map((k) => ({ k, o: [rx, 0, top + 0.06], e1: [rw, 0, 0], e2: [0, k * run, -run * slope], n: [0, k * slope / nl, 1 / nl] }));
   const rows = Math.round(run * nl * 5.5);
   const straw = thatch(seed);
@@ -136,7 +137,7 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   const [doorX, doorY] = at(doorAt), [outX, outY] = dir(entry.n);
 
   return {
-    x, y, w: swap ? d : w, d: swap ? w : d, door: [doorX, doorY], out: [outX, outY], r: Math.hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house', type,
+    x, y, w: swap ? d : w, d: swap ? w : d, door: [doorX, doorY], out: [outX, outY], r: hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house', type,
 
     build(g) {
       for (const s of sides) {
@@ -175,8 +176,8 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
       const [fx, fy, fz] = at(flue);
       for (let i = 0; i < 20; i++) { // Rauch: steigt auf und wird vom Wind mitgenommen
         const t = (time * 0.16 + i / 20) % 1, drift = t * t * (0.35 + wind * 2.6);
-        const curl = Math.sin(t * 9 + i * 2) * 0.2 * t;
-        const r = (0.07 + 0.2 * Math.sin(Math.PI * Math.min(1, t * 0.95 + 0.05))) * (0.6 + 0.6 * hash(i, seed));
+        const curl = sin(t * 9 + i * 2) * 0.2 * t;
+        const r = (0.07 + 0.2 * sin(Math.PI * Math.min(1, t * 0.95 + 0.05))) * (0.6 + 0.6 * hash(i, seed));
         g.ball(fx + WIND_DIR[0] * drift + curl, fy + WIND_DIR[1] * drift - curl, fz + t * (1.5 - wind * 0.5) + curl * 0.5, r, RAMP.white, 0.34);
       }
     },

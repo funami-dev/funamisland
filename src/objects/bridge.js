@@ -1,14 +1,15 @@
 import { RAMP } from '../palette.js';
 import { hash } from '../noise.js';
+import { hypot, sin } from '../exact.js';
 
 /** Bogenhöhe: Enden knapp über dem Boden, t läuft von 0 bis 1. */
-const arch = (len, t) => 0.04 + Math.min(0.55, len * 0.09) * Math.sin(Math.PI * t);
+const arch = (len, t) => 0.04 + Math.min(0.55, len * 0.09) * sin(Math.PI * t);
 
 /** Stellt einen Punkt [x, y], der über Wasser läge, auf die Brückenmitte und liefert [x, y, z]. */
 export function onBridge({ a, b }, [x, y]) {
   const dx = b[0] - a[0], dy = b[1] - a[1], q = dx * dx + dy * dy, t = ((x - a[0]) * dx + (y - a[1]) * dy) / q;
   const px = a[0] + dx * t, py = a[1] + dy * t;
-  if (t < 0 || t > 1 || Math.hypot(x - px, y - py) > 1.5) return null;
+  if (t < 0 || t > 1 || hypot(x - px, y - py) > 1.5) return null;
   return [px, py, arch(Math.sqrt(q), t)];
 }
 
@@ -19,7 +20,7 @@ export function onBridge({ a, b }, [x, y]) {
  * @param {number} o.width      Breite in Kacheln
  */
 export function bridge({ a, b, width = 1.15 }) {
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]), dir = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], across = [-dir[1], dir[0]];
+  const len = hypot(b[0] - a[0], b[1] - a[1]), dir = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], across = [-dir[1], dir[0]];
   const parts = Math.max(6, Math.ceil(len * 2));
   const at = (t, s, z) => [a[0] + dir[0] * len * t + across[0] * s, a[1] + dir[1] * len * t + across[1] * s, arch(len, t) + z];
   const minus = (p, q) => p.map((v, i) => v - q[i]);

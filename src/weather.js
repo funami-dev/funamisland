@@ -12,6 +12,9 @@ export const WEATHER = {
 const PARTS = ['cover', 'rain', 'fog', 'storm'];
 const BLOCK = 4; // so viele Stunden hält eine Lage
 
+/** Wie sehr es einen ins Haus treibt, 0 bis 1. */
+export const wetness = ({ rain, storm }) => Math.max(rain, storm * 0.8);
+
 /** Wetterlage zu einer Zeit in Stunden seit dem ersten Tag, für jede Insel anders. */
 export function forecast(total, seed) {
   const day = Math.floor(total / 24), hour = total - day * 24, block = Math.floor(total / BLOCK);

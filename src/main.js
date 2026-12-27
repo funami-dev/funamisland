@@ -4,11 +4,15 @@ import { grade } from './palette.js';
 import { sunDirection } from './env.js';
 import { generate, HALF } from './world.js';
 import { createSky, forecast, WEATHER } from './weather.js';
-import { walkable } from './walk.js';
+import { fingerprint, walkable } from './walk.js';
 import { player } from './objects/player.js';
+import { guest } from './objects/guest.js';
 import { cleanLook, randomLook } from './look.js';
 import { builder } from './builder.js';
 import { minimap } from './minimap.js';
+import { connect, createIsland } from './net.js';
+import { party } from './party.js';
+import { hoursAt, ISLAND } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world'), g = new Gpu(canvas);
@@ -34,7 +38,7 @@ let world = [], land, scene, lamps = [], relit = true;
 let time = 0, travel = 0, last = 0, moved = 0;
 let me, map, drift = [0, 0, 0], rise = 0; // eigene Figur, Lauffläche, Rückstand der Kamera hinter der Figur, Höhe der Bildmitte
 const drawMap = minimap($('map'), (x, y) => { roam(); moveTo(x, y); });
-const studio = builder($('studio'), () => calm.matches, { onChange: (look) => me.dress(look), onDone: (look) => { me.dress(look); state.look = look; remember(LOOK, JSON.stringify(look)); canvas.focus(); } });
+const studio = builder($('studio'), () => calm.matches, { onChange: (look) => me.dress(look), onDone: (look) => { me.dress(look); state.look = look; remember(LOOK, JSON.stringify(look)); canvas.focus(); if (shared) shared.inside ? shared.net.look(look) : enter(); roster(); } });
 
 function resize() {
   const dpr = devicePixelRatio || 1, dw = Math.round(innerWidth * dpr), dh = Math.round(innerHeight * dpr);
@@ -59,7 +63,8 @@ function relight() {
   relit = true;
 }
 
-function build(seed) {
+/** keep: diese Welt beim nächsten Besuch wieder zeigen. */
+function build(seed, keep = true) {
   state.seed = seed;
   const made = generate(seed);
   land = made.land;
@@ -69,7 +74,7 @@ function build(seed) {
   scene = new Scene(made.fields);
   g.load(scene, land);
   relit = true;
-  remember(STORE, seed);
+  if (keep) remember(STORE, seed);
 }
 
 function rotate(step) {
@@ -103,7 +108,8 @@ function draw(now) {
     angle = t < 1 ? from + (state.turn - from) * (t * t * (3 - 2 * t)) : state.turn;
     if (t === 1) turnStart = -1;
   }
-  const env = { time, travel, wind: force, hour: state.hour, day: state.day, calm: calm.matches, sky };
+  const env = { time, travel, wind: force, hour: state.hour, day: state.day, calm: calm.matches, sky, shared: !!shared };
+  const others = [...guests.values()];
   if (relit) { lamps = world.flatMap((o) => o.lamps?.(env) ?? []); relit = false; }
   for (const o of world) o.update?.(env);
   const night = state.hour > 19 || state.hour < 6;
@@ -111,18 +117,30 @@ function draw(now) {
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   g.begin();
   for (const l of lamps) g.lamp(l);
-  for (const o of world) {
+  for (const o of [...world, ...others]) {
     if (o.shadow && g.sees(o, true)) o.shadow(g, env);
     if (!(o.live || (night && o.lampsLive)) || !g.sees(o)) continue;
     o.live?.(g, env);
     if (night) o.lampsLive?.(env).forEach((l) => g.lamp(l));
   }
   g.render(env);
-  drawMap(g, world, land, midX, midY, state, me);
-  g.project(me.x, me.y, me.z); // Namensschild
-  const k = scale / (devicePixelRatio || 1), tag = $('tag');
-  tag.style.translate = `calc(${Math.round(g.px) * k}px - 50%) calc(${(Math.round(g.py) - (sky.rain > 0.3 ? 23 : 20)) * k}px - 100%)`;
-  if (tag.textContent !== me.look.name) tag.textContent = me.look.name;
+  drawMap(g, world, land, midX, midY, state, me, others);
+  const placed = [];
+  for (const o of [me, ...others]) nameTag(o, placed);
+}
+
+/** Namensschild über dem Kopf; stehen mehrere beisammen, stapeln sich die Schilder. */
+function nameTag(o, placed) {
+  g.project(o.x, o.y, o.z);
+  const k = scale / (devicePixelRatio || 1), tag = o === me ? $('tag') : o.tag, x = Math.round(g.px) * k, wide = o.look.name.length * 5 + 7;
+  let y = (Math.round(g.py) - (sky.rain > 0.3 ? 23 : 20)) * k;
+  if (o.look.name) {
+    for (const p of placed) if (Math.abs(p.x - x) < p.wide + wide && Math.abs(p.y - y) < 22) y = p.y - 22;
+    placed.push({ x, y, wide });
+    placed.sort((a, b) => b.y - a.y);
+  }
+  tag.style.translate = `calc(${x}px - 50%) calc(${y}px - 100%)`;
+  if (tag.textContent !== o.look.name) tag.textContent = o.look.name;
 }
 
 /** Führt den Himmel an die gewählte oder vorhergesagte Lage heran; Sturm frischt den Wind auf. */
@@ -136,17 +154,18 @@ const RISE = g.S * Math.sqrt(3) / 2; // Bildpixel je Höheneinheit
 const held = new Set();
 function loop(now) {
   requestAnimationFrame(loop);
-  const busy = me.moving || held.size || turnStart >= 0 || now - moved < 300;
+  const busy = me.moving || [...guests.values()].some((o) => o.moving) || held.size || turnStart >= 0 || now - moved < 300;
   if (lost || now - last < (busy ? FRAME : FRAME_IDLE) - 2) return;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (!calm.matches) time += dt;
-  if (state.running && !dragging) {
+  if (shared) sharedClock();
+  else if (!calm.matches) time += dt;
+  if (!shared && state.running && !dragging) {
     state.hour += dt * HOURS;
     if (state.hour >= 24) { state.hour -= 24; state.day++; }
   }
   setWeather(dt);
-  travel += dt * (0.4 + force * 3.2) * (force > 0 ? 1 : 0);
+  if (!shared) travel += dt * (0.4 + force * 3.2) * (force > 0 ? 1 : 0);
   if (Math.abs(state.hour - shone.hour) > 0.03 || Math.abs(sky.cover - shone.cover) > 0.015) relight();
   if (label() !== shownLabel) showState();
   const x = held.has('right') - held.has('left'), y = held.has('down') - held.has('up');
@@ -155,9 +174,75 @@ function loop(now) {
     me.go([d[0] / len, d[1] / len]); follow();
   } else me.go(null);
   me.step(dt);
+  for (const o of guests.values()) o.follow(now, dt);
+  shared?.net.move(me.x, me.y);
   moveCamera(dt);
   draw(now);
 }
+
+// --- Gemeinsame Insel ----------------------------------------------------------
+
+let shared = null; // {net, epoch, offset, inside}, null beim Alleinspielen
+const guests = new Map(); // Nummer -> Figur
+const friends = party($('party'), { share: async () => { const id = await createIsland(state.seed); history.pushState(null, '', `?insel=${id}`); join(id); friends.here(); } });
+const note = (text) => { $('note').textContent = text; };
+const WRAP = 14400; // nach so vielen Sekunden beginnen Wellen und Wolken von vorn, sonst wird die Zeit für die Grafikkarte zu ungenau
+
+/** Uhrzeit, Wellen und Wolken folgen der Uhr des Servers, damit alle dasselbe sehen. */
+function sharedClock() {
+  const total = hoursAt(Date.now() + shared.offset, shared.epoch);
+  state.day = Math.floor(total / 24); state.hour = total - state.day * 24;
+  if (calm.matches) return;
+  time = (Date.now() + shared.offset - shared.epoch) / 1000 % WRAP; travel = time * 2.3;
+}
+function welcome(msg) {
+  shared.epoch = msg.epoch; shared.offset = msg.now - Date.now();
+  if (shared.ready) return enter(); // nach einem Funkloch
+  shared.ready = true;
+  document.body.classList.add('shared');
+  Object.assign(state, { weather: 'auto', wind: calm.matches ? 0 : 0.6, running: true });
+  const arrived = !me;
+  if (arrived || state.seed !== msg.seed) {
+    state.me = null; build(msg.seed, false);
+    me.put(...map.nearest(me.x + Math.random() * 3 - 1.5, me.y + Math.random() * 3 - 1.5)); // nicht alle auf denselben Fleck
+  }
+  if (msg.sum !== undefined && msg.sum !== fingerprint(world.slice(0, -1), map.bits())) console.warn('Diese Insel ist hier anders gebaut als auf dem Server.');
+  sharedClock(); setWeather(Infinity); relight();
+  if (arrived) open(); else enter();
+}
+function enter() { note('Verbinde ...'); shared.net.enter(state.look, me.x, me.y); }
+function arrive({ id, look, x, y }) {
+  look = cleanLook(look);
+  const known = guests.get(id);
+  if (known) { known.dress(look); return; }
+  const o = guest(look, map, x, y);
+  o.tag = Object.assign(document.createElement('div'), { className: 'tag', ariaHidden: 'true' });
+  $('tag').before(o.tag);
+  guests.set(id, o);
+}
+function depart(id) { guests.get(id)?.tag.remove(); guests.delete(id); }
+/** Wer ist da? */
+function roster() {
+  friends.names([state.look.name, ...[...guests.values()].map((o) => o.look.name)]);
+  $('together').textContent = shared ? `Mitspieler: ${guests.size}` : 'Zusammen';
+}
+function join(id) {
+  note('Verbinde ...');
+  shared = { epoch: 0, offset: 0, inside: false, ready: false };
+  shared.net = connect(id, {
+    insel: welcome,
+    da(msg) { [...guests.keys()].forEach(depart); msg.others.forEach(arrive); shared.inside = true; note(''); roster(); },
+    neu(msg) { arrive(msg); roster(); },
+    geh({ id, x, y }) { guests.get(id)?.heard(x, y, performance.now()); },
+    weg({ id }) { depart(id); roster(); },
+    halt({ x, y }) { me.put(x, y); shared.net.settled(x, y); },
+    lost() { shared.inside = false; note('Verbindung weg, neuer Versuch läuft ...'); },
+    end(reason) { shared.inside = false; note(''); friends.end(reason); },
+  });
+}
+$('together').hidden = !!window.claude; // in der Vorschau auf claude.ai gibt es keinen Server
+$('together').onclick = () => { held.clear(); if (shared) friends.here(); else friends.invite(); };
+addEventListener('popstate', () => location.reload());
 
 // --- Bedienung ---------------------------------------------------------------
 
@@ -165,7 +250,7 @@ let shownLabel = '', dragging = false;
 /** Uhrzeit in Schritten von fünf Minuten, dazu Wind und Wetter. */
 function label() {
   const m = Math.floor(state.hour * 12 + 0.01) * 5, wind = force === 0 ? 'still' : force < 0.4 ? 'Brise' : force < 0.8 ? 'frisch' : 'stürmisch';
-  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} Uhr|${wind}|${state.weather === 'auto' ? 'Auto: ' : ''}${WEATHER[kind].name}`;
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} Uhr|${wind}|${state.weather === 'auto' && !shared ? 'Auto: ' : ''}${WEATHER[kind].name}`;
 }
 function showState() {
   const i = ((state.turn % 4) + 4) % 4;
@@ -176,7 +261,7 @@ function showState() {
   $('hourOut').textContent = clock; $('windOut').textContent = wind; $('weather').textContent = weather;
   $('clock').setAttribute('aria-pressed', state.running); $('clock').firstElementChild.toggleAttribute('hidden', !state.running); $('clock').lastElementChild.toggleAttribute('hidden', state.running);
   $('me').hidden = state.follow;
-  $('hour').value = state.hour; $('wind').value = state.wind;
+  $('hour').value = state.hour; $('wind').value = state.wind; $('weather').disabled = !!shared;
 }
 function zoom(step) { state.zoom += step; resize(); }
 
@@ -197,7 +282,7 @@ addEventListener('resize', resize);
 
 const MOVES = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down' };
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || studio.open) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || !me || document.querySelector('dialog[open]')) return;
   const key = e.key.toLowerCase(), move = MOVES[key];
   if (move) {
     if (key.startsWith('arrow') && e.target.matches?.('input')) return; // Pfeile gehören dort dem Regler
@@ -244,7 +329,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => {
   fingers.delete(e.pointerId);
-  if (!tap || type === 'pointercancel') { tap = null; return; }
+  if (!tap || !me || type === 'pointercancel') { tap = null; return; }
   tap = null; // Antippen schickt die Figur los
   const k = (devicePixelRatio || 1) / scale;
   g.project(state.x, state.y, 0);
@@ -253,22 +338,30 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   follow();
 });
 
+let known; // gespeicherte Figur, falls es eine gibt
 function start(saved) {
   Object.assign(state, saved);
   angle = state.turn;
   const seed = state.seed || +recall(STORE);
   let look = state.look;
   if (!look) try { look = JSON.parse(recall(LOOK)); } catch { /* unlesbar: neue Figur */ }
-  const known = cleanLook(look);
+  known = cleanLook(look);
   state.look = known ?? randomLook();
+  const invited = new URLSearchParams(location.search).get('insel');
+  if (invited !== null) { ISLAND.test(invited) ? join(invited) : friends.end('unknown'); return; }
   build(seed || 1 + Math.floor(Math.random() * 999999));
+  open();
+}
+/** Zeigt die fertige Welt; beim ersten Besuch zuerst den Baukasten. */
+function open() {
+  document.body.classList.remove('waiting');
   if (state.follow) moveCamera(0);
   resize();
   setWeather(Infinity);
   relight();
-  showState();
+  showState(); roster();
   requestAnimationFrame(loop);
-  if (!known) studio.show(state.look, true);
+  if (!known) studio.show(state.look, true); else if (shared) enter();
 }
 // Nimmt der Browser die Grafikkarte weg (Ruhezustand, viele Tabs), wird danach alles neu geladen
 let lost = false;

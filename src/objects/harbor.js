@@ -4,6 +4,7 @@ import { hash, rng } from '../noise.js';
 import { box, DIRS, frame, masonry, quad, recorder, round, shingles } from '../kit.js';
 import { sprite } from '../sprite.js';
 import { SEA } from '../terrain.js';
+import { cos, hypot, sin } from '../exact.js';
 
 export const DECK = -SEA + 0.8; // Höhe des Stegs
 const isNight = (hour) => hour > 18.4 || hour < 6;
@@ -46,7 +47,7 @@ function hull(b, f, long, wide, high, ramp) {
   const half = [[-0.5, 0.72], [-0.25, 1], [0.05, 1], [0.28, 0.74], [0.42, 0.38], [0.5, 0]].map(([t, w]) => [w * wide / 2, t * long]);
   const line = [...half, ...half.slice(0, -1).reverse().map(([a, t]) => [-a, t])];
   line.forEach((p, i) => {
-    const q = line[(i + 1) % line.length], dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy), n = [dy / len, -dx / len, 0];
+    const q = line[(i + 1) % line.length], dx = q[0] - p[0], dy = q[1] - p[1], len = hypot(dx, dy), n = [dy / len, -dx / len, 0];
     const size = [Math.max(1, len * 16), high * 19.6];
     quad(b, f, [...p, -0.12], [dx, dy, 0], [0, 0, high + 0.12], n, (u, v, c) => { const V = Math.floor(v * size[1]); c.ramp = v > 0.82 ? RAMP.white : ramp; c.amb = v > 0.82 ? 0.36 : V % 3 === 0 ? 0.2 : 0.32; }, size);
     quad(b, f, [...p, 0.05], [dx, dy, 0], [0, 0, high - 0.05], n.map((v) => -v), [RAMP.bark, 0.3]);
@@ -70,10 +71,10 @@ const SAILOR = { Y: [RAMP.yellow, 0.42], y: [RAMP.yellow, 0.26], s: [RAMP.skin, 
 export function boat({ x = 0, y = 0, heading = [0, 1], course, route, speed = 0.9, sail = false, paint = 'timber', seed = 1 }) {
   const long = sail ? 3.4 : 2, wide = sail ? 1.3 : 0.95, phase = seed % 6.28;
   let done = 0, crew = false, rowing = false; // Strecke auf der route
-  const legs = route && route.slice(1).map((q, i) => Math.hypot(q[0] - route[i][0], q[1] - route[i][1])), reach = legs ? legs.reduce((a, b) => a + b) : 0;
+  const legs = route && route.slice(1).map((q, i) => hypot(q[0] - route[i][0], q[1] - route[i][1])), reach = legs ? legs.reduce((a, b) => a + b) : 0;
   const onRoute = (s) => { let i = 0; while (i < legs.length - 1 && s > legs[i]) s -= legs[i++]; const p = route[i], q = route[i + 1], t = Math.max(0, Math.min(1, s / legs[i])); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
   let parts, spot = [x, y], ahead = heading, total = 0;
-  const marks = course && course.map((p, i) => { const at = total, q = course[(i + 1) % course.length]; total += Math.hypot(q[0] - p[0], q[1] - p[1]); return at; });
+  const marks = course && course.map((p, i) => { const at = total, q = course[(i + 1) % course.length]; total += hypot(q[0] - p[0], q[1] - p[1]); return at; });
   const along = (s) => {
     s = ((s % total) + total) % total;
     let lo = 0, hi = marks.length - 1;
@@ -112,22 +113,22 @@ export function boat({ x = 0, y = 0, heading = [0, 1], course, route, speed = 0.
     update({ time }) {
       if (route) { // Bug voraus; am Fischgrund dreht es sich langsam zurück
         spot = onRoute(done);
-        const p = onRoute(done - 0.9), q = onRoute(done + 0.9), dx = q[0] - p[0], dy = q[1] - p[1], w = Math.max(0, 1 - done / 1.8), v = [dx + heading[0] * w * 3, dy + heading[1] * w * 3], len = Math.hypot(...v) || 1;
+        const p = onRoute(done - 0.9), q = onRoute(done + 0.9), dx = q[0] - p[0], dy = q[1] - p[1], w = Math.max(0, 1 - done / 1.8), v = [dx + heading[0] * w * 3, dy + heading[1] * w * 3], len = hypot(...v) || 1;
         ahead = [v[0] / len, v[1] / len];
         [this.x, this.y] = spot;
       }
       if (!course) return;
       spot = this.at(time);
-      const p = this.at(time + 1.2), q = this.at(time - 1.2), len = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
+      const p = this.at(time + 1.2), q = this.at(time - 1.2), len = hypot(p[0] - q[0], p[1] - q[1]) || 1;
       ahead = [(p[0] - q[0]) / len, (p[1] - q[1]) / len];
       [this.x, this.y] = spot;
     },
     live(g, { time, sky }) {
-      const bob = Math.sin(time * 1.3 + phase) * (0.05 + sky.storm * 0.13), f = frame(...spot, ahead, -SEA + bob);
+      const bob = sin(time * 1.3 + phase) * (0.05 + sky.storm * 0.13), f = frame(...spot, ahead, -SEA + bob);
       parts.play(g, f);
       if (crew) { // Fischer an den Riemen
         sprite(g, f.at([0, -0.12, 0.2]), ROWER, SAILOR);
-        const beat = rowing ? time * 2.6 : 0.6, swing = Math.sin(beat) * 0.5, dip = rowing ? Math.cos(beat) * 0.14 : 0.1;
+        const beat = rowing ? time * 2.6 : 0.6, swing = sin(beat) * 0.5, dip = rowing ? cos(beat) * 0.14 : 0.1;
         for (const s of [-1, 1]) for (let i = 0; i <= 14; i++) { const t = i / 14; g.project(...f.at([s * (0.2 + t * 1.25), swing * t, 0.42 - t * (0.3 - dip)])); g.put(Math.round(g.px), Math.round(g.py), g.pc + 0.05, RAMP.bark, 0.4, 0.4); }
       }
       const foam = (a, t) => { g.project(...f.at([a, t, 0.02 - bob])); g.put(Math.round(g.px), Math.round(g.py), g.pc, RAMP.white, 0.5, g.sun[2] * 0.6); };
@@ -156,8 +157,8 @@ export function lighthouse({ x = 0, y = 0, front = 'south', seed = 1 } = {}) {
         out.ramp = red ? RAMP.tile : RAMP.white; out.amb = (red ? 0.28 : 0.42) + (hash(Math.floor(a * 80), V >> 1, seed) - 0.5) * 0.07;
       }, { step: 0.4 });
       round(b, f, [0, 0], high, high + 0.14, () => 1.1, (a, z, out) => { out.ramp = RAMP.slate; out.amb = 0.2; }, { cap: [RAMP.stone, 0.32] });
-      for (let i = 0; i < 16; i++) for (let k = 0; k < 4; k++) b.addBall(...f.at([Math.sin(i * 0.3927) * 1.02, Math.cos(i * 0.3927) * 1.02, high + 0.2 + k * 0.1]), 0.035, RAMP.bark, 0.2);
-      for (let i = 0; i < 90; i++) b.addBall(...f.at([Math.sin(i * 0.0698) * 1.02, Math.cos(i * 0.0698) * 1.02, high + 0.55]), 0.04, RAMP.bark, 0.26);
+      for (let i = 0; i < 16; i++) for (let k = 0; k < 4; k++) b.addBall(...f.at([sin(i * 0.3927) * 1.02, cos(i * 0.3927) * 1.02, high + 0.2 + k * 0.1]), 0.035, RAMP.bark, 0.2);
+      for (let i = 0; i < 90; i++) b.addBall(...f.at([sin(i * 0.0698) * 1.02, cos(i * 0.0698) * 1.02, high + 0.55]), 0.04, RAMP.bark, 0.26);
       round(b, f, [0, 0], high + 0.14, high + 1, () => 0.55, (a, z, out) => { const bar = (a * 8) % 1 < 0.14; out.ramp = bar ? RAMP.bark : RAMP.glass; out.amb = bar ? 0.2 : 0.4; if (!bar) { out.on = 0; out.glow = 0.95; } }, { step: 1 });
       const tiles = shingles(RAMP.tile, seed);
       round(b, f, [0, 0], high + 1, high + 1.75, (z) => 0.74 * Math.sqrt(Math.max(0.02, 1 - (z - high - 1) / 0.78)), (a, z, out) => tiles(Math.floor(a * 64), Math.floor((high + 1.8 - z) * 20), out), { step: 0.1, cap: [RAMP.tile, 0.3] });
@@ -167,10 +168,10 @@ export function lighthouse({ x = 0, y = 0, front = 'south', seed = 1 } = {}) {
     live(g, { time, hour }) {
       if (!isNight(hour)) return;
       const a = turn(time), o = f.at([0, 0, light]);
-      g.shine(o, [o[0] + Math.cos(a) * 25, o[1] + Math.sin(a) * 25, -SEA]);
+      g.shine(o, [o[0] + cos(a) * 25, o[1] + sin(a) * 25, -SEA]);
     },
     lampsLive({ time }) {
-      const a = turn(time), pool = (s, r) => ({ p: [x + Math.cos(a) * s, y + Math.sin(a) * s, -SEA], n: [0, 0, 1], r });
+      const a = turn(time), pool = (s, r) => ({ p: [x + cos(a) * s, y + sin(a) * s, -SEA], n: [0, 0, 1], r });
       return [{ p: f.at([0, 0, light]), n: [0, 0, 1], r: 1.6 }, pool(12, 2.5), pool(14.5, 3), pool(17, 3.5), pool(20, 4), pool(23, 4.5)];
     },
   };
@@ -182,7 +183,7 @@ const FLAP = ['...wbw...', '.wwwbwww.', 'g.......g'];
 export function gulls({ x = 0, y = 0, count = 4, seed = 1 } = {}) {
   const rand = rng(seed), birds = Array.from({ length: count }, () => ({ r: 2 + rand() * 5, z: 2.4 + rand() * 2.6, a: rand() * 6.28, v: (0.22 + rand() * 0.14) * (rand() < 0.5 ? -1 : 1), beat: rand() * 9 }));
   const colors = { w: [RAMP.white, 0.46], b: [RAMP.white, 0.34], g: [RAMP.stone, 0.3] };
-  const at = (b, t) => { const a = b.a + b.v * t; return [x + Math.cos(a) * b.r + Math.sin(t * 0.13 + b.a) * 2, y + Math.sin(a) * b.r, b.z + Math.sin(t * 0.7 + b.a) * 0.4]; };
+  const at = (b, t) => { const a = b.a + b.v * t; return [x + cos(a) * b.r + sin(t * 0.13 + b.a) * 2, y + sin(a) * b.r, b.z + sin(t * 0.7 + b.a) * 0.4]; };
   return {
     x, y, r: 9, h: 6, low: SEA + 1, kind: 'gulls',
     shadow(g, { time, hour, sky }) { if (!isNight(hour) && sky.storm < 0.6) for (const b of birds) g.cast(...at(b, time), 0.11); },
@@ -199,8 +200,8 @@ export function driftwood({ x = 0, y = 0, z = 0, seed = 1 } = {}) {
   return {
     x, y, r: 1.2, h: 0.6, low: SEA + 1, kind: 'driftwood',
     build(b) {
-      const lay = (o, angle, len, r) => { for (let t = 0; t <= len; t += r * 0.6) b.addBall(o[0] + Math.cos(angle) * t, o[1] + Math.sin(angle) * t, z + r * 0.7 + (o[2] ?? 0) * t, r * (1 - t / len * 0.4), RAMP.path, 0.24, 1); };
-      lay([x - Math.cos(a) * long / 2, y - Math.sin(a) * long / 2], a, long, 0.12);
+      const lay = (o, angle, len, r) => { for (let t = 0; t <= len; t += r * 0.6) b.addBall(o[0] + cos(angle) * t, o[1] + sin(angle) * t, z + r * 0.7 + (o[2] ?? 0) * t, r * (1 - t / len * 0.4), RAMP.path, 0.24, 1); };
+      lay([x - cos(a) * long / 2, y - sin(a) * long / 2], a, long, 0.12);
       lay([x, y, 0.4], a + 0.9, 0.5, 0.06);
     },
   };

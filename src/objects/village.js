@@ -3,6 +3,7 @@ import { RAMP } from '../palette.js';
 import { windowLit } from '../env.js';
 import { hash } from '../noise.js';
 import { arched, box, DIRS, disc, frame, hall, masonry, quad, round, shingles, spire } from '../kit.js';
+import { atan2, hypot } from '../exact.js';
 
 const lit = (hour) => hour > 17.6 || hour < 5.6;
 
@@ -29,13 +30,13 @@ export function church({ x = 0, y = 0, front = 'south', seed = 1 } = {}) {
       box(b, f, [-t / 2, ty - t / 2, 0], [t, t, tall], (U, V, out, side) => {
         const W = t * PXW, c = W / 2, a = Math.abs(U + 0.5 - c), top = V - (tall * 19.6 - 25);
         if (V < 6 || U < 2 || U >= W - 2) return stone(U, V, out);
-        if (side === 'front' && V < 26 && Math.hypot(a, Math.max(0, V - 18)) < 7) { // Portal
-          const inner = Math.hypot(a, Math.max(0, V - 18)) < 5.5;
+        if (side === 'front' && V < 26 && hypot(a, Math.max(0, V - 18)) < 7) { // Portal
+          const inner = hypot(a, Math.max(0, V - 18)) < 5.5;
           out.ramp = inner ? RAMP.bark : RAMP.stone; out.amb = inner ? (a < 1 ? 0.05 : U % 2 ? 0.26 : 0.18) : 0.4;
           return;
         }
         if (arched(U, V, c, tall * 19.6 - 26, 4, 18, out, 0.1)) { if (top % 3 === 0) { out.ramp = RAMP.bark; out.amb = 0.2; out.on = -1; } return; } // Schallöffnung
-        const r = Math.hypot(U + 0.5 - c, V - 54);
+        const r = hypot(U + 0.5 - c, V - 54);
         if (r < 5.5 && side !== 'back') { // Turmuhr
           const m = Math.floor(c), hand = (U === m && V >= 54 && V < 58) || (V === 54 && U >= m && U < m + 3);
           out.ramp = r > 4.4 || hand ? RAMP.slate : RAMP.white; out.amb = r > 4.4 ? 0.2 : hand ? 0.1 : 0.5;
@@ -63,7 +64,7 @@ export function plaza({ x = 0, y = 0, r = 3.7 } = {}) {
     x, y, r, h: 0.2, kind: 'plaza',
     build(b) {
       quad(b, frame(x, y), [-r, -r, 0.012], [2 * r, 0, 0], [0, 2 * r, 0], [0, 0, 1], (u, v, out) => {
-        const px = (u - 0.5) * 2 * r, py = (v - 0.5) * 2 * r, q = Math.hypot(px, py), a = Math.atan2(py, px) / 6.2832 + 0.5;
+        const px = (u - 0.5) * 2 * r, py = (v - 0.5) * 2 * r, q = hypot(px, py), a = atan2(py, px) / 6.2832 + 0.5;
         if (q > r - 0.1 - hash(Math.floor(a * 60), 3) * 0.22) return false;
         const ring = Math.floor(q / 0.26), stones = Math.max(5, Math.round(ring * 5.2)), s = (a * stones + (ring % 2) * 0.5) % 1, k = Math.floor(a * stones + (ring % 2) * 0.5) % stones;
         const joint = q / 0.26 - ring < 0.2 || s * 6.28 * q / stones < 0.055, tone = hash(k, ring, 5);
