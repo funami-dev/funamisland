@@ -69,10 +69,13 @@ export function terrain(seed, half) {
   const n = half * 2, cost = new Float32Array(n * n), net = new Map(); // Zelle -> Punkt des Weges
   const cellOf = (x, y) => Math.max(1, Math.min(n - 2, Math.floor(y + half))) * n + Math.max(1, Math.min(n - 2, Math.floor(x + half)));
   const center = (c) => [(c % n) + 0.5 - half, Math.floor(c / n) + 0.5 - half];
-  const bridges = [];
+  const bridges = [], roads = new Map(); // roads: Wegpunkt -> Nachbarpunkte
+  const key = (p) => `${p[0]},${p[1]}`;
+  const join = (a, b) => { const k = key(a); if (!roads.has(k)) roads.set(k, []); roads.get(k).push(b); };
 
   /** Verbindet alle Häuser; trees sind feste Bäume, um die der Weg herumführt. */
   function connect(houses, trees) {
+    walls = houses;
     for (let c = 0; c < n * n; c++) {
       const [x, y] = center(c), w = water.at(x, y);
       cost[c] = 1 + noise(x * 2.1 + 3, y * 2.1 + 8) * 1.4 + (w < -2.4 ? 80 : w < 0 ? 14 : w < 1 ? 4 : 0);
@@ -89,6 +92,17 @@ export function terrain(seed, half) {
     order.forEach((h, i) => { if (i || order.length > 1) walk(h, i === 0); });
   }
 
+  let walls = [];
+  /** Schiebt einen Punkt, der zu nah an einem Haus liegt, zur nächsten Hauskante hinaus. */
+  function outside([x, y]) {
+    for (const h of walls) {
+      const dx = x - h.x, dy = y - h.y, ox = h.w / 2 + 0.7 - Math.abs(dx), oy = h.d / 2 + 0.7 - Math.abs(dy);
+      if (ox <= 0 || oy <= 0) continue;
+      if (ox < oy) x += Math.sign(dx || 1) * ox; else y += Math.sign(dy || 1) * oy;
+    }
+    return [x, y];
+  }
+
   function walk({ door: [dx, dy], out: [ox, oy] }, first) {
     const ahead = [dx + ox * 1.1, dy + oy * 1.1], startCell = cellOf(...ahead);
     if (first) { net.set(startCell, ahead); lay([[dx, dy], ahead]); return; }
@@ -100,6 +114,7 @@ export function terrain(seed, half) {
     points[points.length - 1] = net.get(cells.at(-1));
     for (let pass = 0; pass < 4; pass++) { // Raster glätten, Anfang und Ende bleiben
       points = points.map((p, i) => (i === 0 || i === points.length - 1 ? p : [0, 1].map((k) => (points[i - 1][k] + 2 * p[k] + points[i + 1][k]) / 4)));
+      points = points.map((p, i) => (i === 0 || i === points.length - 1 ? p : outside(p)));
     }
     cells.forEach((c, i) => { if (!net.has(c) && water.at(...points[i]) > 0.4) net.set(c, points[i]); cost[c] = Math.min(cost[c], 0.5); });
     lay([[dx, dy], ...points]);
@@ -107,6 +122,7 @@ export function terrain(seed, half) {
 
   function lay(points) {
     path.line(points, () => 0.46, 0.5);
+    for (let i = 1; i < points.length; i++) { join(points[i - 1], points[i]); join(points[i], points[i - 1]); }
     // Kreuzt der Weg Wasser, entsteht eine Brücke von Ufer zu Ufer
     const fine = [];
     for (let i = 1; i < points.length; i++) for (let k = 0; k < 8; k++) fine.push([0, 1].map((a) => points[i - 1][a] + (points[i][a] - points[i - 1][a]) * k / 8));
@@ -117,6 +133,16 @@ export function terrain(seed, half) {
       if (from > 0 && deepest < -0.4) bridges.push({ a: fine[from - 1], b: p });
       from = -1;
     });
+  }
+
+  /** Wegpunkte von einer Haustür zur anderen, null ohne Verbindung. */
+  function route(from, to) {
+    const prev = new Map([[key(from), null]]), queue = [from], goal = key(to);
+    for (const p of queue) { // wächst während der Suche
+      if (key(p) === goal) { const list = []; for (let q = p; q; q = prev.get(key(q))) list.unshift(q); return list; }
+      for (const q of roads.get(key(p)) ?? []) if (!prev.has(key(q))) { prev.set(key(q), p); queue.push(q); }
+    }
+    return null;
   }
 
   /** Dijkstra vom Start bis zur ersten Zelle des Wegenetzes. */
@@ -141,7 +167,7 @@ export function terrain(seed, half) {
   return {
     water: (x, y) => water.at(x, y),
     path: (x, y) => path.at(x, y),
-    flow: turn(down, 0), river, lake: { x: lake[0], y: lake[1], size }, bridges, connect,
+    flow: turn(down, 0), river, lake: { x: lake[0], y: lake[1], size }, bridges, connect, route,
   };
 }
 

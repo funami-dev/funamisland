@@ -107,7 +107,9 @@ function draw(now) {
   }
   const env = { time, travel, wind: state.wind, hour: state.hour, calm: calm.matches };
   if (relit) { lamps = world.flatMap((o) => o.lamps?.(env) ?? []); relit = false; }
-  g.lamps = lamps;
+  for (const o of world) o.update?.(env);
+  const night = state.hour > 19 || state.hour < 6;
+  g.lamps = night ? [...lamps, ...world.flatMap((o) => (o.lampsLive && g.sees(o) ? o.lampsLive(env) : []))] : lamps;
   drawStill(env);
   const aimed = g.aimShadow(state.x, state.y);
   if (aimed) for (const o of world) o.shadowStill?.(g);
@@ -119,7 +121,7 @@ function draw(now) {
   g.live.copy(g.still);
   g.to(g.live);
   for (const o of world) if (o.live && g.sees(o)) o.live(g, env);
-  g.present(pixels, colors, { travel, time: calm.matches ? 0 : time, flow: land.flow });
+  g.present(pixels, colors, { travel, time, flow: land.flow });
   ctx.putImageData(image, 0, 0);
   drawMap(g, world, land, midX, midY, state);
 }
@@ -131,7 +133,7 @@ function loop(now) {
   if (now - last < (busy ? FRAME : FRAME_IDLE) - 2) return;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  time += dt;
+  if (!calm.matches) time += dt;
   travel += dt * (0.4 + state.wind * 3.2) * (state.wind > 0 ? 1 : 0);
   if (held.size) {
     const x = held.has('right') - held.has('left'), y = held.has('down') - held.has('up');

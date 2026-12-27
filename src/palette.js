@@ -18,9 +18,12 @@ const RAMPS = {
   water:   ['#14284f', '#1d4470', '#2a6a92', '#3f92ad', '#6fbcc4', '#b4e2dc', '#f2fbf0'],
   fall:    ['#1d4470', '#2f7499', '#58a5bb', '#93cfd4', '#cdeee6', '#f6fdf4'],
   blossom: ['#5c2f55', '#8f4a75', '#c9729a', '#e9a3bd', '#f8d3dc', '#fff2f0'],
+  skin:    ['#4a2a35', '#7d4a42', '#b57a5c', '#dda87e', '#f4cfa4', '#fde8c8'],
+  umber:   ['#2a1a26', '#47292d', '#6b4037', '#8f5a45', '#b47c5c', '#d6a47e'],
+  firefly: ['#5d7a2e', '#8fb03c', '#c6e04e', '#eaff7a', '#fbffc8', '#ffffff'],
   glow:    ['#8a3b2c', '#c9662f', '#f09b3e', '#fbc95c', '#ffe08a', '#fff3c4'],
 };
-const SELF_LIT = new Set(['glow']); // leuchtet selbst, die Tageszeit färbt es nicht
+const SELF_LIT = new Set(['glow', 'firefly']); // leuchten selbst, die Tageszeit färbt sie nicht
 const LAMP_TINT = [1.08, 0.84, 0.58]; // Farbe des Lampenlichts
 
 export const RAMP = {}; // Name -> Index

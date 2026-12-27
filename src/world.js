@@ -3,7 +3,10 @@
 import { grass } from './objects/grass.js';
 import { tree } from './objects/tree.js';
 import { house } from './objects/house.js';
-import { bridge } from './objects/bridge.js';
+import { bridge, onBridge } from './objects/bridge.js';
+import { villager } from './objects/villager.js';
+import { ducks } from './objects/ducks.js';
+import { fireflies } from './objects/fireflies.js';
 import { lilies, rock } from './objects/shore.js';
 import { terrain, WATER_DEPTH } from './terrain.js';
 import { noise, rng } from './noise.js';
@@ -48,6 +51,13 @@ function randomHouse(r, x, y, floors) {
   };
 }
 
+/** Am Weltrand zeigt die Tür nach innen, zur Kante hin wäre kein Platz für einen Weg. */
+function doorInward(h) {
+  const near = HALF - 5.5;
+  const flip = { east: h.x > near && 'west', west: h.x < -near && 'east', south: h.y > near && 'north', north: h.y < -near && 'south' }[h.front];
+  return flip ? { ...h, front: flip } : h;
+}
+
 /** Bäume mit Abstand zueinander, zu Häusern, Wasser und Wegen verteilen. */
 function scatter(r, count, houses, land, fx, fy) {
   const list = [];
@@ -82,7 +92,7 @@ export function generate(seed) {
     const plan = KINDS[chooseKind(r, col, row, shift)](r);
     const plans = (plan.houses ?? []).filter((h) => land.water(x + h.x, y + h.y) > Math.hypot(h.w, h.d) / 2 + 0.6);
     const edges = [row === half && 'south', row === -half && 'north', col === half && 'east', col === -half && 'west'].filter(Boolean);
-    fields.push({ r, x, y, edges, plan, plans, houses: plans.map((h) => house({ ...h, x: h.x + x, y: h.y + y })) });
+    fields.push({ r, x, y, edges, plan, plans, houses: plans.map((h) => house(doorInward({ ...h, x: h.x + x, y: h.y + y }))) });
   }
 
   // 2. Wege von Tür zu Tür, erst danach Bäume in die Lücken
@@ -105,7 +115,42 @@ export function generate(seed) {
     const a = r.span(0, 6.28), q = r.span(0.3, 1) * land.lake.size, x = land.lake.x + Math.cos(a) * q, y = land.lake.y + Math.sin(a) * q;
     if (land.water(x, y) < -1.4 && land.path(x, y) > 2) objects.push(lilies({ x, y, count: r.int(3, 7), seed: r.int(1, 999) }));
   }
+
+  // 4. Leben
+  const life = dice(seed * 13 + 1), houses = fields.flatMap((f) => f.houses);
+  for (const home of houses) {
+    if (life.next() > 0.85) continue;
+    // Besucht wird eines der nächsten Häuser
+    const near = houses.filter((h) => h !== home).sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y)).slice(0, 6);
+    const points = near.length && land.route(home.door, life.pick(near).door);
+    if (points) objects.push(villager({ route: stride(points, land.bridges), step: STEP, seed: life.int(1, 1e6) }));
+  }
+  const { x: lx, y: ly, size } = land.lake;
+  objects.push(
+    ducks({ x: lx, y: ly, radius: size * 0.55, adults: 2, chicks: 4, seed: life.int(1, 999) }),
+    ducks({ x: lx, y: ly, radius: size * 0.3, adults: 2, seed: life.int(1, 999) }),
+  );
+  for (let i = 0; i < 260; i++) { // Glühwürmchen mögen Ufer und Waldränder, keine Wege
+    const x = life.span(-HALF + 3, HALF - 3), y = life.span(-HALF + 3, HALF - 3), w = land.water(x, y);
+    const shady = objects.some((o) => o.kind === 'tree' && Math.hypot(o.x - x, o.y - y) < 3.5);
+    if (w > 0.3 && land.path(x, y) > 1 && (w < 3 || (shady && life.next() < 0.45))) objects.push(fireflies({ x, y, count: life.int(5, 8), seed: life.int(1, 1e6) }));
+  }
   return { objects, land };
+}
+
+const STEP = 0.25;
+/** Teilt einen Linienzug in gleich lange Schritte und hebt ihn auf die Brücken. */
+function stride(points, bridges) {
+  const out = [];
+  let rest = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let s = rest;
+    for (; s < len; s += STEP) out.push([a[0] + (b[0] - a[0]) * s / len, a[1] + (b[1] - a[1]) * s / len]);
+    rest = s - len;
+  }
+  out.push(points.at(-1));
+  return out.map((p) => { for (const b of bridges) { const q = onBridge(b, p); if (q) return q; } return [...p, 0]; });
 }
 
 function dice(seed) {

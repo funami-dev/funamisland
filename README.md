@@ -41,6 +41,17 @@ Reihenfolge beim Würfeln: Fluss und See, Häuser auf trockenem Grund, Wege von 
 
 Wellen, Uferschaum und Spiegelung entstehen pro Bild in `Raster.water()`, der Wasserfall in `Raster.fall()`.
 
+## Bewohner und Tiere
+
+Alle Bewegungen folgen allein aus der Uhr (`env.time`), es gibt keinen gespeicherten Zustand.
+
+- `villager({ route, step })` pendelt zwischen zwei Haustüren. `land.route(vonTür, zuTür)` liefert den Weg.
+  Abends gehen die meisten schlafen, einige sind mit Laterne unterwegs.
+- `ducks({ x, y, radius, adults, chicks })` zieht Runden auf dem See.
+- `fireflies({ x, y, count })` leuchtet zwischen etwa 20 und 5 Uhr.
+
+Figuren sind Pixelbilder aus Textzeilen, gezeichnet mit `sprite()` aus `src/sprite.js`.
+
 ## Neues Objekt
 
 Eine Funktion in `src/objects/`, die ein Objekt mit `x`, `y`, `r` (Radius), `h` (Höhe)
@@ -51,6 +62,8 @@ und den Methoden zurückgibt, die es braucht:
 | `still(g, env)` | wenn es neu ins Bild kommt | Unbewegtes: Boden, Wände, Stämme |
 | `shadowStill(g)` | wenn die Schattenkarte nachrückt | Schatten von Unbewegtem |
 | `shadow(g, env)` | jedes zweite Bild | Schattenwurf mit `g.cast()` und `g.castQuad()` |
+| `update(env)` | jedes Bild, auch außerhalb des Ausschnitts | eigene Position `x`, `y` nachführen |
+| `lampsLive(env)` | nachts jedes Bild | bewegte Lampen, Format wie `lamps` |
 | `lamps(env)` | bei neuer Tageszeit | Liste der Lampen: `{ p: Ort, n: Richtung, r: Reichweite }` |
 | `live(g, env)` | jedes Bild | Bewegtes: Halme, Laub |
 
