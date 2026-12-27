@@ -1,6 +1,7 @@
 // Kleines am und im Wasser: Felsen und Seerosen.
 import { RAMP } from '../palette.js';
-import { noise, rng } from '../noise.js';
+import { rng } from '../noise.js';
+import { ROCK } from '../scene.js';
 import { WATER_DEPTH } from '../terrain.js';
 
 /** Fels aus ein paar Brocken. z ist die Höhe des Untergrunds. */
@@ -12,15 +13,7 @@ export function rock({ x = 0, y = 0, z = 0, size = 0.4, seed = 1 } = {}) {
   })];
   return {
     x, y, r: size * 2, h: size + 0.2, kind: 'rock',
-    still(g) {
-      for (const [px, py, pz, r] of lumps) {
-        g.ball(px, py, pz, r, RAMP.stone, 0.2, (nx, ny, nz) => {
-          const facet = noise(nx * 2 + seed, ny * 2 + nz) - 0.5; // kantige Flächen statt glatter Kugel
-          return facet * 0.35 + (nz > 0.75 ? 0.08 : 0);
-        });
-      }
-    },
-    shadowStill(g) { for (const [px, py, pz, r] of lumps) g.cast(px, py, pz + r * 0.6, r); },
+    build(b) { for (const [px, py, pz, r] of lumps) b.addBall(px, py, pz, r, RAMP.stone, 0.2, ROCK, 0, seed); },
   };
 }
 
@@ -30,7 +23,7 @@ export function lilies({ x = 0, y = 0, count = 5, seed = 1 } = {}) {
   const pads = Array.from({ length: count }, () => ({ x: x + (rand() - 0.5) * 1.8, y: y + (rand() - 0.5) * 1.8, w: rand() < 0.5 ? 3 : 2, notch: rand() < 0.5 ? -1 : 1, bloom: rand() < 0.35 }));
   return {
     x, y, r: 1.5, h: 0.4, kind: 'lilies',
-    still(g) {
+    live(g) {
       for (const p of pads) {
         g.project(p.x, p.y, -WATER_DEPTH + 0.03);
         const px = Math.round(g.px), py = Math.round(g.py), c = g.pc, lit = g.sun[2];

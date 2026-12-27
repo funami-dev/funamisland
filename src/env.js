@@ -1,20 +1,8 @@
-// Umwelt: Wind und Sonne. Alle Objekte fragen dieselben Funktionen ab,
-// deshalb läuft eine Böe sichtbar durch Gras und Baumkrone.
-import { noise, smoothstep } from './noise.js';
+// Umwelt: Windrichtung und Sonne. Böen und Wolken berechnen die Shader (gust, cloud in shaders.js),
+// für Gras, Laub und Wasser gemeinsam, deshalb läuft eine Böe sichtbar durch alles hindurch.
 
 /** Windrichtung in der Welt (x = Osten, y = Süden). */
 export const WIND_DIR = [0.89, 0.45];
-
-/** Böenstärke 0..1 an einem Ort. `travel` ist der bisher zurückgelegte Weg des Windes. */
-export function gust(x, y, travel) {
-  return smoothstep(0.38, 0.72, noise(x - WIND_DIR[0] * travel, y - WIND_DIR[1] * travel));
-}
-
-/** Wolkenschatten: 1 = freie Sonne, kleiner = Wolke davor. */
-export function cloud(x, y, travel) {
-  const s = noise(x * 0.6 - travel * 0.22 + 9, y * 0.6 - travel * 0.11 + 21);
-  return 1 - 0.55 * smoothstep(0.58, 0.66, s);
-}
 
 /** Richtung zur Lichtquelle (Einheitsvektor). Nachts übernimmt der Mond. */
 export function sunDirection(hour) {

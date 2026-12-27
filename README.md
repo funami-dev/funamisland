@@ -10,7 +10,7 @@ ES-Module brauchen einen Webserver, ein Doppelklick auf `index.html` reicht nich
 python3 -m http.server 8000
 ```
 
-Dann http://localhost:8000 öffnen.
+Dann http://localhost:8000 öffnen. Der Browser braucht WebGL 2.
 
 Steuerung: Ziehen, Pfeiltasten oder `WASD` verschiebt, `Q`/`E` dreht, Mausrad, zwei Finger oder `+`/`-` zoomt.
 Ein Klick auf die Karte springt an die Stelle.
@@ -39,7 +39,7 @@ prüfen, ob ihr Platz frei ist.
 Reihenfolge beim Würfeln: Fluss und See, Häuser auf trockenem Grund, Wege von jeder Haustür zum Wegenetz
 (kürzester Weg nach Dijkstra), Brücken an den Querungen, danach Bäume, Felsen und Seerosen in die Lücken.
 
-Wellen, Uferschaum und Spiegelung entstehen pro Bild in `Raster.water()`, der Wasserfall in `Raster.fall()`.
+Wellen, Uferschaum, Spiegelung und Wasserfall berechnet der Shader `COMPOSE` in `src/shaders.js`.
 
 ## Bewohner und Tiere
 
@@ -59,18 +59,31 @@ und den Methoden zurückgibt, die es braucht:
 
 | Methode | Wann | Wofür |
 | --- | --- | --- |
-| `still(g, env)` | wenn es neu ins Bild kommt | Unbewegtes: Boden, Wände, Stämme |
-| `shadowStill(g)` | wenn die Schattenkarte nachrückt | Schatten von Unbewegtem |
-| `shadow(g, env)` | jedes zweite Bild | Schattenwurf mit `g.cast()` und `g.castQuad()` |
+| `build(b)` | einmal pro Welt | Unbewegtes und alles, was nur im Wind schwankt |
+| `live(g, env)` | jedes Bild | Bewegtes: `g.put()` (ein Pixel) und `g.ball()` |
+| `shadow(g, env)` | jedes Bild | Schatten von Bewegtem mit `g.cast()` |
 | `update(env)` | jedes Bild, auch außerhalb des Ausschnitts | eigene Position `x`, `y` nachführen |
-| `lampsLive(env)` | nachts jedes Bild | bewegte Lampen, Format wie `lamps` |
 | `lamps(env)` | bei neuer Tageszeit | Liste der Lampen: `{ p: Ort, n: Richtung, r: Reichweite }` |
-| `live(g, env)` | jedes Bild | Bewegtes: Halme, Laub |
+| `lampsLive(env)` | nachts jedes Bild | bewegte Lampen, Format wie `lamps` |
+
+In `build(b)` stehen `b.addQuad()` (Fläche, einfarbig oder mit Bild aus einer Funktion), `b.addBall()`,
+`b.addLeaf()`, `b.addBlade()` und `b.addGround()` bereit, beschrieben in `src/scene.js`. Flächen und Kugeln
+werfen ihren Schatten von selbst.
 
 `env` enthält `time`, `travel` (Weg des Windes), `wind` (0 bis 1),
-`hour` (Uhrzeit) und `calm` (reduzierte Bewegung gewünscht). Gezeichnet wird in
-Weltkoordinaten mit `g.quad()`, `g.ball()` und `g.put()`. Die vier Ansichten, Verdeckung, Licht,
-Konturen und Tageszeit ergeben sich daraus von selbst. Farben kommen als Rampe aus `src/palette.js`.
+`hour` (Uhrzeit) und `calm` (reduzierte Bewegung gewünscht). Die vier Ansichten, Verdeckung, Licht,
+Konturen und Tageszeit ergeben sich von selbst. Farben kommen als Rampe aus `src/palette.js`.
+
+## Grafik
+
+Gezeichnet wird auf der Grafikkarte, in niedriger Auflösung und ohne Glättung:
+
+1. `src/scene.js` sammelt beim Bau der Welt alles Unbewegte in Puffern, geordnet nach Feldern.
+2. `src/gpu.js` zeichnet pro Bild die sichtbaren Felder und die bewegten Figuren: erst die Schattenkarte,
+   dann Rampe, Helligkeit und Tiefe je Pixel, dann den Lampenschein.
+3. Der Shader `COMPOSE` macht daraus Farben: Schatten, Wolken, Konturen, Wasser, Dithering, Tageszeit.
+
+Wind, Flattern und Böen berechnen die Shader in `src/shaders.js`. Die Kamera steht in `src/camera.js`.
 
 ## Haus
 

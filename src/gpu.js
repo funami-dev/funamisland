@@ -1,0 +1,239 @@
+// Zeichnet die Welt mit WebGL 2.
+import { Camera } from './camera.js';
+import { Stream } from './stream.js';
+import { ATLAS_W, LAYOUT, PLAIN } from './scene.js';
+import { LEVELS } from './palette.js';
+import { NOISE_N, noiseData } from './noise.js';
+import * as SHADERS from './shaders.js';
+
+const TYPES = { f32: ['FLOAT', false], u8: ['UNSIGNED_BYTE', false], i8: ['BYTE', false], u8n: ['UNSIGNED_BYTE', true], i8n: ['BYTE', true] };
+const LIVE = ['dot', 'ball', 'cast', 'lamp']; // werden in jedem Bild neu gefüllt
+
+export class Gpu extends Camera {
+  live = Object.fromEntries(LIVE.map((name) => [name, new Stream(LAYOUT[name])]));
+
+  constructor(canvas) {
+    super();
+    this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
+    if (this.gl) this.setup();
+  }
+
+  /** Alles, was nur einmal je Grafikkontext nötig ist. */
+  setup() {
+    const { gl } = this;
+    this.programs = {};
+    // Erst alle Übersetzungen anstoßen, dann prüfen: so arbeitet der Treiber parallel
+    const jobs = Object.entries(SHADERS).filter(([, v]) => Array.isArray(v)).map(([name, [vs, fs]]) => {
+      const program = gl.createProgram();
+      const parts = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, source]) => {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader);
+        return shader;
+      });
+      gl.linkProgram(program);
+      return { name, program, parts };
+    });
+    for (const { name, program, parts } of jobs) {
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
+        throw new Error(`Shader ${name}: ${parts.map((s) => gl.getShaderInfoLog(s)).join('\n')}${gl.getProgramInfoLog(program)}`);
+      }
+      const uniforms = {}, attributes = {};
+      for (let i = 0; i < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i++) {
+        const { name: u, type } = gl.getActiveUniform(program, i);
+        uniforms[u] = { at: gl.getUniformLocation(program, u), type };
+      }
+      for (let i = 0; i < gl.getProgramParameter(program, gl.ACTIVE_ATTRIBUTES); i++) {
+        const a = gl.getActiveAttrib(program, i).name;
+        if (!a.startsWith('gl_')) attributes[a] = gl.getAttribLocation(program, a);
+      }
+      this.programs[name] = { program, uniforms, attributes };
+    }
+    gl.bindVertexArray(gl.createVertexArray());
+    this.textures = {};
+    this.buffers = Object.fromEntries(Object.keys(LAYOUT).flatMap((n) => [[n, gl.createBuffer()], [`${n}Live`, gl.createBuffer()]]));
+    this.texture('noiseTex', NOISE_N, NOISE_N, 'R8', 'RED', 'UNSIGNED_BYTE', noiseData());
+    this.shadeStill = this.target({ depth: 'shadeStill' }, SHADERS.SHADOW_N, SHADERS.SHADOW_N);
+    this.shadeLive = this.target({ depth: 'shadeLive' }, SHADERS.SHADOW_N, SHADERS.SHADOW_N);
+    this.staleShade = true;
+  }
+
+  texture(name, w, h, internal, format, type, data = null) {
+    const { gl } = this;
+    const t = (this.textures[name] ??= gl.createTexture());
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl[internal], w, h, 0, gl[format], gl[type], data);
+    for (const k of ['MIN', 'MAG']) gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${k}_FILTER`], gl.NEAREST);
+    for (const k of ['S', 'T']) gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_WRAP_${k}`], gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  /** Zeichenziel aus Farb- und/oder Tiefentextur. */
+  target({ color, internal, format, depth }, w, h, old) {
+    const { gl } = this, frame = old ?? gl.createFramebuffer();
+    if (color) this.texture(color, w, h, internal, format, 'UNSIGNED_BYTE');
+    if (depth) this.texture(depth, w, h, 'DEPTH_COMPONENT24', 'DEPTH_COMPONENT', 'UNSIGNED_INT');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    if (color) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.textures[color], 0);
+    if (depth) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.textures[depth], 0);
+    return frame;
+  }
+
+  resize(w, h) {
+    this.w = w; this.h = h;
+    this.gFrame = this.target({ color: 'gTex', internal: 'RGBA8', format: 'RGBA', depth: 'depthTex' }, w, h, this.gFrame);
+    this.glowFrame = this.target({ color: 'glowTex', internal: 'R8', format: 'RED' }, w, h, this.glowFrame);
+  }
+
+  /** Farben und Sonnenstand für eine Uhrzeit. */
+  relight(colors, sun, hour) {
+    this.setSun(sun);
+    this.colors = colors; this.hour = hour;
+    this.texture('paletteTex', LEVELS * 2, colors.rows, 'RGBA8', 'RGBA', 'UNSIGNED_BYTE', colors.pixels);
+    this.staleShade = true;
+  }
+
+  /** Lädt eine gebaute Welt in den Grafikspeicher. */
+  load(scene, land) {
+    const { gl } = this;
+    this.groups = scene.groups;
+    for (const name of ['ground', 'quad', 'ball', 'leaf', 'blade']) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[name]);
+      gl.bufferData(gl.ARRAY_BUFFER, scene[name].data, gl.STATIC_DRAW);
+    }
+    this.texture('atlasTex', ATLAS_W, scene.atlas.height, 'RGBA8', 'RGBA', 'UNSIGNED_BYTE', scene.atlas.data);
+    this.texture('landTex', land.grid.n, land.grid.n, 'RG32F', 'RG', 'FLOAT', land.grid.data);
+    this.landOff = land.grid.off;
+    this.flow = land.flow;
+    this.staleShade = true;
+  }
+
+  // --- Von Objekten in live(g, env) und shadow(g, env) benutzt ---------------------
+
+  /** Ein Bildpixel mit Tiefe. */
+  put(x, y, depth, ramp, amb, lit) {
+    if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.live.dot.push(x, y, depth, ramp, amb, lit);
+  }
+  ball(x, y, z, r, ramp, amb) { this.live.ball.push(x, y, z, r, ramp, amb, PLAIN, 0, 0); }
+  /** Punkt mit Radius r, der einen Schatten wirft. */
+  cast(x, y, z, r) { this.live.cast.push(x, y, z, r); }
+  lamp({ p, n, r }) { this.live.lamp.push(...p, n[0], n[1], r); }
+
+  begin() { for (const name of LIVE) this.live[name].clear(); }
+
+  // --- Zeichnen ----------------------------------------------------------------------
+
+  use(name) {
+    const { gl } = this, p = (this.current = this.programs[name]);
+    gl.useProgram(p.program);
+    let unit = 0;
+    for (const [u, { at, type }] of Object.entries(p.uniforms)) {
+      const v = this.values[u];
+      if (type === gl.SAMPLER_2D) {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, this.textures[u]);
+        gl.uniform1i(at, unit++);
+      } else if (type === gl.FLOAT) gl.uniform1f(at, v);
+      else if (type === gl.FLOAT_VEC2) gl.uniform2fv(at, v);
+      else gl.uniform3fv(at, v);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** Zeichnet count Rechtecke ab dem Eintrag first eines Puffers. */
+  draw(buffer, kind, first, count) {
+    if (!count) return;
+    const { gl } = this, { attributes } = this.current, layout = (this.layouts ??= {})[kind] ??= new Stream(LAYOUT[kind]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[buffer]);
+    const used = new Set();
+    for (const { name, count: n, type, offset } of layout.fields) {
+      const at = attributes[name];
+      if (at === undefined) continue;
+      used.add(at);
+      const [glType, normalized] = TYPES[type];
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribPointer(at, n, gl[glType], normalized, layout.stride, first * layout.stride + offset);
+      gl.vertexAttribDivisor(at, 1);
+    }
+    for (const at of this.enabled ?? []) if (!used.has(at)) gl.disableVertexAttribArray(at);
+    this.enabled = used;
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+  }
+
+  /** Zeichnet eine Sorte für alle angegebenen Felder, benachbarte in einem Rutsch. */
+  drawGroups(program, kind, groups) {
+    this.use(program);
+    let first = 0, end = 0;
+    for (const { start, end: stop } of groups) {
+      if (start[kind] !== end) { this.draw(kind, kind, first, end - first); first = start[kind]; }
+      end = stop[kind];
+    }
+    this.draw(kind, kind, first, end - first);
+  }
+
+  drawLive(program, kind) {
+    const stream = this.live[kind];
+    if (!stream.count) return;
+    this.use(program);
+    this.draw(`${kind}Live`, kind, 0, stream.count);
+  }
+
+  render({ time, travel, wind }) {
+    const { gl, w, h } = this;
+    this.values = {
+      R: this.R, U: this.U, F: this.F, sun: this.sun, origin: [this.cx, this.cy], size: [w, h], time, travel, wind,
+      hour: this.hour, landOff: this.landOff, flow: this.flow, power: this.colors.sun, skyTop: this.colors.top, skyLow: this.colors.low,
+    };
+    for (const name of LIVE) {
+      if (!this.live[name].count) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[`${name}Live`]);
+      gl.bufferData(gl.ARRAY_BUFFER, this.live[name].data, gl.DYNAMIC_DRAW);
+    }
+    gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.clearDepth(1);
+
+    // 1. Schatten: Festes nur bei neuem Sonnenstand, Laub und Figuren in jedem Bild
+    gl.viewport(0, 0, SHADERS.SHADOW_N, SHADERS.SHADOW_N);
+    if (this.staleShade) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadeStill);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      this.drawGroups('SHADOW_QUAD', 'quad', this.groups);
+      this.drawGroups('SHADOW_BALL', 'ball', this.groups);
+      this.staleShade = false;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadeLive);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    this.drawGroups('SHADOW_LEAF', 'leaf', this.groups.filter((f) => this.sees(f, true)));
+    this.drawLive('SHADOW_CAST', 'cast');
+
+    // 2. G-Buffer
+    gl.viewport(0, 0, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.gFrame);
+    gl.clearColor(1, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const seen = this.groups.filter((f) => this.sees(f));
+    this.drawGroups('QUAD', 'quad', seen);
+    this.drawGroups('BALL', 'ball', seen);
+    this.drawGroups('LEAF', 'leaf', seen);
+    this.drawGroups('GROUND', 'ground', seen);
+    this.drawGroups('BLADE', 'blade', seen);
+    this.drawLive('BALL', 'ball');
+    this.drawLive('DOT', 'dot');
+
+    // 3. Lampenschein, der hellste gewinnt
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.glowFrame);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
+    this.drawLive('LAMP', 'lamp');
+    gl.disable(gl.BLEND);
+
+    // 4. Farbe
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.use('COMPOSE');
+    for (const at of this.enabled ?? []) gl.disableVertexAttribArray(at);
+    this.enabled = null;
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+}

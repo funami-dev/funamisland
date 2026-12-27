@@ -2,7 +2,8 @@
 // Negativ heißt "mittendrin", positiv ist der Abstand zum Rand in Kacheln.
 import { noise, rng } from './noise.js';
 
-const RES = 4; // Stützstellen pro Kachel
+export const FIELD_RES = 4;
+const RES = FIELD_RES; // Stützstellen pro Kachel
 const MARGIN = 4; // das Feld reicht über den Weltrand hinaus, dort läuft der Fluss weiter
 const LEAST = 9;
 export const WATER_DEPTH = 0.3; // so tief liegt der Wasserspiegel unter der Wiese
@@ -164,7 +165,15 @@ export function terrain(seed, half) {
     return null;
   }
 
+  /** Beide Felder verschränkt für die Grafikkarte: Wasser, Weg, Wasser, Weg ... */
+  function pack() {
+    const data = new Float32Array(water.v.length * 2);
+    for (let i = 0; i < water.v.length; i++) { data[i * 2] = water.v[i]; data[i * 2 + 1] = path.v[i]; }
+    return { n: water.n, off: water.off, data };
+  }
+
   return {
+    get grid() { return pack(); },
     water: (x, y) => water.at(x, y),
     path: (x, y) => path.at(x, y),
     flow: turn(down, 0), river, lake: { x: lake[0], y: lake[1], size }, bridges, connect, route,

@@ -17,7 +17,8 @@ export function hash(a, b = 0, c = 0) {
   return ((t ^ (t >>> 16)) >>> 0) / 4294967296;
 }
 
-const N = 512; // Kantenlänge der Textur
+export const NOISE_N = 512;
+const N = NOISE_N; // Kantenlänge der Textur
 const TEXELS = 16; // Texel pro Welt-Kachel, die Textur wiederholt sich alle 32 Kacheln
 
 const tex = (() => {
@@ -42,6 +43,9 @@ const tex = (() => {
 })();
 
 function smooth(t) { return t * t * (3 - 2 * t); }
+
+/** Dieselbe Textur für die Grafikkarte, ein Byte pro Texel. */
+export function noiseData() { return Uint8Array.from(tex, (v) => Math.round(v * 255)); }
 
 /** Weiches Rauschen 0..1 an einer Weltposition (in Kacheln). */
 export function noise(x, y) {

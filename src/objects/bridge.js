@@ -37,23 +37,19 @@ export function bridge({ a, b, width = 1.15 }) {
 
   return {
     x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, r: len / 2 + 0.8, h: 1.3, kind: 'bridge',
-    still(g) {
+    build(scene) {
       for (const { t, o, e1, e2 } of deck) {
         const plank = (u, v, out) => {
           const U = Math.floor((t + u / parts) * len * 16);
           out.ramp = RAMP.bark;
           out.amb = U % 4 === 0 ? 0.16 : 0.32 + hash(U >> 2, 7) * 0.14 - (v < 0.08 || v > 0.92 ? 0.1 : 0);
         };
-        const beam = (u, v, out) => { out.ramp = RAMP.bark; out.amb = 0.14; };
-        g.quad(o, e1, e2, [0, 0, 1], plank);
-        g.quad(o, e1, [0, 0, -0.14], [-across[0], -across[1], 0], beam);
-        g.quad(o.map((v, i) => v + e2[i]), e1, [0, 0, -0.14], [across[0], across[1], 0], beam);
+        const beam = [RAMP.bark, 0.14];
+        scene.addQuad(o, e1, e2, [0, 0, 1], plank, [len / parts * 16, width * 16]);
+        scene.addQuad(o, e1, [0, 0, -0.14], [-across[0], -across[1], 0], beam);
+        scene.addQuad(o.map((v, i) => v + e2[i]), e1, [0, 0, -0.14], [across[0], across[1], 0], beam);
       }
-      for (const [x, y, z, r, amb] of rail) g.ball(x, y, z, r, RAMP.bark, amb);
-    },
-    shadowStill(g) {
-      for (const { o, e1, e2 } of deck) g.castQuad(o, e1, e2);
-      for (const [x, y, z, r] of rail) g.cast(x, y, z, r);
+      for (const [x, y, z, r, amb] of rail) scene.addBall(x, y, z, r, RAMP.bark, amb);
     },
   };
 }

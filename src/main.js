@@ -1,27 +1,28 @@
-import { Raster, NONE, FAR } from './raster.js';
+import { Gpu } from './gpu.js';
+import { Scene } from './scene.js';
 import { grade } from './palette.js';
 import { sunDirection } from './env.js';
 import { generate, HALF } from './world.js';
 import { minimap } from './minimap.js';
 
 const $ = (id) => document.getElementById(id);
-const canvas = $('world'), ctx = canvas.getContext('2d', { alpha: false });
-const g = new Raster();
+const canvas = $('world'), g = new Gpu(canvas);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 // Blickrichtung je Stufe (die Kamera steht jeweils gegenüber)
 const VIEWS = ['Nordwest', 'Südwest', 'Südost', 'Nordost'];
-const FRAME = 1000 / 30; // solange sich die Kamera bewegt
-const FRAME_IDLE = 1000 / 20; // für Wind und Rauch reicht weniger, das schont den Akku
+const FRAME = 1000 / 60; // solange sich die Kamera bewegt
+const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont den Akku
 const TURN_MS = 420;
-const MAX_PIXELS = 550000; // Obergrenze beim Herauszoomen, hält die Rechenzeit im Rahmen
+// Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
+const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
 const KEY_SPEED = 260; // Bildpixel pro Sekunde
 const STORE = 'funamisland.seed';
 
 const state = { turn: 0, hour: 15.5, wind: calm.matches ? 0 : 0.6, zoom: 0, x: 0, y: 0, seed: 0 };
 let angle = 0, from = 0, turnStart = -1; // in Vierteldrehungen
-let image, pixels, colors, scale = 1, midX = 0, midY = 0;
-let world = [], land, lamps = [], relit = true, stale = true;
-let time = 0, travel = 0, last = 0, moved = 0, frames = 0;
+let scale = 1, midX = 0, midY = 0;
+let world = [], land, scene, lamps = [], relit = true;
+let time = 0, travel = 0, last = 0, moved = 0;
 const drawMap = minimap($('map'), (x, y) => { moveTo(x, y); });
 
 function resize() {
@@ -37,23 +38,22 @@ function resize() {
   midX = Math.floor(w / 2); midY = Math.floor(free / scale / 2) + 20;
   canvas.width = w; canvas.height = h;
   canvas.style.width = `${w * scale / dpr}px`; canvas.style.height = `${h * scale / dpr}px`;
-  image = ctx.createImageData(w, h);
-  pixels = new Uint32Array(image.data.buffer);
   g.resize(w, h);
-  relight();
+  moved = performance.now();
 }
 
 function relight() {
-  colors = grade(state.hour);
-  g.setSun(sunDirection(state.hour));
-  g.paintSky(colors);
-  relit = stale = true;
+  g.relight(grade(state.hour), sunDirection(state.hour), state.hour);
+  relit = true;
 }
 
 function build(seed) {
   state.seed = seed;
-  ({ objects: world, land } = generate(seed));
-  relit = stale = true;
+  const made = generate(seed);
+  ({ objects: world, land } = made);
+  scene = new Scene(made.fields);
+  g.load(scene, land);
+  relit = true;
   try { localStorage.setItem(STORE, seed); } catch { /* ohne Speicher gibt es beim nächsten Besuch eine neue Welt */ }
 }
 
@@ -61,41 +61,15 @@ function rotate(step) {
   from = angle;
   state.turn += step;
   if (calm.matches) angle = state.turn; else turnStart = performance.now();
-  stale = true;
   showState();
 }
 
 const clamp = (v) => Math.max(-HALF, Math.min(HALF, v));
-function moveTo(x, y) { state.x = clamp(x); state.y = clamp(y); }
+function moveTo(x, y) { state.x = clamp(x); state.y = clamp(y); moved = performance.now(); }
 /** Verschiebt den Ausschnitt um Bildpixel. */
 function pan(dx, dy) {
   const [x, y] = g.ground(dx, dy);
   moveTo(state.x + x, state.y + y);
-}
-
-/** Unbewegtes neu zeichnen, beim Verschieben nur die hereingerückten Streifen. */
-function drawStill(env) {
-  if (stale) g.setAngle(angle * Math.PI / 2);
-  const [cx, cy] = g.origin(state.x, state.y, midX, midY), dx = cx - g.cx, dy = cy - g.cy;
-  if (!stale && !dx && !dy) return;
-  moved = performance.now();
-  g.cx = cx; g.cy = cy;
-  const { w, h, still } = g;
-  let strips = [[0, 0, w, h]];
-  if (!stale && Math.abs(dx) < w && Math.abs(dy) < h) {
-    still.scroll(dy * w + dx);
-    strips = [];
-    if (dx) strips.push(dx > 0 ? [0, 0, dx, h] : [w + dx, 0, w, h]);
-    if (dy) strips.push(dy > 0 ? [0, 0, w, dy] : [0, h + dy, w, h]);
-  }
-  g.to(still);
-  for (const [x0, y0, x1, y1] of strips) {
-    for (let y = y0; y < y1; y++) { still.ramp.fill(NONE, y * w + x0, y * w + x1); still.dep.fill(FAR, y * w + x0, y * w + x1); }
-    g.clip(x0, y0, x1, y1);
-    for (const o of world) if (o.still && g.sees(o)) o.still(g, env);
-  }
-  g.clip();
-  stale = false;
 }
 
 function draw(now) {
@@ -103,26 +77,22 @@ function draw(now) {
     const t = Math.min(1, (now - turnStart) / TURN_MS);
     angle = t < 1 ? from + (state.turn - from) * (t * t * (3 - 2 * t)) : state.turn;
     if (t === 1) turnStart = -1;
-    stale = true;
   }
   const env = { time, travel, wind: state.wind, hour: state.hour, calm: calm.matches };
   if (relit) { lamps = world.flatMap((o) => o.lamps?.(env) ?? []); relit = false; }
   for (const o of world) o.update?.(env);
   const night = state.hour > 19 || state.hour < 6;
-  g.lamps = night ? [...lamps, ...world.flatMap((o) => (o.lampsLive && g.sees(o) ? o.lampsLive(env) : []))] : lamps;
-  drawStill(env);
-  const aimed = g.aimShadow(state.x, state.y);
-  if (aimed) for (const o of world) o.shadowStill?.(g);
-  // Schwankende Schatten nur in jedem zweiten Bild, der Unterschied ist nicht zu sehen
-  if (aimed || frames++ % 2 === 0) {
-    g.beginLiveShadow();
-    for (const o of world) if (o.shadow && g.sees(o, true)) o.shadow(g, env);
+  if (g.angle !== angle * Math.PI / 2) g.setAngle(angle * Math.PI / 2);
+  g.aim(state.x, state.y, midX, midY);
+  g.begin();
+  for (const l of lamps) g.lamp(l);
+  for (const o of world) {
+    if (o.shadow && g.sees(o, true)) o.shadow(g, env);
+    if (!(o.live || (night && o.lampsLive)) || !g.sees(o)) continue;
+    o.live?.(g, env);
+    if (night) o.lampsLive?.(env).forEach((l) => g.lamp(l));
   }
-  g.live.copy(g.still);
-  g.to(g.live);
-  for (const o of world) if (o.live && g.sees(o)) o.live(g, env);
-  g.present(pixels, colors, { travel, time, flow: land.flow });
-  ctx.putImageData(image, 0, 0);
+  g.render(env);
   drawMap(g, world, land, midX, midY, state);
 }
 
@@ -130,7 +100,7 @@ const held = new Set();
 function loop(now) {
   requestAnimationFrame(loop);
   const busy = held.size || turnStart >= 0 || now - moved < 300;
-  if (now - last < (busy ? FRAME : FRAME_IDLE) - 2) return;
+  if (lost || now - last < (busy ? FRAME : FRAME_IDLE) - 2) return;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (!calm.matches) time += dt;
@@ -216,10 +186,21 @@ function start(saved) {
   if (!seed) try { seed = +localStorage.getItem(STORE); } catch { /* kein Speicher */ }
   build(seed || 1 + Math.floor(Math.random() * 999999));
   resize();
+  relight();
   showState();
   requestAnimationFrame(loop);
 }
+// Nimmt der Browser die Grafikkarte weg (Ruhezustand, viele Tabs), wird danach alles neu geladen
+let lost = false;
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
+canvas.addEventListener('webglcontextrestored', () => {
+  g.gFrame = g.glowFrame = g.enabled = undefined;
+  g.setup(); g.load(scene, land); resize(); relight();
+  lost = false;
+});
+
 // Auf claude.ai bleibt die Ansicht beim Aktualisieren der Seite erhalten, sonst normaler Start.
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ ...state }));
-if (hot?.ready) hot.ready(start); else start(hot?.data);
+if (!g.gl) $('nogl').hidden = false;
+else if (hot?.ready) hot.ready(start); else start(hot?.data);

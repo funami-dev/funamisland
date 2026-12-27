@@ -43,10 +43,6 @@ function rgb(hex) {
   return [n >> 16, (n >> 8) & 255, n & 255];
 }
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-export const pack = (c) => {
-  const [r, g, b] = c.map((v) => Math.max(0, Math.min(255, Math.round(v))));
-  return (255 << 24) | (b << 16) | (g << 8) | r;
-};
 
 // Tageszeiten: Tönung der Schatten und Lichter, Himmel oben/unten, Kraft der Lichtquelle.
 const TIMES = [
@@ -60,23 +56,23 @@ const TIMES = [
   { h: 24,   dark: [.42, .5, .85],   light: [.5, .62, .95],   top: '#0d1230', low: '#26305c', sun: .7 },
 ];
 
-/** Fertig getönte Farben für eine Uhrzeit. */
+/** Fertig getönte Farben für eine Uhrzeit: pro Rampe eine Zeile, links normal, rechts im Lampenschein. */
 export function grade(hour) {
   const i = Math.max(1, TIMES.findIndex((k) => k.h >= hour));
   const a = TIMES[i - 1], b = TIMES[i], t = (hour - a.h) / (b.h - a.h);
   const dark = mix(a.dark, b.dark, t), light = mix(a.light, b.light, t);
-  const table = new Uint32Array(colors.length * LEVELS);
-  const warm = new Uint32Array(colors.length * LEVELS); // dieselben Farben im Lampenschein
+  const pixels = new Uint8Array(colors.length * LEVELS * 2 * 4);
+  const set = (row, col, c) => pixels.set([...c.map((v) => Math.max(0, Math.min(255, Math.round(v)))), 255], (row * LEVELS * 2 + col) * 4);
   colors.forEach((ramp, r) => ramp.forEach((c, l) => {
     const tint = selfLit[r] ? [1, 1, 1] : mix(dark, light, l / (ramp.length - 1));
-    table[r * LEVELS + l] = pack(c.map((v, k) => v * tint[k]));
-    warm[r * LEVELS + l] = pack(c.map((v, k) => v * (selfLit[r] ? 1 : LAMP_TINT[k])));
+    set(r, l, c.map((v, k) => v * tint[k]));
+    set(r, l + LEVELS, c.map((v, k) => v * (selfLit[r] ? 1 : LAMP_TINT[k])));
   }));
+  const unit = (c) => c.map((v) => v / 255);
   return {
-    table,
-    warm,
-    top: mix(rgb(a.top), rgb(b.top), t),
-    low: mix(rgb(a.low), rgb(b.low), t),
+    pixels, rows: colors.length,
+    top: unit(mix(rgb(a.top), rgb(b.top), t)),
+    low: unit(mix(rgb(a.low), rgb(b.low), t)),
     sun: a.sun + (b.sun - a.sun) * t,
   };
 }

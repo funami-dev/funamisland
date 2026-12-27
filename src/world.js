@@ -135,7 +135,18 @@ export function generate(seed) {
     const shady = objects.some((o) => o.kind === 'tree' && Math.hypot(o.x - x, o.y - y) < 3.5);
     if (w > 0.3 && land.path(x, y) > 1 && (w < 3 || (shady && life.next() < 0.45))) objects.push(fireflies({ x, y, count: life.int(5, 8), seed: life.int(1, 1e6) }));
   }
-  return { objects, land };
+  return { objects, land, fields: group(objects) };
+}
+
+/** Ordnet die Objekte den Feldern zu, damit unsichtbare Felder gar nicht erst gezeichnet werden. */
+function group(objects) {
+  const fields = Array.from({ length: FIELDS * FIELDS }, (_, i) => ({
+    x: (i % FIELDS - (FIELDS - 1) / 2) * FIELD, y: (Math.floor(i / FIELDS) - (FIELDS - 1) / 2) * FIELD,
+    r: FIELD * Math.SQRT1_2 + 3, h: 8, low: 5, objects: [],
+  }));
+  const cell = (v) => Math.max(0, Math.min(FIELDS - 1, Math.floor((v + HALF) / FIELD)));
+  for (const o of objects) fields[cell(o.y) * FIELDS + cell(o.x)].objects.push(o);
+  return fields;
 }
 
 const STEP = 0.25;
