@@ -3,6 +3,7 @@ import { Camera } from './camera.js';
 import { Stream } from './stream.js';
 import { ATLAS_W, LAYOUT, PLAIN } from './scene.js';
 import { LEVELS } from './palette.js';
+import { twilight } from './env.js';
 import { NOISE_N, noiseData } from './noise.js';
 import * as SHADERS from './shaders.js';
 
@@ -140,6 +141,7 @@ export class Gpu extends Camera {
         gl.uniform1i(at, unit++);
       } else if (type === gl.FLOAT) gl.uniform1f(at, v);
       else if (type === gl.FLOAT_VEC2) gl.uniform2fv(at, v);
+      else if (type === gl.FLOAT_VEC4) gl.uniform4fv(at, v);
       else gl.uniform3fv(at, v);
     }
     gl.activeTexture(gl.TEXTURE0);
@@ -192,11 +194,12 @@ export class Gpu extends Camera {
     this.draw(`${kind}Live`, kind, 0, stream.count);
   }
 
-  render({ time, travel, wind }) {
+  render({ time, travel, wind, sky, calm }) {
     const { gl, w, h } = this;
     this.values = {
       R: this.R, U: this.U, F: this.F, sun: this.sun, origin: [this.cx, this.cy], size: [w, h], time, travel, wind,
       hour: this.hour, landOff: this.landOff, flow: this.flow, power: this.colors.sun,
+      sky: [sky.cover, calm ? 0 : sky.rain, sky.fog, sky.storm], wet: sky.wet, flash: sky.flash, haze: this.colors.haze, dusk: twilight(this.hour),
       beam: this.beam ? 1 : 0, beamFrom: this.beam?.[0] ?? [0, 0, 0], beamTo: this.beam?.[1] ?? [0, 0, 0],
     };
     for (const name of LIVE) {

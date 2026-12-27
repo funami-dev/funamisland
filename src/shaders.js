@@ -29,6 +29,7 @@ precision highp float; precision highp int; precision highp sampler2D;
 uniform vec3 R, U, F, sun;
 uniform vec2 origin, size;
 uniform float time, travel, wind;
+uniform vec4 sky; // Bewölkung, Regen, Nebel, Sturm
 uniform sampler2D noiseTex;
 ${Object.entries(RAMP).map(([name, i]) => `const int ${name.toUpperCase()} = ${i};`).join('\n')}
 
@@ -165,7 +166,7 @@ void coast(vec2 p) {
   float z = -b * F.z, h;
   l = land(q); h = heightOf(l); sink = b;
   // Auslaufende Wellen lecken den Strand hinauf
-  float run = (1.0 - l.w) * (0.3 + 0.26 * sin(time * 0.8 + noise(q * 0.4) * 9.0));
+  float run = (1.0 - l.w) * (0.3 + sky.w * 0.5 + (0.26 + sky.w * 0.2) * sin(time * 0.8 + noise(q * 0.4) * 9.0));
   if (l.z <= run) { ramp = SEA; amb = 0.0; }
   else if (l.x < 0.0 && h < -DEEP - 0.03) { ramp = FALL; amb = -z - DEEP; lit = 0.7; return; }
   else if (l.x < 0.0) { ramp = WATER; amb = -l.x; }
@@ -370,7 +371,7 @@ void main() {
 
 export const COMPOSE = [SCREEN, `${HEAD}${READ}${LAND}
 uniform sampler2D paletteTex, glowTex, shadeStill, shadeLive;
-uniform vec2 flow; uniform float power, beam; uniform vec3 beamFrom, beamTo;
+uniform vec2 flow; uniform float power, beam, wet, flash, dusk; uniform vec3 haze; uniform vec3 beamFrom, beamTo;
 out vec4 color;
 const int LENGTH[${LENGTHS.length}] = int[](${LENGTHS});
 const float BAYER[16] = float[](${[0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => f((v + 0.5) / 16 - 0.5))});
@@ -382,10 +383,10 @@ vec3 shadeOf(int ramp, float level, bool warm) {
   return texelFetch(paletteTex, ivec2(l + (warm ? ${LEVELS} : 0), ramp), 0).rgb;
 }
 float cloud(vec2 p) {
-  return 1.0 - 0.55 * smoothstep(0.58, 0.66, noise(p * 0.6 - travel * vec2(0.22, 0.11) + vec2(9.0, 21.0)));
+  return 1.0 - 0.55 * smoothstep(0.58 - sky.x * 0.3, 0.66 - sky.x * 0.3, noise(p * 0.6 - travel * vec2(0.22, 0.11) + vec2(9.0, 21.0)));
 }
-/** Licht, das nach Schatten und Wolken übrig bleibt. */
-float sunlight(vec3 w, float lit) {
+/** Direktes Licht, das nach Schatten und Wolken übrig bleibt. */
+float direct(vec3 w, float lit) {
   if (lit <= 0.0) return 0.0;
   vec2 q = w.xy - w.z * sun.xy / sun.z;
   ivec2 t = ivec2(floor(q * ${f(SHADOW_T)})) + ${SHADOW_N / 2};
@@ -394,6 +395,21 @@ float sunlight(vec3 w, float lit) {
     if (top > w.z + 0.3) return lit * power * 0.12;
   }
   return lit * power * cloud(q);
+}
+/** Unter Wolken und in der Dämmerung kommt das Licht weich von überall. */
+float sunlight(vec3 w, float lit) {
+  float soft = power * mix(0.24 + 0.36 * lit, 0.45, dusk);
+  return mix(direct(w, lit), soft, max(dusk, sky.x * 0.85));
+}
+/** Ringe von Regentropfen auf Wasser. */
+float rings(vec2 w) {
+  if (sky.y < 0.02) return 0.0;
+  vec2 g = w * 2.6, cell = floor(g);
+  float own = hash(int(cell.x), int(cell.y), 21), beat = time * 1.2 + own;
+  int turn = int(floor(beat));
+  if (hash(int(cell.x), int(cell.y), turn) > sky.y * 0.8) return 0.0;
+  float t = fract(beat), d = length(g - cell - 0.35 - 0.3 * vec2(own, hash(int(cell.y), turn, 5)));
+  return abs(d - t * 0.4) < 0.075 ? 1.0 - t : 0.0;
 }
 vec3 solid(ivec2 p, int ramp, float amb, float light, float glow, float c) {
   float value = amb + light * 0.55 + glow * 0.26;
@@ -435,6 +451,7 @@ vec3 river(ivec2 p, Point q) {
   value = value * (0.62 + 0.38 * bright) + q.glow * 0.3;
   if (shore < 0.1 + 0.09 * sin(time * 1.4 + swell * 14.0)) value = 0.62 + 0.24 * bright; // Schaum am Ufer
   else if (bright > 0.6 && ripple > 0.73) value += 0.27; // Glitzern
+  value += rings(q.w.xy) * 0.3;
   return shadeOf(WATER, value * 7.0 + bayer(p) * 0.5, q.glow > 0.24);
 }
 /** Spiegelung: der gespiegelte Sehstrahl läuft im Bild senkrecht nach oben und verliert dabei Tiefe. */
@@ -459,12 +476,18 @@ vec3 sea(ivec2 p, Point q) {
   float swell = noise(w * 0.37 - WIND * time * 0.12), chop = noise(w * vec2(1.3, 1.1) + vec2(time * 0.22, swell * 2.0)), fine = noise(w * 3.4 - WIND * time * 0.5);
   float value = 0.66 - 0.44 * smoothstep(0.0, 1.0, off / mix(11.0, 3.5, l.w)) + (swell - 0.5) * 0.2 + (chop - 0.5) * 0.16 + (fine - 0.5) * (0.08 + 0.14 * gust(w) * wind);
   value = value * (0.6 + 0.4 * bright) + q.glow * 0.34;
-  float foam = 0.56 + 0.34 * bright, reach = 4.5;
+  float foam = 0.56 + 0.34 * bright, storm = sky.w, reach = 4.5 + storm * 4.0;
+  value += storm * ((swell - 0.5) * 0.3 + (chop - 0.5) * 0.22 - 0.05) + rings(w) * 0.22;
   if (l.w < 0.6 && off < reach) { // Wellenkämme, die zum Ufer hin breiter werden
     float crest = fract(off / 1.7 + time * 0.16 + swell * 0.9);
-    if (crest < 0.16 * (1.0 - off / reach) && chop > 0.36) value = foam;
+    if (crest < (0.16 + storm * 0.16) * (1.0 - off / reach) && chop > 0.36 - storm * 0.1) value = foam;
   }
-  if (off < 0.1 + l.w * (0.12 + 0.5 * chop * chop) + 0.07 * sin(time * 1.3 + swell * 16.0)) value = foam;
+  if (storm > 0.15 && off > 4.0) { // Seegang: Kämme laufen mit dem Wind, ihre Spitzen brechen weiß
+    float patchy = noise(w * 0.62 + vec2(5.0, time * 0.1)), roll = fract(dot(w, WIND) * 0.24 - time * 0.26 + swell * 1.1 + patchy * 0.9);
+    value += (0.5 - abs(roll - 0.5)) * 0.24 * storm;
+    if (roll > 0.44 && roll < 0.44 + storm * 0.36 * (patchy - 0.5) && fine > 0.34) value = foam;
+  }
+  if (off < 0.1 + l.w * (0.12 + (0.5 + storm * 1.6) * chop * chop) + 0.07 * sin(time * 1.3 + swell * 16.0)) value = foam;
   else if (l.x < 0.5 && off < 1.8 && fine + chop > 0.75 + off * 0.3) value = foam; // Gischt unter dem Wasserfall
   else if (bright > 0.6 && fine > 0.8 && chop > 0.55) value += 0.2; // Glitzern
   vec3 own = shadeOf(SEA, value * 7.0 + bayer(p) * 0.5, false);
@@ -477,10 +500,48 @@ float beamAt(ivec2 p, float c) {
   if (t < 0.0 || t > 1.0 || mix(beamFrom.z, beamTo.z, t) < c - 0.3) return 0.0;
   return (1.0 - t) * max(0.0, 1.0 - length(a - b * t) / (4.0 + 44.0 * t));
 }
+/** Fallender Regen in zwei Ebenen, an der Welt verankert, vom Wind schräg gestellt. */
+float streaks(ivec2 p) {
+  vec2 s = vec2(p) - floor(origin);
+  float slant = clamp(dot(R.xy, WIND) * (0.1 + 0.45 * wind), -0.6, 0.6);
+  for (int i = 0; i < 2; i++) {
+    int col = int(floor(s.x - s.y * slant)) + i * 531;
+    float own = hash(col, i, 7), y = s.y - time * (210.0 + 90.0 * float(i)) * (0.85 + 0.3 * own) + own * 500.0, cell = floor(y / 56.0);
+    if (y - cell * 56.0 < 6.0 + 4.0 * float(i) && hash(col, int(cell), i) < sky.y * 0.17) return 0.26 + 0.14 * float(i);
+  }
+  return 0.0;
+}
+/** Nebel, Regen und Wetterleuchten über dem fertigen Bild. */
+void weather(ivec2 p, Point q) {
+  if (sky.z > 0.02) { // Nebel liegt tief und zieht in Schwaden
+    float bank = noise(q.w.xy * 0.21 - WIND * time * 0.035) * 0.75 + noise(q.w.xy * 0.63 - WIND * time * 0.06 + 11.0) * 0.35;
+    float dense = sky.z * clamp(1.05 - q.w.z * 0.24, 0.12, 1.3) * (0.12 + bank);
+    dense = clamp(floor(dense * 7.0 + bayer(p) + 0.5) / 7.0, 0.0, 0.84);
+    color.rgb = mix(color.rgb, haze + q.glow * vec3(0.4, 0.26, 0.08), dense);
+  }
+  if (sky.y > 0.02) {
+    ivec3 cell = ivec3(floor(q.w * 7.0));
+    if (q.lit > 0.2 && hash(cell.x + cell.z * 31, cell.y, int(time * 9.0)) < 0.012 * sky.y) color.rgb = mix(color.rgb, haze, 0.45); // Aufspritzen
+    color.rgb = mix(color.rgb, haze * 1.1, streaks(p));
+  }
+  color.rgb += flash * vec3(0.16, 0.18, 0.25);
+}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
   Point q;
   q = read(p);
+  bool level = q.lit > 0.0 && abs(q.lit - sun.z) < 0.006 && abs(q.w.z - 0.02) < 0.04;
+  if (level && wet > 0.12 && (q.ramp == PATH || q.ramp == STONE)) { // nasse Wege: dunkler, in Senken Pfützen
+    q.amb -= 0.07 * wet;
+    if (noise(q.w.xy * 0.9 + 3.0) > 0.86 - 0.24 * wet) {
+      Point pool = q;
+      pool.amb = 0.5;
+      color = vec4(mirror(p, pool, river(p, pool), 0.55), 1.0);
+      weather(p, q);
+      return;
+    }
+  }
   color = vec4(q.ramp == WATER ? mirror(p, q, river(p, q), 0.5) : q.ramp == SEA ? sea(p, q) : paint(p, q), 1.0);
+  weather(p, q);
   if (beam > 0.5) color.rgb += vec3(0.42, 0.36, 0.2) * floor(beamAt(p, q.c) * 4.0 + bayer(p) + 0.5) * 0.25;
 }`];

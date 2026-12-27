@@ -3,6 +3,7 @@ import { Scene } from './scene.js';
 import { grade } from './palette.js';
 import { sunDirection } from './env.js';
 import { generate, HALF } from './world.js';
+import { createSky, forecast, WEATHER } from './weather.js';
 import { minimap } from './minimap.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,7 +19,10 @@ const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
 const KEY_SPEED = 260; // Bildpixel pro Sekunde
 const STORE = 'funamisland.seed';
 
-const state = { turn: 0, hour: 15.5, wind: calm.matches ? 0 : 0.6, zoom: 0, x: 0, y: 0, seed: 0 };
+const state = { turn: 0, hour: 15.5, wind: calm.matches ? 0 : 0.6, zoom: 0, x: 0, y: 0, seed: 0, day: 0, running: !calm.matches, weather: 'auto' };
+const HOURS = 24 / (8 * 60); // Stunden pro Sekunde, ein Tag dauert acht Minuten
+const sky = createSky();
+let kind = 'klar', shone = {}, force = 0; // aktuelle Wetterlage, zuletzt gesetztes Licht, tatsächliche Windstärke
 let angle = 0, from = 0, turnStart = -1; // in Vierteldrehungen
 let scale = 1, midX = 0, midY = 0;
 let world = [], land, scene, lamps = [], relit = true;
@@ -43,7 +47,8 @@ function resize() {
 }
 
 function relight() {
-  g.relight(grade(state.hour), sunDirection(state.hour), state.hour);
+  shone = { hour: state.hour, cover: sky.cover };
+  g.relight(grade(state.hour, sky.cover), sunDirection(state.hour), state.hour);
   relit = true;
 }
 
@@ -78,7 +83,7 @@ function draw(now) {
     angle = t < 1 ? from + (state.turn - from) * (t * t * (3 - 2 * t)) : state.turn;
     if (t === 1) turnStart = -1;
   }
-  const env = { time, travel, wind: state.wind, hour: state.hour, calm: calm.matches };
+  const env = { time, travel, wind: force, hour: state.hour, calm: calm.matches, sky };
   if (relit) { lamps = world.flatMap((o) => o.lamps?.(env) ?? []); relit = false; }
   for (const o of world) o.update?.(env);
   const night = state.hour > 19 || state.hour < 6;
@@ -96,6 +101,13 @@ function draw(now) {
   drawMap(g, world, land, midX, midY, state);
 }
 
+/** Führt den Himmel an die gewählte oder vorhergesagte Lage heran; Sturm frischt den Wind auf. */
+function setWeather(dt) {
+  kind = state.weather === 'auto' ? forecast(state.day * 24 + state.hour, state.seed) : state.weather;
+  sky.step(kind, dt, time, calm.matches);
+  force = calm.matches ? state.wind : state.wind + (1 - state.wind) * sky.storm * 0.9;
+}
+
 const held = new Set();
 function loop(now) {
   requestAnimationFrame(loop);
@@ -104,7 +116,14 @@ function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (!calm.matches) time += dt;
-  travel += dt * (0.4 + state.wind * 3.2) * (state.wind > 0 ? 1 : 0);
+  if (state.running && !dragging) {
+    state.hour += dt * HOURS;
+    if (state.hour >= 24) { state.hour -= 24; state.day++; }
+  }
+  setWeather(dt);
+  travel += dt * (0.4 + force * 3.2) * (force > 0 ? 1 : 0);
+  if (Math.abs(state.hour - shone.hour) > 0.03 || Math.abs(sky.cover - shone.cover) > 0.015) relight();
+  if (label() !== shownLabel) showState();
   if (held.size) {
     const x = held.has('right') - held.has('left'), y = held.has('down') - held.has('up');
     pan(x * KEY_SPEED * dt, y * KEY_SPEED * dt * 0.7);
@@ -114,12 +133,20 @@ function loop(now) {
 
 // --- Bedienung ---------------------------------------------------------------
 
+let shownLabel = '', dragging = false;
+/** Uhrzeit in Schritten von fünf Minuten, dazu Wind und Wetter. */
+function label() {
+  const m = Math.floor(state.hour * 12 + 0.01) * 5, wind = force === 0 ? 'still' : force < 0.4 ? 'Brise' : force < 0.8 ? 'frisch' : 'stürmisch';
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} Uhr|${wind}|${state.weather === 'auto' ? 'Auto: ' : ''}${WEATHER[kind].name}`;
+}
 function showState() {
-  const i = ((state.turn % 4) + 4) % 4, h = Math.floor(state.hour), m = Math.round((state.hour - h) * 60);
+  const i = ((state.turn % 4) + 4) % 4;
+  shownLabel = label();
+  const [clock, wind, weather] = shownLabel.split('|');
   $('view').textContent = `Blick nach ${VIEWS[i]}`;
   [...$('steps').children].forEach((el, k) => el.classList.toggle('on', k === i));
-  $('hourOut').textContent = `${h}:${String(m).padStart(2, '0')} Uhr`;
-  $('windOut').textContent = state.wind === 0 ? 'still' : state.wind < 0.4 ? 'Brise' : state.wind < 0.8 ? 'frisch' : 'stürmisch';
+  $('hourOut').textContent = clock; $('windOut').textContent = wind; $('weather').textContent = weather;
+  $('clock').setAttribute('aria-pressed', state.running); $('clock').firstElementChild.toggleAttribute('hidden', !state.running); $('clock').lastElementChild.toggleAttribute('hidden', state.running);
   $('hour').value = state.hour; $('wind').value = state.wind;
 }
 function zoom(step) { state.zoom += step; resize(); }
@@ -130,7 +157,11 @@ $('in').onclick = () => zoom(1);
 $('out').onclick = () => zoom(-1);
 $('dice').onclick = () => { moveTo(0, 0); build(1 + Math.floor(Math.random() * 999999)); };
 $('hour').oninput = (e) => { state.hour = +e.target.value; relight(); showState(); };
-$('wind').oninput = (e) => { state.wind = +e.target.value; showState(); };
+for (const type of ['pointerdown', 'pointerup', 'pointercancel']) $('hour').addEventListener(type, () => { dragging = type === 'pointerdown'; });
+$('clock').onclick = () => { state.running = !state.running; showState(); };
+const CHOICES = ['auto', ...Object.keys(WEATHER)];
+$('weather').onclick = () => { state.weather = CHOICES[(CHOICES.indexOf(state.weather) + 1) % CHOICES.length]; setWeather(0); showState(); };
+$('wind').oninput = (e) => { state.wind = +e.target.value; setWeather(0); showState(); };
 addEventListener('resize', resize);
 
 const MOVES = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down' };
@@ -186,6 +217,7 @@ function start(saved) {
   if (!seed) try { seed = +localStorage.getItem(STORE); } catch { /* kein Speicher */ }
   build(seed || 1 + Math.floor(Math.random() * 999999));
   resize();
+  setWeather(Infinity);
   relight();
   showState();
   requestAnimationFrame(loop);

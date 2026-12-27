@@ -30,6 +30,8 @@ const RAMPS = {
   glow:    ['#8a3b2c', '#c9662f', '#f09b3e', '#fbc95c', '#ffe08a', '#fff3c4'],
 };
 const SELF_LIT = new Set(['glow', 'firefly']); // leuchten selbst, die Tageszeit färbt sie nicht
+const GREY = [0.9, 1, 1.12]; // Farbstich unter Wolken
+const HAZE = [0.8, 0.86, 0.9];
 const LAMP_TINT = [1.08, 0.84, 0.58]; // Farbe des Lampenlichts
 
 export const RAMP = {}; // Name -> Index
@@ -62,8 +64,8 @@ const TIMES = [
   { h: 24,   dark: [.42, .5, .85],   light: [.5, .62, .95], sun: .7 },
 ];
 
-/** Fertig getönte Farben für eine Uhrzeit: pro Rampe eine Zeile, links normal, rechts im Lampenschein. */
-export function grade(hour) {
+/** Fertig getönte Farben für eine Uhrzeit und Bewölkung (0 bis 1): pro Rampe eine Zeile, links normal, rechts im Lampenschein. */
+export function grade(hour, cover = 0) {
   const i = Math.max(1, TIMES.findIndex((k) => k.h >= hour));
   const a = TIMES[i - 1], b = TIMES[i], t = (hour - a.h) / (b.h - a.h);
   const dark = mix(a.dark, b.dark, t), light = mix(a.light, b.light, t);
@@ -71,11 +73,13 @@ export function grade(hour) {
   const set = (row, col, c) => pixels.set([...c.map((v) => Math.max(0, Math.min(255, Math.round(v)))), 255], (row * LEVELS * 2 + col) * 4);
   colors.forEach((ramp, r) => ramp.forEach((c, l) => {
     const tint = selfLit[r] ? [1, 1, 1] : mix(dark, light, l / (ramp.length - 1));
-    set(r, l, c.map((v, k) => v * tint[k]));
+    const own = c.map((v, k) => v * tint[k]), grey = own[0] * 0.3 + own[1] * 0.55 + own[2] * 0.15, dull = selfLit[r] ? 0 : cover;
+    set(r, l, own.map((v, k) => (v + (grey * GREY[k] - v) * dull * 0.42) * (1 - dull * 0.12)));
     set(r, l + LEVELS, c.map((v, k) => v * (selfLit[r] ? 1 : LAMP_TINT[k])));
   }));
   return {
     pixels, rows: colors.length,
+    haze: HAZE.map((v, k) => v * Math.min(1, light[k]) ** 1.6), // Farbe von Nebel und Regen
     sun: a.sun + (b.sun - a.sun) * t,
   };
 }

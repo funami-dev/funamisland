@@ -21,6 +21,8 @@ const SKIRT = [
   ['.TTTTT.', 'TTTTTTT', '....B..'],
 ];
 
+const UMBRELLA = ['....u....', '..UUUUU..', '.UUUUUUU.', 'UuUUuUUuU', '....k....', '....k....'];
+
 /**
  * Bewohner, der zwischen zwei Haustüren pendelt. Seine Position folgt allein aus der Zeit.
  * @param {object} o
@@ -39,6 +41,7 @@ export function villager({ route, step, seed = 1 }) {
     T: [coat, 0.34], t: [coat, 0.2], P: [pick([RAMP.slate, RAMP.bark, RAMP.soil]), 0.2], B: [RAMP.bark, 0.05],
     Y: [RAMP.yellow, 0.42], y: [RAMP.yellow, 0.26], K: [RAMP.bark, 0.36], k: [RAMP.bark, 0.2], G: [RAMP.glow, 0.85],
   };
+  const shade = pick([RAMP.tile, RAMP.paint, RAMP.yellow, RAMP.leaf]), umbrella = { U: [shade, 0.42], u: [shade, 0.26], k: [RAMP.bark, 0.2] };
   const legs = dress ? SKIRT : TROUSERS;
   let shown = false, heading = [1, 0], z = 0, dark = false;
 
@@ -67,13 +70,14 @@ export function villager({ route, step, seed = 1 }) {
       if (shown) for (const [up, r] of [[0.35, 0.1], [0.5, 0.13], [0.7, 0.1]]) g.cast(this.x, this.y, z + up, r);
     },
 
-    live(g, { time }) {
+    live(g, { time, sky }) {
       if (!shown) return;
       const toward = g.F[0] * heading[0] + g.F[1] * heading[1] > -0.05, left = g.sideways(...heading) < 0;
       const phase = Math.floor((time + shift) * speed * 7) & 3;
       let head = toward ? FACE : NAPE;
       if (straw) head = [...STRAW, ...head.slice(3)];
       sprite(g, [this.x, this.y, z], [...head, ...(pack && !toward ? PACK : CHEST), ...legs[phase]], colors, left, phase & 1);
+      if (sky.rain > 0.3) sprite(g, [this.x, this.y, z], UMBRELLA, umbrella, false, 11 + (phase & 1));
       if (dark) sprite(g, [this.x, this.y, z], left ? ['G......', 'G......'] : ['......G', '......G'], colors, false, 4 + (phase & 1)); // Laterne
     },
 

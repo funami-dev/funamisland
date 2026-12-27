@@ -90,6 +90,20 @@ Gezeichnet wird auf der Grafikkarte, in niedriger Auflösung und ohne Glättung:
 
 Wind, Flattern und Böen berechnen die Shader in `src/shaders.js`. Die Kamera steht in `src/camera.js`.
 
+## Tag und Wetter
+
+Die Uhr läuft von selbst, ein Tag dauert acht Minuten (`HOURS` in `src/main.js`). Wer im System reduzierte Bewegung
+eingestellt hat, startet mit stehender Uhr. Die Wetterlagen stehen in `WEATHER` in `src/weather.js`:
+
+| Wert | Bedeutung (0 bis 1) |
+| --- | --- |
+| `cover` | Bewölkung: weiches Licht, matte Farben |
+| `rain` | Regen, Pfützen, Ringe auf dem Wasser, Schirme |
+| `fog` | Nebel in Bodennähe |
+| `storm` | hohe Wellen, auffrischender Wind, Wetterleuchten |
+
+`forecast(stunden, seed)` sagt die Lage im Modus „Auto“ voraus. Objekte lesen den aktuellen Himmel aus `env.sky`.
+
 ## Gebäude und Boote
 
 | Funktion | Datei | Was |

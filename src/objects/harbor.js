@@ -101,8 +101,8 @@ export function boat({ x = 0, y = 0, heading = [0, 1], course, speed = 0.9, sail
       ahead = [(p[0] - q[0]) / len, (p[1] - q[1]) / len];
       [this.x, this.y] = spot;
     },
-    live(g, { time }) {
-      const bob = Math.sin(time * 1.3 + phase) * 0.05, f = frame(...spot, ahead, -SEA + bob);
+    live(g, { time, sky }) {
+      const bob = Math.sin(time * 1.3 + phase) * (0.05 + sky.storm * 0.13), f = frame(...spot, ahead, -SEA + bob);
       parts.play(g, f);
       const foam = (a, t) => { g.project(...f.at([a, t, 0.02 - bob])); g.put(Math.round(g.px), Math.round(g.py), g.pc, RAMP.white, 0.5, g.sun[2] * 0.6); };
       if (course) for (let k = 0; k < 26; k++) { // Bugwelle, die nach hinten auseinanderläuft
@@ -159,9 +159,9 @@ export function gulls({ x = 0, y = 0, count = 4, seed = 1 } = {}) {
   const at = (b, t) => { const a = b.a + b.v * t; return [x + Math.cos(a) * b.r + Math.sin(t * 0.13 + b.a) * 2, y + Math.sin(a) * b.r, b.z + Math.sin(t * 0.7 + b.a) * 0.4]; };
   return {
     x, y, r: 9, h: 6, low: SEA + 1, kind: 'gulls',
-    shadow(g, { time, hour }) { if (!isNight(hour)) for (const b of birds) g.cast(...at(b, time), 0.11); },
-    live(g, { time, hour }) {
-      if (isNight(hour)) return; // nachts schlafen sie
+    shadow(g, { time, hour, sky }) { if (!isNight(hour) && sky.storm < 0.6) for (const b of birds) g.cast(...at(b, time), 0.11); },
+    live(g, { time, hour, sky }) {
+      if (isNight(hour) || sky.storm >= 0.6) return; // nachts und bei Sturm sitzen sie irgendwo im Trockenen
       for (const b of birds) sprite(g, at(b, time), (time + b.beat) % 9 < 2.4 && Math.floor(time * 7) & 1 ? FLAP : GLIDE, colors);
     },
   };
