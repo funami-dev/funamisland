@@ -57,12 +57,13 @@ function draw(now) {
     if (t === 1) turnStart = -1;
     stale = true;
   }
-  const env = { time, travel, wind: state.wind };
+  const env = { time, travel, wind: state.wind, hour: state.hour, calm: calm.matches };
   if (stale) {
     g.setView(angle * Math.PI / 2, Math.floor(g.w / 2), midY);
     g.to(g.still);
     g.still.clear();
     for (const o of world) o.still?.(g, env);
+    g.lamps = world.flatMap((o) => o.lamps?.(env) ?? []);
     stale = false;
   }
   g.clearShadow();

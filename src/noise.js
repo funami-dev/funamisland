@@ -10,6 +10,13 @@ export function rng(seed) {
   };
 }
 
+/** Fester Zufallswert 0..1 für ganzzahlige Koordinaten, etwa für einzelne Ziegel. */
+export function hash(a, b = 0, c = 0) {
+  let t = Math.imul(a + 101, 374761393) ^ Math.imul(b + 57, 668265263) ^ Math.imul(c + 13, 2147483647);
+  t = Math.imul(t ^ (t >>> 13), 1274126177);
+  return ((t ^ (t >>> 16)) >>> 0) / 4294967296;
+}
+
 const N = 512; // Kantenlänge der Textur
 const TEXELS = 16; // Texel pro Welt-Kachel, die Textur wiederholt sich alle 32 Kacheln
 

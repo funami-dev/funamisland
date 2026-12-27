@@ -10,16 +10,25 @@ const RAMPS = {
   stone:   ['#2b2c42', '#454a5e', '#686f7d', '#8f969a', '#b9bdb4', '#dcdccb'],
   white:   ['#46507a', '#7884a6', '#aab4c6', '#dbe0dd', '#f6f3e2', '#fffdf2'],
   yellow:  ['#5c3d3a', '#8f5f3a', '#c48a38', '#e8b53f', '#f7d65c', '#fdeb95'],
+  plaster: ['#4a3f5a', '#7b6872', '#ae9888', '#d6c29f', '#eddfbc', '#fbf4dc'],
+  tile:    ['#381b33', '#5e2737', '#8c3a3b', '#b8543f', '#d87c50', '#eda873'],
+  slate:   ['#1c2140', '#2c3658', '#435276', '#637795', '#8ea3b5', '#c0cfd2'],
+  glass:   ['#1b2745', '#2b4468', '#46709a', '#7fb0cc', '#c4e6ea'],
+  glow:    ['#8a3b2c', '#c9662f', '#f09b3e', '#fbc95c', '#ffe08a', '#fff3c4'],
 };
+const SELF_LIT = new Set(['glow']); // leuchtet selbst, die Tageszeit färbt es nicht
+const LAMP_TINT = [1.08, 0.84, 0.58]; // Farbe des Lampenlichts
 
 export const RAMP = {}; // Name -> Index
 export const LEVELS = 8; // Plätze pro Rampe in der Nachschlagetabelle
 export const LENGTHS = [];
 const colors = [];
+const selfLit = [];
 for (const [name, list] of Object.entries(RAMPS)) {
   RAMP[name] = LENGTHS.length;
   LENGTHS.push(list.length);
   colors.push(list.map(rgb));
+  selfLit.push(SELF_LIT.has(name));
 }
 
 function rgb(hex) {
@@ -50,12 +59,15 @@ export function grade(hour) {
   const a = TIMES[i - 1], b = TIMES[i], t = (hour - a.h) / (b.h - a.h);
   const dark = mix(a.dark, b.dark, t), light = mix(a.light, b.light, t);
   const table = new Uint32Array(colors.length * LEVELS);
+  const warm = new Uint32Array(colors.length * LEVELS); // dieselben Farben im Lampenschein
   colors.forEach((ramp, r) => ramp.forEach((c, l) => {
-    const tint = mix(dark, light, l / (ramp.length - 1));
+    const tint = selfLit[r] ? [1, 1, 1] : mix(dark, light, l / (ramp.length - 1));
     table[r * LEVELS + l] = pack(c.map((v, k) => v * tint[k]));
+    warm[r * LEVELS + l] = pack(c.map((v, k) => v * (selfLit[r] ? 1 : LAMP_TINT[k])));
   }));
   return {
     table,
+    warm,
     top: mix(rgb(a.top), rgb(b.top), t),
     low: mix(rgb(a.low), rgb(b.low), t),
     sun: a.sun + (b.sun - a.sun) * t,

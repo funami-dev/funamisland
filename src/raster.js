@@ -29,6 +29,7 @@ class Layer {
 export class Raster {
   shadow = new Float32Array(SHADOW_N * SHADOW_N);
   sun = [0, 0, 1];
+  lamps = []; // { p: Ort, n: Richtung, r: Reichweite }
   // Ergebnis von project()
   px = 0; py = 0; pc = 0;
 
@@ -135,6 +136,15 @@ export class Raster {
     }
   }
 
+  /** Eine ganze Fläche (wie bei quad) wirft Schatten. */
+  castQuad(o, e1, e2) {
+    const nu = Math.ceil(Math.hypot(...e1) * SHADOW_T * 0.8), nv = Math.ceil(Math.hypot(...e2) * SHADOW_T * 0.8);
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const u = i / nu, v = j / nv;
+      this.cast(o[0] + e1[0] * u + e2[0] * v, o[1] + e1[1] * u + e2[1] * v, o[2] + e1[2] * u + e2[2] * v, 0.063);
+    }
+  }
+
   // --- Ausgabe --------------------------------------------------------------
 
   paintSky({ top, low }) {
@@ -147,8 +157,8 @@ export class Raster {
   }
 
   /** Beleuchtet den G-Buffer und schreibt fertige Pixel. */
-  present(pixels, { table, sun }, travel) {
-    const { w, h, R, U, F, cx, cy, shadow, sky } = this;
+  present(pixels, { table, warm, sun }, travel) {
+    const { w, h, R, U, F, cx, cy, shadow, sky, lamps } = this;
     const { ramp, amb, lit, dep } = this.live;
     const [lx, ly, lz] = this.sun, kx = lx / lz, ky = ly / lz, half = SHADOW_N / 2;
     for (let y = 0; y < h; y++) {
@@ -169,13 +179,22 @@ export class Raster {
           else light *= cloud(u, v, travel);
         }
         let value = amb[i] + light * 0.55;
+        // Lampen erhellen nur, was vor ihrer Wand liegt
+        let glow = 0;
+        for (const { p, n, r: reach } of lamps) {
+          const dx = u + wz * kx - p[0], dy = v + wz * ky - p[1], dz = wz - p[2];
+          const q = dx * dx + dy * dy + dz * dz;
+          if (q < reach * reach && dx * n[0] + dy * n[1] > -0.4) glow = Math.max(glow, 1 - Math.sqrt(q) / reach);
+        }
+        value += glow * 0.26;
         // Kontur: liegt ein Nachbar deutlich weiter vorn, dunkelt er dieses Pixel ab
         const near = c + 0.55;
         if ((x > 0 && dep[i - 1] > near) || (x < w - 1 && dep[i + 1] > near) ||
             (y > 0 && dep[i - w] > near) || (y < h - 1 && dep[i + w] > near)) value -= 0.13;
         const n = LENGTHS[r];
-        const level = Math.floor(value * n + BAYER[(y & 3) * 4 + (x & 3)] * 0.45);
-        pixels[i] = table[r * LEVELS + (level < 0 ? 0 : level >= n ? n - 1 : level)];
+        const bayer = BAYER[(y & 3) * 4 + (x & 3)];
+        const level = Math.floor(value * n + bayer * 0.45);
+        pixels[i] = (glow > 0.24 + bayer * 0.3 ? warm : table)[r * LEVELS + (level < 0 ? 0 : level >= n ? n - 1 : level)];
       }
     }
   }
