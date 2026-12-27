@@ -1,0 +1,50 @@
+// Übersichtskarte: dieselbe Projektion wie die Welt, nur winzig.
+import { noise } from './noise.js';
+import { HALF } from './world.js';
+
+const COLORS = { grass: [102, 159, 72], meadow: [148, 163, 76], tree: [27, 79, 73], house: [216, 124, 80] };
+
+export function minimap(canvas, onPick) {
+  const ctx = canvas.getContext('2d'), { width: w, height: h } = canvas;
+  const k = w / (HALF * 2 * Math.SQRT2 + 4); // Pixel pro Kachel
+  let base, version, world, view;
+
+  function paint(g, objects) {
+    const img = ctx.createImageData(w, h);
+    const dot = (x, y, c) => { if (x >= 0 && y >= 0 && x < w && y < h) img.data.set([...c, 255], (y * w + x) * 4); };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const [wx, wy] = toWorld(g, x + 0.5, y + 0.5);
+      if (Math.abs(wx) > HALF || Math.abs(wy) > HALF) continue;
+      dot(x, y, noise(wx * 0.9 + 17, wy * 0.9 + 5) > 0.64 ? COLORS.meadow : COLORS.grass);
+    }
+    for (const kind of ['tree', 'house']) for (const o of objects) {
+      if (o.kind !== kind) continue;
+      const x = Math.round(w / 2 + k * (g.R[0] * o.x + g.R[1] * o.y)), y = Math.round(h / 2 - k * (g.U[0] * o.x + g.U[1] * o.y));
+      for (const [i, j] of [[-1, 0], [0, 0], [-1, -1], [0, -1]]) dot(x + i, y + j, COLORS[kind]);
+    }
+    base = img;
+  }
+
+  // Die Umrechnung Bildpixel -> Boden übernimmt der Renderer, hier nur der Maßstab.
+  const toWorld = (g, x, y) => g.ground((x - w / 2) / k * g.S, (y - h / 2) / k * g.S);
+
+  let grip = false;
+  const pick = (e) => {
+    const r = canvas.getBoundingClientRect();
+    onPick(...toWorld(view, (e.clientX - r.left) / r.width * w, (e.clientY - r.top) / r.height * h));
+  };
+  canvas.addEventListener('pointerdown', (e) => { grip = true; canvas.setPointerCapture(e.pointerId); pick(e); });
+  canvas.addEventListener('pointermove', (e) => { if (grip) pick(e); });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { grip = false; });
+
+  /** Karte und Bildausschnitt zeichnen. */
+  return (g, objects, midX, midY, focus) => {
+    view = g;
+    if (version !== g.angle || world !== objects) { paint(g, objects); version = g.angle; world = objects; }
+    ctx.putImageData(base, 0, 0);
+    const s = k / g.S, fx = w / 2 + k * (g.R[0] * focus.x + g.R[1] * focus.y), fy = h / 2 - k * (g.U[0] * focus.x + g.U[1] * focus.y);
+    ctx.strokeStyle = '#fff3c4';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(fx - midX * s) + 0.5, Math.round(fy - midY * s) + 0.5, Math.round(g.w * s), Math.round(g.h * s));
+  };
+}

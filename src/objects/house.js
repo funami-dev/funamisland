@@ -9,16 +9,24 @@ const FLOOR_PX = Math.round(FLOOR * PZ);
 const EAVE = 0.28; // Dachüberstand
 
 /**
- * Fachwerkhaus mit Satteldach, der First läuft von Ost nach West.
+ * Fachwerkhaus mit Satteldach.
  * @param {object} o
  * @param {number} o.x, o.y      Mitte in Kacheln
  * @param {number} o.w, o.d      Breite (x) und Tiefe (y) in Kacheln
  * @param {number} o.floors      Stockwerke
  * @param {'tile'|'slate'} o.roof Dachdeckung
- * @param {'south'|'north'|'east'|'west'} o.front Seite mit der Tür
+ * @param {'south'|'north'|'east'|'west'} o.front  Seite mit der Tür
+ * @param {'x'|'y'} o.ridge      First läuft Ost-West ('x') oder Nord-Süd ('y')
+ * @param {boolean} o.smoke      raucht der Schornstein?
  */
-export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', front = 'south', seed = 1 } = {}) {
-  const x0 = x - w / 2, x1 = x + w / 2, y0 = y - d / 2, y1 = y + d / 2;
+export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', front = 'south', ridge = 'x', smoke = true, seed = 1 } = {}) {
+  // Gebaut wird um den Nullpunkt mit First in x-Richtung, für 'y' werden die Achsen getauscht.
+  const swap = ridge === 'y';
+  if (swap) { [w, d] = [d, w]; front = { south: 'east', east: 'south', north: 'west', west: 'north' }[front]; }
+  const dir = ([a, b, c]) => (swap ? [b, a, c] : [a, b, c]);
+  const at = (p) => { const [a, b, c] = dir(p); return [a + x, b + y, c]; };
+  const quad = (g, o, e1, e2, n, tex) => g.quad(at(o), dir(e1), dir(e2), dir(n), tex);
+  const x0 = -w / 2, x1 = w / 2, y0 = -d / 2, y1 = d / 2;
   const H = floors * FLOOR, rise = d * 0.46, slope = rise / (d / 2), top = H + rise;
 
   const sides = [
@@ -91,7 +99,7 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
 
   // --- Dach ---
   const run = d / 2 + EAVE, rx = x0 - EAVE, rw = w + 2 * EAVE, nl = Math.hypot(1, slope);
-  const pitches = [1, -1].map((k) => ({ k, o: [rx, y, top + 0.06], e1: [rw, 0, 0], e2: [0, k * run, -run * slope], n: [0, k * slope / nl, 1 / nl] }));
+  const pitches = [1, -1].map((k) => ({ k, o: [rx, 0, top + 0.06], e1: [rw, 0, 0], e2: [0, k * run, -run * slope], n: [0, k * slope / nl, 1 / nl] }));
   const rows = Math.round(run * nl * 5.5);
   const shingle = (k) => (u, v, out) => {
     const U = Math.floor(u * rw * PX), row = Math.floor(v * rows), f = v * rows - row;
@@ -107,13 +115,13 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   function box(g, [bx, by, bz], [bw, bd, bh], ramp, tex) {
     const face = (len) => (u, v, out) => { out.ramp = ramp; out.amb = tex(Math.floor(u * len * PX), Math.floor(v * bh * PZ)); };
     const up = [0, 0, bh];
-    g.quad([bx, by + bd, bz], [bw, 0, 0], up, [0, 1, 0], face(bw));
-    g.quad([bx, by, bz], [bw, 0, 0], up, [0, -1, 0], face(bw));
-    g.quad([bx + bw, by, bz], [0, bd, 0], up, [1, 0, 0], face(bd));
-    g.quad([bx, by, bz], [0, bd, 0], up, [-1, 0, 0], face(bd));
-    g.quad([bx, by, bz + bh], [bw, 0, 0], [0, bd, 0], [0, 0, 1], plain(ramp, 0.34));
+    quad(g, [bx, by + bd, bz], [bw, 0, 0], up, [0, 1, 0], face(bw));
+    quad(g, [bx, by, bz], [bw, 0, 0], up, [0, -1, 0], face(bw));
+    quad(g, [bx + bw, by, bz], [0, bd, 0], up, [1, 0, 0], face(bd));
+    quad(g, [bx, by, bz], [0, bd, 0], up, [-1, 0, 0], face(bd));
+    quad(g, [bx, by, bz + bh], [bw, 0, 0], [0, bd, 0], [0, 0, 1], plain(ramp, 0.34));
   }
-  const chimney = { p: [x1 - w * 0.27, y - 0.62, top - 0.9], s: [0.44, 0.44, 1.35] };
+  const chimney = { p: [x1 - w * 0.27, -0.62, top - 0.9], s: [0.44, 0.44, 1.35] };
   const flue = [chimney.p[0] + 0.22, chimney.p[1] + 0.22, chimney.p[2] + 1.4];
 
   // Trittstein vor der Tür
@@ -125,31 +133,33 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   const stepAt = [0, 1].map((i) => doorAt[i] + entry.n[i] * 0.18 - stepSize[i] / 2);
 
   return {
+    x, y, r: Math.hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house',
+
     still(g, { hour }) {
       for (const s of sides) {
         const h = s.gable ? top : H;
-        g.quad(s.o, s.e, [0, 0, h], s.n, (u, v, out) => {
+        quad(g, s.o, s.e, [0, 0, h], s.n, (u, v, out) => {
           const z = v * h;
           if (z > H && z > top - Math.abs(u - 0.5) * d * slope) return false; // Giebelschräge
           wall(s, Math.floor(u * s.W), Math.floor(z * PZ), hour, out);
         });
       }
       for (const { k, o, e1, e2, n } of pitches) {
-        g.quad(o, e1, e2, n, shingle(k));
-        g.quad([o[0], o[1], o[2] - 0.05], e1, e2, n.map((v) => -v), plain(RAMP.bark, 0.08)); // Unterseite
-        g.quad([rx, y + k * run, o[2] + e2[2]], e1, [0, 0, -0.1], [0, k, 0], plain(RAMP.bark, 0.2)); // Traufe
-        for (const [ex, nx] of [[rx, -1], [rx + rw, 1]]) g.quad([ex, y, o[2]], e2, [0, 0, -0.13], [nx, 0, 0], plain(RAMP.bark, 0.3)); // Ortgang
+        quad(g, o, e1, e2, n, shingle(k));
+        quad(g, [o[0], o[1], o[2] - 0.05], e1, e2, n.map((v) => -v), plain(RAMP.bark, 0.08)); // Unterseite
+        quad(g, [rx, k * run, o[2] + e2[2]], e1, [0, 0, -0.1], [0, k, 0], plain(RAMP.bark, 0.2)); // Traufe
+        for (const [ex, nx] of [[rx, -1], [rx + rw, 1]]) quad(g, [ex, 0, o[2]], e2, [0, 0, -0.13], [nx, 0, 0], plain(RAMP.bark, 0.3)); // Ortgang
       }
       box(g, chimney.p, chimney.s, RAMP.tile, (U, V) => (V > 22 ? 0.4 : V % 3 === 0 || (U + (Math.floor(V / 3) % 2) * 2) % 4 === 0 ? 0.12 : 0.26));
       box(g, [...stepAt, 0], stepSize, RAMP.stone, () => 0.22);
     },
 
-    shadow(g) {
-      for (const s of sides) g.castQuad(s.o, s.e, [0, 0, H]);
-      for (const { o, e1, e2 } of pitches) g.castQuad(o, e1, e2);
+    shadowStill(g) {
+      for (const s of sides) g.castQuad(at(s.o), dir(s.e), [0, 0, H]);
+      for (const { o, e1, e2 } of pitches) g.castQuad(at(o), dir(e1), dir(e2));
       const [cx, cy, cz] = chimney.p, [cw, cd, ch] = chimney.s;
-      g.castQuad([cx, cy + cd / 2, cz], [cw, 0, 0], [0, 0, ch]);
-      g.castQuad([cx + cw / 2, cy, cz], [0, cd, 0], [0, 0, ch]);
+      g.castQuad(at([cx, cy + cd / 2, cz]), dir([cw, 0, 0]), [0, 0, ch]);
+      g.castQuad(at([cx + cw / 2, cy, cz]), dir([0, cd, 0]), [0, 0, ch]);
     },
 
     lamps({ hour }) {
@@ -162,16 +172,17 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
         const t = (b + 0.5) / s.bays;
         list.push({ p: s.o.map((v, i) => v + s.e[i] * t + s.n[i] * 0.45 + (i === 2 ? 0.45 : 0)), n: s.n, r: 1.5 });
       }
-      return list;
+      return list.map((l) => ({ p: at(l.p), n: dir(l.n), r: l.r }));
     },
 
     live(g, { time, wind, calm }) {
-      if (calm) return;
+      if (calm || !smoke) return;
+      const [fx, fy, fz] = at(flue);
       for (let i = 0; i < 20; i++) { // Rauch: steigt auf und wird vom Wind mitgenommen
         const t = (time * 0.16 + i / 20) % 1, drift = t * t * (0.35 + wind * 2.6);
         const curl = Math.sin(t * 9 + i * 2) * 0.2 * t;
         const r = (0.07 + 0.2 * Math.sin(Math.PI * Math.min(1, t * 0.95 + 0.05))) * (0.6 + 0.6 * hash(i, seed));
-        g.ball(flue[0] + WIND_DIR[0] * drift + curl, flue[1] + WIND_DIR[1] * drift - curl, flue[2] + t * (1.5 - wind * 0.5) + curl * 0.5, r, RAMP.white, 0.34);
+        g.ball(fx + WIND_DIR[0] * drift + curl, fy + WIND_DIR[1] * drift - curl, fz + t * (1.5 - wind * 0.5) + curl * 0.5, r, RAMP.white, 0.34);
       }
     },
   };
