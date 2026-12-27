@@ -132,8 +132,10 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   const stepSize = [0.8 * along[0] + 0.36 * Math.abs(entry.n[0]), 0.8 * along[1] + 0.36 * Math.abs(entry.n[1]), 0.13];
   const stepAt = [0, 1].map((i) => doorAt[i] + entry.n[i] * 0.18 - stepSize[i] / 2);
 
+  const [doorX, doorY] = at(doorAt), [outX, outY] = dir(entry.n);
+
   return {
-    x, y, r: Math.hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house',
+    x, y, w: swap ? d : w, d: swap ? w : d, door: [doorX, doorY], out: [outX, outY], r: Math.hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house',
 
     still(g, { hour }) {
       for (const s of sides) {

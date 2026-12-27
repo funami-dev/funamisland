@@ -3,8 +3,9 @@
 // Objekte schreiben keine Farben, sondern pro Pixel Rampe, Grundhelligkeit,
 // Lichtanteil und Tiefe (G-Buffer). Erst present() macht daraus Farbe:
 // Schatten, Wolken, Konturen, Dithering, Palettenstufe.
-import { LENGTHS, LEVELS, pack } from './palette.js';
-import { cloud } from './env.js';
+import { LENGTHS, LEVELS, RAMP, pack } from './palette.js';
+import { cloud, gust } from './env.js';
+import { noise } from './noise.js';
 
 export const TILE = 32; // Breite einer Kachel in Pixeln, Höhe ist 16 (2:1-Isometrie)
 export const S = TILE / Math.SQRT2; // Pixel pro Welteinheit
@@ -106,10 +107,10 @@ export class Raster {
   }
 
   /** Liegt das Objekt (Mitte x, y, Radius r, Höhe h) im Zeichenbereich? Mit withShadow zählt auch sein Schatten. */
-  sees({ x, y, r, h }, withShadow = false) {
+  sees({ x, y, r, h, low = 1.5 }, withShadow = false) {
     this.project(x, y, 0);
     const rp = r * S + 4;
-    let left = this.px - rp, right = this.px + rp, up = this.py - h * 19.6 - rp / 2, down = this.py + rp / 2 + 30;
+    let left = this.px - rp, right = this.px + rp, up = this.py - h * 19.6 - rp / 2, down = this.py + rp / 2 + low * 19.6;
     if (withShadow) {
       const k = h / this.sun[2];
       this.project(x - this.sun[0] * k, y - this.sun[1] * k, 0);
@@ -129,6 +130,8 @@ export class Raster {
   /**
    * Ebene Fläche: Ursprung o, Kanten e1 und e2, Normale n.
    * tex(u, v, out) mit u, v in 0..1 füllt out.ramp und out.amb; false lässt ein Loch.
+   * out.lit ersetzt auf Wunsch den Lichtanteil der Fläche.
+   * out.sink schiebt das Pixel um diese Strecke von der Kamera weg (Vertiefungen).
    */
   quad(o, e1, e2, n, tex) {
     if (dot(this.F, n) <= 0.001) return; // Rückseite
@@ -142,13 +145,13 @@ export class Raster {
     const x1 = Math.min(this.x1 - 1, Math.ceil(ox + Math.max(0, ax, bx, ax + bx)));
     const y0 = Math.max(this.y0, Math.floor(oy + Math.min(0, ay, by, ay + by)));
     const y1 = Math.min(this.y1 - 1, Math.ceil(oy + Math.max(0, ay, by, ay + by)));
-    const lit = Math.max(0, dot(n, this.sun)), out = { ramp: 0, amb: 0 };
+    const lit = Math.max(0, dot(n, this.sun)), out = { ramp: 0, amb: 0, sink: 0, lit };
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const dx = x + 0.5 - ox, dy = y + 0.5 - oy;
         const u = (dx * by - dy * bx) / det, v = (ax * dy - ay * dx) / det;
         if (u < 0 || v < 0 || u >= 1 || v >= 1 || tex(u, v, out) === false) continue;
-        this.put(x, y, oc + u * ac + v * bc, out.ramp, out.amb, lit);
+        this.put(x, y, oc + u * ac + v * bc - out.sink, out.ramp, out.amb, out.lit);
       }
     }
   }
@@ -207,6 +210,39 @@ export class Raster {
 
   // --- Ausgabe --------------------------------------------------------------
 
+  /** Farbe eines Wasserpixels. In amb steht der Abstand zum Ufer. */
+  water(pixels, i, x, y, px, py, bright, glow, table, { travel, time, flow }) {
+    const { w } = this, { ramp, amb, dep } = this.live, shore = amb[i];
+    const drift = time * 0.5;
+    const swell = noise(px * 1.4 - flow[0] * drift, py * 1.4 - flow[1] * drift);
+    const ripple = noise(px * 4.2 - flow[0] * drift * 3 + swell, py * 4.2 - flow[1] * drift * 3 + 7);
+    const bayer = BAYER[(y & 3) * 4 + (x & 3)];
+    // Flach ist hell, tief ist dunkel; Böen rauen die Fläche auf
+    let value = 0.56 - Math.min(0.32, shore * 0.17) + (swell - 0.5) * 0.16 + (ripple - 0.5) * (0.2 + 0.25 * gust(px, py, travel));
+    value = value * (0.62 + 0.38 * bright) + glow * 0.3;
+    if (shore < 0.1 + 0.09 * Math.sin(time * 1.4 + swell * 14)) value = 0.62 + 0.24 * bright; // Schaum am Ufer
+    else if (bright > 0.6 && ripple > 0.73) value += 0.27; // Glitzern
+    const own = table[RAMP.water * LEVELS + Math.max(0, Math.min(6, Math.floor(value * 7 + bayer * 0.5)))];
+
+    // Spiegelung: der gespiegelte Sehstrahl läuft im Bild senkrecht nach oben und verliert dabei Tiefe.
+    // Die Zeilen darüber sind schon fertig gefärbt und werden einfach abgelesen.
+    const sx = x + Math.round((ripple - 0.5) * 5);
+    if (sx < 0 || sx >= w) return own;
+    const c = dep[i];
+    for (let k = 3; k < 120 && k <= y; k += 3) {
+      const j = (y - k) * w + sx, over = dep[j] - (c - 0.577 * k / S);
+      if (over > 0 && over < 1.8 && ramp[j] !== RAMP.water && ramp[j] !== NONE) return blend(own, pixels[j]);
+    }
+    return own;
+  }
+
+  /** Wasserfall am Weltrand; amb ist der Fallweg. */
+  fall(px, py, wz, drop, light, x, y, time, table) {
+    const streak = noise((px + py) * 11, wz * 0.5 + time * 1.5), fine = noise((px + py) * 23 + 3, wz * 0.9 + time * 2.4);
+    const value = 0.46 + light * 0.25 + (streak - 0.5) * 0.55 + (fine - 0.5) * 0.4 + Math.max(0, 0.35 - drop) * 1.2;
+    return table[RAMP.fall * LEVELS + Math.max(0, Math.min(5, Math.floor(value * 6 + BAYER[(y & 3) * 4 + (x & 3)] * 0.5)))];
+  }
+
   paintSky({ top, low }) {
     const bands = 9;
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
@@ -242,7 +278,7 @@ export class Raster {
   }
 
   /** Beleuchtet den G-Buffer und schreibt fertige Pixel. */
-  present(pixels, { table, warm, sun }, travel) {
+  present(pixels, { table, warm, sun }, { travel, time, flow }) {
     const { w, h, R, U, F, cx, cy, shadow, sky, sn, smx, smy } = this;
     const lamps = this.lampGlow();
     const { ramp, amb, lit, dep } = this.live;
@@ -264,8 +300,15 @@ export class Raster {
           if (inMap && shadow[sv * sn + su] > wz + 0.3) light *= 0.12;
           else light *= cloud(u, v, travel);
         }
-        let value = amb[i] + light * 0.55;
         const glow = lamps ? this.glow[i] : 0;
+        if (r === RAMP.water || r === RAMP.fall) {
+          const px = u + wz * kx, py = v + wz * ky, bright = light / (sun * lz || 1), tint = glow > 0.24 ? warm : table;
+          pixels[i] = r === RAMP.water
+            ? this.water(pixels, i, x, y, px, py, bright, glow, tint, { travel, time, flow })
+            : this.fall(px, py, wz, amb[i], light, x, y, time, tint);
+          continue;
+        }
+        let value = amb[i] + light * 0.55;
         value += glow * 0.26;
         // Kontur: liegt ein Nachbar deutlich weiter vorn, dunkelt er dieses Pixel ab
         const near = c + 0.55;
@@ -279,5 +322,8 @@ export class Raster {
     }
   }
 }
+
+/** Zwei Farben zu gleichen Teilen. */
+function blend(a, b) { return (((a & 0xfefefe) >>> 1) + ((b & 0xfefefe) >>> 1)) | 0xff000000; }
 
 function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }

@@ -14,6 +14,10 @@ const RAMPS = {
   tile:    ['#381b33', '#5e2737', '#8c3a3b', '#b8543f', '#d87c50', '#eda873'],
   slate:   ['#1c2140', '#2c3658', '#435276', '#637795', '#8ea3b5', '#c0cfd2'],
   glass:   ['#1b2745', '#2b4468', '#46709a', '#7fb0cc', '#c4e6ea'],
+  path:    ['#38283a', '#5c4746', '#876b54', '#ad8d66', '#cdb182', '#e6d4a6'],
+  water:   ['#14284f', '#1d4470', '#2a6a92', '#3f92ad', '#6fbcc4', '#b4e2dc', '#f2fbf0'],
+  fall:    ['#1d4470', '#2f7499', '#58a5bb', '#93cfd4', '#cdeee6', '#f6fdf4'],
+  blossom: ['#5c2f55', '#8f4a75', '#c9729a', '#e9a3bd', '#f8d3dc', '#fff2f0'],
   glow:    ['#8a3b2c', '#c9662f', '#f09b3e', '#fbc95c', '#ffe08a', '#fff3c4'],
 };
 const SELF_LIT = new Set(['glow']); // leuchtet selbst, die Tageszeit färbt es nicht

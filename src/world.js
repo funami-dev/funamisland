@@ -3,13 +3,20 @@
 import { grass } from './objects/grass.js';
 import { tree } from './objects/tree.js';
 import { house } from './objects/house.js';
+import { bridge } from './objects/bridge.js';
+import { lilies, rock } from './objects/shore.js';
+import { terrain, WATER_DEPTH } from './terrain.js';
 import { noise, rng } from './noise.js';
 
 export const FIELDS = 9; // Felder je Kante
 export const FIELD = 12; // Kacheln je Feld
 export const HALF = FIELDS * FIELD / 2; // Weltrand ab Mitte
 
-/** Feldarten: liefern die Objekte eines Feldes, Koordinaten relativ zur Feldmitte. */
+/**
+ * Feldarten: beschreiben ein Feld, Koordinaten relativ zur Feldmitte.
+ * trees und houses stehen fest; grove ist die Anzahl zufällig verteilter Bäume.
+ * Was im Wasser oder auf einem Weg landen würde, fällt weg.
+ */
 const KINDS = {
   /** Das erste Haus mit seinem Baum, immer in der Mitte der Welt. */
   start: () => ({
@@ -17,18 +24,18 @@ const KINDS = {
     trees: [{ x: -3.3, y: -0.6, size: 1.1, seed: 11 }],
     houses: [{ x: 2.1, y: -1.5, w: 4.2, d: 3.2, floors: 2, roof: 'tile', front: 'south', seed: 3 }],
   }),
-  wiese: (r) => ({ flowers: r.span(0.4, 1.6), trees: scatter(r, r.int(0, 1), []) }),
-  hain: (r) => ({ flowers: 0.4, trees: scatter(r, r.int(3, 4), []) }),
-  wald: (r) => ({ flowers: 0.08, trees: scatter(r, r.int(7, 9), []) }),
+  wiese: (r) => ({ flowers: r.span(0.4, 1.6), grove: r.int(0, 1) }),
+  hain: (r) => ({ flowers: 0.4, grove: r.int(3, 4) }),
+  wald: (r) => ({ flowers: 0.08, grove: r.int(7, 9) }),
   hof: (r) => {
     const h = randomHouse(r, r.span(-2, 2), r.span(-2, 2), 2);
-    return { flowers: 0.4, houses: [h], trees: scatter(r, r.int(1, 3), [h]) };
+    return { flowers: 0.4, houses: [h], grove: r.int(1, 3) };
   },
   dorf: (r) => {
     const houses = [[-3, -3], [3, -3], [-3, 3], [3, 3]]
       .map(([x, y]) => randomHouse(r, x + r.span(-0.3, 0.3), y + r.span(-0.3, 0.3), r.int(1, 2)));
     houses.splice(r.int(0, 3), 1); // ein Platz bleibt frei für einen Baum
-    return { flowers: 0.25, houses, trees: scatter(r, 1, houses) };
+    return { flowers: 0.25, houses, grove: 1 };
   },
 };
 
@@ -41,15 +48,15 @@ function randomHouse(r, x, y, floors) {
   };
 }
 
-/** Bäume mit Abstand zueinander und zu Häusern verteilen. */
-function scatter(r, count, houses) {
+/** Bäume mit Abstand zueinander, zu Häusern, Wasser und Wegen verteilen. */
+function scatter(r, count, houses, land, fx, fy) {
   const list = [];
   for (let tries = 0; list.length < count && tries < 80; tries++) {
     // Nur wenige Größen und Formen, damit sich Bäume ihre Geometrie teilen
     const t = { x: r.span(-4.8, 4.8), y: r.span(-4.8, 4.8), size: r.pick([0.7, 0.85, 1, 1.15]), seed: r.int(11, 14) };
     const free = list.every((o) => Math.hypot(o.x - t.x, o.y - t.y) > 1.5 * (o.size + t.size))
       && houses.every((h) => Math.hypot(Math.max(0, Math.abs(h.x - t.x) - h.w / 2), Math.max(0, Math.abs(h.y - t.y) - h.d / 2)) > 1.7 * t.size);
-    if (free) list.push(t);
+    if (free && land.water(fx + t.x, fy + t.y) > 0.5 * t.size + 0.3 && land.path(fx + t.x, fy + t.y) > 0.6 * t.size + 0.1) list.push(t);
   }
   return list;
 }
@@ -66,21 +73,47 @@ function chooseKind(r, col, row, shift) {
 
 /** Würfelt eine Welt. Gleicher Startwert ergibt dieselbe Welt. */
 export function generate(seed) {
-  const objects = [], half = (FIELDS - 1) / 2, shift = rng(seed)() * 32;
+  const half = (FIELDS - 1) / 2, shift = rng(seed)() * 32, land = terrain(seed, HALF), fields = [];
+
+  // 1. Felder auswürfeln und Häuser setzen, nur auf trockenem Grund
   for (let row = -half; row <= half; row++) for (let col = -half; col <= half; col++) {
-    const next = rng(seed * 1009 + (row + half) * FIELDS + col + half);
-    const r = {
-      next,
-      span: (a, b) => a + next() * (b - a),
-      int: (a, b) => a + Math.floor(next() * (b - a + 1)),
-      pick: (list) => list[Math.floor(next() * list.length)],
-    };
-    const kind = chooseKind(r, col, row, shift);
-    const { flowers, trees = [], houses = [] } = KINDS[kind](r);
-    const x = col * FIELD, y = row * FIELD, place = (o) => ({ ...o, x: o.x + x, y: o.y + y });
+    const r = dice(seed * 1009 + (row + half) * FIELDS + col + half);
+    const x = col * FIELD, y = row * FIELD;
+    const plan = KINDS[chooseKind(r, col, row, shift)](r);
+    const plans = (plan.houses ?? []).filter((h) => land.water(x + h.x, y + h.y) > Math.hypot(h.w, h.d) / 2 + 0.6);
     const edges = [row === half && 'south', row === -half && 'north', col === half && 'east', col === -half && 'west'].filter(Boolean);
-    objects.push(grass({ x, y, w: FIELD, d: FIELD, flowers, edges, seed: r.int(1, 1e6) }));
-    objects.push(...trees.map((t) => tree(place(t))), ...houses.map((h) => house(place(h))));
+    fields.push({ r, x, y, edges, plan, plans, houses: plans.map((h) => house({ ...h, x: h.x + x, y: h.y + y })) });
   }
-  return objects;
+
+  // 2. Wege von Tür zu Tür, erst danach Bäume in die Lücken
+  land.connect(fields.flatMap((f) => f.houses), fields.flatMap((f) => (f.plan.trees ?? []).map((t) => ({ x: t.x + f.x, y: t.y + f.y }))));
+  const objects = land.bridges.map(bridge);
+  for (const { r, x, y, edges, plan, plans, houses } of fields) {
+    const trees = [...(plan.trees ?? []), ...scatter(r, plan.grove ?? 0, plans, land, x, y)];
+    objects.push(grass({ x, y, w: FIELD, d: FIELD, flowers: plan.flowers, edges, land, seed: r.int(1, 1e6) }));
+    objects.push(...trees.map((t) => tree({ ...t, x: t.x + x, y: t.y + y })), ...houses);
+  }
+
+  // 3. Felsen am Fluss, Seerosen auf dem See
+  const r = dice(seed * 7 + 3);
+  for (const [x, y] of land.river) {
+    const px = x + r.span(-2.4, 2.4), py = y + r.span(-2.4, 2.4), w = land.water(px, py), size = r.span(0.2, 0.5);
+    const free = Math.max(Math.abs(px), Math.abs(py)) < HALF - 1 && land.path(px, py) > 1.4;
+    if (r.next() < 0.4 && free && w > -1 && w < 0.6) objects.push(rock({ x: px, y: py, z: w < 0 ? -WATER_DEPTH : 0, size, seed: r.int(1, 999) }));
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = r.span(0, 6.28), q = r.span(0.3, 1) * land.lake.size, x = land.lake.x + Math.cos(a) * q, y = land.lake.y + Math.sin(a) * q;
+    if (land.water(x, y) < -1.4 && land.path(x, y) > 2) objects.push(lilies({ x, y, count: r.int(3, 7), seed: r.int(1, 999) }));
+  }
+  return { objects, land };
+}
+
+function dice(seed) {
+  const next = rng(seed);
+  return {
+    next,
+    span: (a, b) => a + next() * (b - a),
+    int: (a, b) => a + Math.floor(next() * (b - a + 1)),
+    pick: (list) => list[Math.floor(next() * list.length)],
+  };
 }

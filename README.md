@@ -21,13 +21,25 @@ Die Welt besteht aus 9 × 9 Feldern zu je 12 × 12 Kacheln. `generate(seed)` in 
 derselbe Startwert ergibt immer dieselbe Welt. Der Browser merkt sich den letzten Startwert.
 
 Feldarten stehen in `KINDS`: `wiese`, `hain`, `wald`, `hof`, `dorf` und `start` (das Mittelfeld mit dem ersten
-Haus). Eine neue Art ist eine Funktion, die Objekte relativ zur Feldmitte liefert:
+Haus). Eine neue Art ist eine Funktion, die ein Feld relativ zu seiner Mitte beschreibt. `trees` und `houses`
+stehen fest, `grove` ist die Zahl zufällig verteilter Bäume:
 
 ```js
-allee: (r) => ({ flowers: 0.2, trees: [{ x: -3, y: 0, seed: 11 }, { x: 3, y: 0, seed: 12 }] }),
+allee: (r) => ({ flowers: 0.2, trees: [{ x: -3, y: 0, seed: 11 }, { x: 3, y: 0, seed: 12 }], grove: 2 }),
 ```
 
 `x` zeigt nach Osten, `y` nach Süden, eine Einheit ist eine Kachel (32 × 16 Pixel).
+
+## Fluss, See und Wege
+
+`src/terrain.js` legt das Gelände als Abstandsfelder an: `land.water(x, y)` und `land.path(x, y)` sind negativ
+im Wasser oder auf dem Weg und geben sonst den Abstand zum Rand in Kacheln an. Neue Objekte können damit
+prüfen, ob ihr Platz frei ist.
+
+Reihenfolge beim Würfeln: Fluss und See, Häuser auf trockenem Grund, Wege von jeder Haustür zum Wegenetz
+(kürzester Weg nach Dijkstra), Brücken an den Querungen, danach Bäume, Felsen und Seerosen in die Lücken.
+
+Wellen, Uferschaum und Spiegelung entstehen pro Bild in `Raster.water()`, der Wasserfall in `Raster.fall()`.
 
 ## Neues Objekt
 

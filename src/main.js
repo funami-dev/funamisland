@@ -20,7 +20,7 @@ const STORE = 'funamisland.seed';
 const state = { turn: 0, hour: 15.5, wind: calm.matches ? 0 : 0.6, zoom: 0, x: 0, y: 0, seed: 0 };
 let angle = 0, from = 0, turnStart = -1; // in Vierteldrehungen
 let image, pixels, colors, scale = 1, midX = 0, midY = 0;
-let world = [], lamps = [], relit = true, stale = true;
+let world = [], land, lamps = [], relit = true, stale = true;
 let time = 0, travel = 0, last = 0, moved = 0, frames = 0;
 const drawMap = minimap($('map'), (x, y) => { moveTo(x, y); });
 
@@ -52,7 +52,7 @@ function relight() {
 
 function build(seed) {
   state.seed = seed;
-  world = generate(seed);
+  ({ objects: world, land } = generate(seed));
   relit = stale = true;
   try { localStorage.setItem(STORE, seed); } catch { /* ohne Speicher gibt es beim nächsten Besuch eine neue Welt */ }
 }
@@ -119,9 +119,9 @@ function draw(now) {
   g.live.copy(g.still);
   g.to(g.live);
   for (const o of world) if (o.live && g.sees(o)) o.live(g, env);
-  g.present(pixels, colors, travel);
+  g.present(pixels, colors, { travel, time: calm.matches ? 0 : time, flow: land.flow });
   ctx.putImageData(image, 0, 0);
-  drawMap(g, world, midX, midY, state);
+  drawMap(g, world, land, midX, midY, state);
 }
 
 const held = new Set();
