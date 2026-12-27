@@ -16,6 +16,9 @@ const RAMPS = {
   glass:   ['#1b2745', '#2b4468', '#46709a', '#7fb0cc', '#c4e6ea'],
   path:    ['#38283a', '#5c4746', '#876b54', '#ad8d66', '#cdb182', '#e6d4a6'],
   water:   ['#14284f', '#1d4470', '#2a6a92', '#3f92ad', '#6fbcc4', '#b4e2dc', '#f2fbf0'],
+  sea:     ['#12305c', '#18497a', '#206a97', '#2e92b0', '#52b9bf', '#9adccf', '#f2fbf0'],
+  sand:    ['#4a3a4e', '#7a5f5c', '#a98868', '#d0b07c', '#ead29a', '#f8ebc0'],
+  cliff:   ['#2a2438', '#463a4a', '#6a5859', '#8f7a6c', '#b59f86', '#d8c6a4'],
   fall:    ['#1d4470', '#2f7499', '#58a5bb', '#93cfd4', '#cdeee6', '#f6fdf4'],
   blossom: ['#5c2f55', '#8f4a75', '#c9729a', '#e9a3bd', '#f8d3dc', '#fff2f0'],
   skin:    ['#4a2a35', '#7d4a42', '#b57a5c', '#dda87e', '#f4cfa4', '#fde8c8'],
@@ -44,16 +47,16 @@ function rgb(hex) {
 }
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-// Tageszeiten: Tönung der Schatten und Lichter, Himmel oben/unten, Kraft der Lichtquelle.
+// Tageszeiten: Tönung der Schatten und Lichter, Kraft der Lichtquelle.
 const TIMES = [
-  { h: 0,    dark: [.42, .5, .85],   light: [.5, .62, .95],   top: '#0d1230', low: '#26305c', sun: .7 },
-  { h: 5,    dark: [.5, .52, .85],   light: [.62, .66, .95],  top: '#1a1f48', low: '#5b4a78', sun: .7 },
-  { h: 7,    dark: [.85, .75, 1],    light: [1.1, .92, .8],   top: '#5a6ca6', low: '#f0b08e', sun: .95 },
-  { h: 10,   dark: [.95, .97, 1.05], light: [1.02, 1, .95],   top: '#4f9ccb', low: '#b5e0dc', sun: 1 },
-  { h: 15,   dark: [.95, .97, 1.05], light: [1.02, 1, .95],   top: '#4f9ccb', low: '#b5e0dc', sun: 1 },
-  { h: 18,   dark: [.86, .7, .95],   light: [1.14, .88, .68], top: '#51558f', low: '#f29a72', sun: .98 },
-  { h: 20.5, dark: [.5, .5, .85],    light: [.62, .64, .95],  top: '#1c1f4a', low: '#614a7c', sun: .7 },
-  { h: 24,   dark: [.42, .5, .85],   light: [.5, .62, .95],   top: '#0d1230', low: '#26305c', sun: .7 },
+  { h: 0,    dark: [.42, .5, .85],   light: [.5, .62, .95], sun: .7 },
+  { h: 5,    dark: [.5, .52, .85],   light: [.62, .66, .95], sun: .7 },
+  { h: 7,    dark: [.85, .75, 1],    light: [1.1, .92, .8], sun: .95 },
+  { h: 10,   dark: [.95, .97, 1.05], light: [1.02, 1, .95], sun: 1 },
+  { h: 15,   dark: [.95, .97, 1.05], light: [1.02, 1, .95], sun: 1 },
+  { h: 18,   dark: [.86, .7, .95],   light: [1.14, .88, .68], sun: .98 },
+  { h: 20.5, dark: [.5, .5, .85],    light: [.62, .64, .95], sun: .7 },
+  { h: 24,   dark: [.42, .5, .85],   light: [.5, .62, .95], sun: .7 },
 ];
 
 /** Fertig getönte Farben für eine Uhrzeit: pro Rampe eine Zeile, links normal, rechts im Lampenschein. */
@@ -68,11 +71,8 @@ export function grade(hour) {
     set(r, l, c.map((v, k) => v * tint[k]));
     set(r, l + LEVELS, c.map((v, k) => v * (selfLit[r] ? 1 : LAMP_TINT[k])));
   }));
-  const unit = (c) => c.map((v) => v / 255);
   return {
     pixels, rows: colors.length,
-    top: unit(mix(rgb(a.top), rgb(b.top), t)),
-    low: unit(mix(rgb(a.low), rgb(b.low), t)),
     sun: a.sun + (b.sun - a.sun) * t,
   };
 }

@@ -5,7 +5,7 @@ import { LENGTHS, LEVELS, RAMP } from './palette.js';
 import { WIND_DIR } from './env.js';
 import { S } from './camera.js';
 import { ATLAS_W } from './scene.js';
-import { WATER_DEPTH, FIELD_RES } from './terrain.js';
+import { BEACH, CLIFF, FIELD_RES, SEA, WATER_DEPTH } from './terrain.js';
 
 export const SHADOW_N = 2048; // Schattenkarte über die ganze Welt
 const SHADOW_T = 16; // Texel pro Kachel
@@ -36,6 +36,7 @@ float noise(vec2 p) { return texelFetch(noiseTex, ivec2(floor(p * 16.0)) & 511, 
 float gust(vec2 p) { return smoothstep(0.38, 0.72, noise(p - WIND * travel)); }
 float nearest(float v) { return floor(v + 0.5); }
 vec2 nearest(vec2 v) { return floor(v + 0.5); }
+vec3 nearest(vec3 v) { return floor(v + 0.5); }
 /** Fester Zufallswert für ganzzahlige Koordinaten, gleich wie hash() in noise.js. */
 float hash(int a, int b, int c) {
   uint t = uint(a + 101) * 374761393u ^ uint(b + 57) * 668265263u ^ uint(c + 13) * 2147483647u;
@@ -44,10 +45,27 @@ float hash(int a, int b, int c) {
 }
 `;
 
+const LAND = `
+uniform sampler2D landTex; uniform float landOff;
+/** Gelände: Abstand zu Süßwasser (x), Weg (y) und Meer (z), Steilheit der Küste (w). Negativ heißt mittendrin. */
+vec4 land(vec2 p) {
+  vec2 e = vec2(textureSize(landTex, 0)) - 1.001, g = (p + landOff) * ${f(FIELD_RES)}, q = clamp(g, vec2(0.0), e);
+  ivec2 i = ivec2(q); vec2 f = q - vec2(i);
+  vec4 l = mix(mix(texelFetch(landTex, i, 0), texelFetch(landTex, i + ivec2(1, 0), 0), f.x),
+               mix(texelFetch(landTex, i + ivec2(0, 1), 0), texelFetch(landTex, i + ivec2(1, 1), 0), f.x), f.y);
+  l.z -= length(g - q) * ${f(1 / FIELD_RES)}; // offenes Meer jenseits des Feldes
+  return l;
+}
+`;
+
+/** Ein Dreieck über das ganze Bild. */
+const SCREEN = `#version 300 es
+void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
+
 const VERTEX = `${HEAD}
 vec2 corner() { return vec2(gl_VertexID & 1, gl_VertexID >> 1); }
 vec2 screen(vec3 p) { return origin + S * vec2(dot(R, p), -dot(U, p)); }
-vec4 clip(vec2 px, float c) { return vec4(px.x / size.x * 2.0 - 1.0, 1.0 - px.y / size.y * 2.0, -c / 100.0, 1.0); }
+vec4 clip(vec2 px, float c) { return vec4(px.x / size.x * 2.0 - 1.0, 1.0 - px.y / size.y * 2.0, -c / 200.0, 1.0); }
 vec4 nowhere() { return vec4(2.0, 2.0, 2.0, 1.0); }
 /** Position in der Schattenkarte: entlang der Sonne auf den Boden projiziert, die Höhe wird zur Tiefe. */
 vec2 shadowUV(vec3 p) { return (p.xy - p.z * sun.xy / sun.z) * ${f(SHADOW_T)}; }
@@ -57,7 +75,7 @@ float sway(vec2 p, float k, float idle) { return (gust(p) * 0.2 + sin(time * 1.3
 
 const FRAGMENT = `${HEAD}
 layout(location = 0) out vec4 g0;
-float toDepth(float c) { return 0.5 - c / 200.0; }
+float toDepth(float c) { return 0.5 - c / 400.0; }
 /** Bildpixel, y nach unten. */
 vec2 pixel() { return vec2(floor(gl_FragCoord.x), size.y - 1.0 - floor(gl_FragCoord.y)); }
 /** Rampe, Licht und Helligkeit (16 Bit, -1..9) verpacken. */
@@ -67,37 +85,35 @@ void emit(int ramp, float amb, float lit) {
 }
 `;
 
-export const GROUND = [`${VERTEX}
-in vec3 o, e1, e2, n; in vec2 kind;
-out vec3 at; out vec2 uv; flat out vec3 normal; flat out vec2 type; flat out vec2 along;
-void main() {
-  uv = corner(); at = o + e1 * uv.x + e2 * uv.y; normal = n; type = kind;
-  along = vec2(e1.x != 0.0 ? 0.0 : 1.0, -e2.z);
-  gl_Position = dot(F, n) <= 0.001 ? nowhere() : clip(screen(at), dot(F, at));
-}`, `${FRAGMENT}
-in vec3 at; in vec2 uv; flat in vec3 normal; flat in vec2 type; flat in vec2 along;
-uniform sampler2D landTex; uniform float landOff;
+// Der Boden braucht keine Geometrie: Für jedes Bildpixel läuft der Sehstrahl von der Ebene der Wiese
+// nach unten, bis er auf Fluss, Strand, Klippe oder Meer trifft.
+export const GROUND = [SCREEN, `${FRAGMENT}${LAND}
 #define DEEP ${f(WATER_DEPTH)}
-/** Abstand zu Wasser (x) und Weg (y), negativ heißt mittendrin. */
-vec2 land(vec2 p) {
-  vec2 q = clamp((p + landOff) * ${f(FIELD_RES)}, vec2(0.0), vec2(textureSize(landTex, 0)) - 1.001);
-  ivec2 i = ivec2(q); vec2 f = q - vec2(i);
-  return mix(mix(texelFetch(landTex, i, 0).rg, texelFetch(landTex, i + ivec2(1, 0), 0).rg, f.x),
-             mix(texelFetch(landTex, i + ivec2(0, 1), 0).rg, texelFetch(landTex, i + ivec2(1, 1), 0).rg, f.x), f.y);
-}
+#define SEA_DEEP ${f(SEA)}
 int ramp; float amb, lit, sink;
-/** Blick in eine Vertiefung: trifft der Sehstrahl unten Wasser oder vorher die Böschung? */
-void basin(vec2 p, float deep) {
-  float drop = (DEEP - deep) / F.z, shore = -land(p - F.xy * drop).x;
-  if (shore > 0.0) { ramp = WATER; amb = shore; sink = drop; lit = sun.z; return; }
-  float t = 0.25;
-  for (int i = 0; i < 3; i++) { if (land(p - F.xy * drop * t).x >= 0.0) break; t += 0.25; }
-  ramp = t < 0.5 ? GRASS : SOIL; sink = drop * t;
+float widthOf(vec4 l) { return mix(${f(BEACH)}, ${f(CLIFF)}, l.w); }
+/** Höhe der Küste, gleich wie coastHeight() in terrain.js. */
+float heightOf(vec4 l) {
+  float t = clamp(l.z / widthOf(l), 0.0, 1.0);
+  float ledge = t < 0.35 ? t * 1.3 : t < 0.65 ? 0.455 + (t - 0.35) * 0.3 : 0.545 + (t - 0.65) * 1.3;
+  return -SEA_DEEP * (1.0 - mix(t * t * (3.0 - 2.0 * t), ledge, l.w));
+}
+float surface(vec4 l) { float h = heightOf(l); return l.x < 0.0 ? min(h, -DEEP) : h; }
+
+void bank(vec2 p, float t) { // Böschung am Fluss, t = 0 oben bis 1 am Wasser
+  ramp = t < 0.5 ? GRASS : SOIL;
   amb = 0.42 - t * 0.2 + (noise(p * 5.0) - 0.5) * 0.2;
 }
-void meadow(vec2 p) {
-  vec2 l = land(p);
-  if (l.x < 0.0) { basin(p, 0.0); return; }
+/** Blick ins Flussbett: trifft der Sehstrahl unten Wasser oder vorher die Böschung? */
+void basin(vec2 p) {
+  float drop = DEEP / F.z, shore = -land(p - F.xy * drop).x;
+  if (shore > 0.0) { ramp = WATER; amb = shore; sink = drop; return; }
+  float t = 0.25;
+  for (int i = 0; i < 3; i++) { if (land(p - F.xy * drop * t).x >= 0.0) break; t += 0.25; }
+  sink = drop * t;
+  bank(p, t);
+}
+void meadow(vec2 p, vec4 l) {
   if (l.y < 0.0) {
     float pebble = hash(int(floor(p.x * 9.0)), int(floor(p.y * 9.0)), 4);
     ramp = PATH;
@@ -108,25 +124,73 @@ void meadow(vec2 p) {
   ramp = noise(p * 0.9 + vec2(17.0, 5.0)) > 0.64 ? MEADOW : GRASS;
   amb = 0.27 + (noise(p * 1.7 + vec2(3.0, 0.0)) - 0.5) * 0.24 + (l.x < 0.12 ? 0.08 : 0.0);
 }
-void cliff(vec2 p) {
-  float x = (along.x > 0.5 ? p.y : p.x) + type.y, thick = along.y, deep = uv.y * thick;
-  if (land(p).x < 0.0) { if (deep >= DEEP) discard; basin(p, deep); return; } // dahinter fällt das Wasser
-  float lip = 0.13 + noise(vec2(x * 3.1, 4.0)) * 0.2; // überhängende Grasnarbe
-  if (deep < lip) { ramp = GRASS; amb = 0.36 - deep * 0.7; return; }
-  if (deep > thick * (0.62 + noise(vec2(x * 1.9 + 5.0, 11.0)) * 0.4)) discard; // ausgefranste Unterkante
-  ramp = noise(vec2(x * 4.3 + 2.0, deep * 6.0 + 13.0)) > 0.74 ? STONE : SOIL;
-  amb = 0.4 - deep * 0.17 + (noise(vec2(x * 4.0, deep * 7.0)) - 0.5) * 0.25 - (deep < lip + 0.08 ? 0.12 : 0.0);
+void sand(vec2 p, float d) {
+  float grain = hash(int(floor(p.x * 11.0)), int(floor(p.y * 11.0)), 9);
+  ramp = SAND;
+  amb = 0.4 + (noise(p * 1.1 + 4.0) - 0.5) * 0.16 + (noise(p * vec2(2.0, 5.0)) - 0.5) * 0.1 + (grain > 0.985 ? 0.2 : grain < 0.02 ? -0.16 : 0.0);
+  amb -= 0.2 * (1.0 - smoothstep(0.5, 1.1, d + (noise(p * 2.0) - 0.5) * 0.4)); // nasser Sand
 }
-void waterfall(vec2 p) {
-  float x = along.x > 0.5 ? p.y : p.x, drop = uv.y * along.y;
-  if (land(p).x > -0.02 || drop > 1.6 + noise(vec2(x * 3.0, 3.0)) * 2.4 + hash(int(floor(x * 16.0)), int(floor(drop * 7.0)), 0) * 0.8) discard;
-  ramp = FALL; amb = drop;
+void rockface(vec2 p, float z) {
+  float lip = 0.12 + noise(p * 3.0) * 0.22;
+  if (-z < lip) { ramp = GRASS; amb = 0.34; return; } // überhängende Grasnarbe
+  if (-z < lip + 0.3) { ramp = SOIL; amb = 0.24 + (noise(p * 5.0) - 0.5) * 0.25; return; }
+  float layer = noise(vec2((p.x + p.y) * 0.5, z * 3.4)), crack = noise(vec2((p.x - p.y) * 2.6 + 5.0, z * 0.8)), crack2 = noise(vec2((p.x + p.y) * 2.6, z * 0.8 + 9.0));
+  ramp = CLIFF;
+  amb = 0.4 + (layer - 0.5) * 0.46 - (min(crack, crack2) < 0.24 ? 0.16 : 0.0) - 0.18 * smoothstep(-SEA_DEEP + 0.5, -SEA_DEEP, z);
+}
+/** Liegt der Punkt im Schatten der Küste? */
+bool shaded(vec3 q) {
+  for (int i = 1; i <= 10; i++) {
+    vec3 s = q + sun / sun.z * (-q.z * float(i) / 10.0);
+    if (heightOf(land(s.xy)) > s.z + 0.12) return true;
+  }
+  return false;
+}
+void coast(vec2 p) {
+  float far = SEA_DEEP / F.z, a = 0.0, b = far;
+  vec4 l;
+  for (int i = 0; i <= 36; i++) {
+    b = far * float(i) / 36.0;
+    l = land(p - F.xy * b);
+    if (-b * F.z <= surface(l)) break;
+    a = b;
+  }
+  if (b > 0.0) for (int i = 0; i < 5; i++) {
+    float m = (a + b) * 0.5;
+    if (-m * F.z <= surface(land(p - F.xy * m))) b = m; else a = m;
+  }
+  vec2 q = p - F.xy * b;
+  float z = -b * F.z, h;
+  l = land(q); h = heightOf(l); sink = b;
+  // Auslaufende Wellen lecken den Strand hinauf
+  float run = (1.0 - l.w) * (0.3 + 0.26 * sin(time * 0.8 + noise(q * 0.4) * 9.0));
+  if (l.z <= run) { ramp = SEA; amb = 0.0; }
+  else if (l.x < 0.0 && h < -DEEP - 0.03) { ramp = FALL; amb = -z - DEEP; lit = 0.7; return; }
+  else if (l.x < 0.0) { ramp = WATER; amb = -l.x; }
+  else if (z < h - 0.08) { bank(q, 0.8); return; }
+  else if (h > -0.02) { meadow(q, l); return; }
+  else {
+    const vec2 e = vec2(0.13, 0.0);
+    vec3 n = normalize(vec3(heightOf(land(q - e.xy)) - heightOf(land(q + e.xy)), heightOf(land(q - e.yx)) - heightOf(land(q + e.yx)), 2.0 * e.x));
+    lit = max(0.0, dot(n, sun));
+    if (n.z < 0.75) rockface(q, z);
+    else if (l.w > 0.6) { meadow(q, l); if (noise(q * 2.2) > 0.5) { ramp = CLIFF; amb = 0.34; } } // bewachsener Absatz
+    else if (z > -0.16 - noise(q * 1.7) * 0.4) meadow(q, l);
+    else sand(q, l.z);
+  }
+  if (shaded(vec3(q, z))) lit *= 0.15;
 }
 void main() {
-  lit = max(0.0, dot(normal, sun)); sink = 0.0;
-  if (type.x < 0.5) meadow(at.xy); else if (type.x < 1.5) cliff(at.xy); else waterfall(at.xy);
+  vec2 a = (pixel() + 0.5 - origin) / S;
+  float c = a.y * U.z / F.z;
+  vec2 p = (a.x * R - a.y * U + c * F).xy; // hier schneidet der Sehstrahl die Ebene z = 0
+  vec4 l = land(p);
+  lit = sun.z; sink = 0.0;
+  if (l.z - widthOf(l) > 0.8) { if (l.x < 0.0) basin(p); else meadow(p, l); }
+  else if (l.z < -10.0) { ramp = SEA; amb = 0.0; sink = SEA_DEEP / F.z; }
+  else coast(p);
   emit(ramp, amb, lit);
-  gl_FragDepth = toDepth(dot(F, at) - sink);
+  gl_FragDepth = toDepth(c - sink);
 }`];
 
 const ATLAS = `uniform sampler2D atlasTex;
@@ -170,7 +234,11 @@ void main() {
   float c = sqrt(d), amb = look.y;
   vec3 n = a.x * R + a.y * U + c * F;
   if (look.z > 0.5 && look.z < 1.5) amb += (noise(vec2(atan(n.y, n.x) * 1.6 + 6.0, height * 0.7)) - 0.5) * 0.42; // Rinde
-  else if (look.z > 1.5 && look.z < 2.5) amb += (noise(vec2(n.x * 2.0 + look.w, n.y * 2.0 + n.z)) - 0.5) * 0.35 + (n.z > 0.75 ? 0.08 : 0.0); // Fels
+  else if (look.z > 1.5 && look.z < 2.5) { // Fels: gerundete Richtungen ergeben ebene, kantige Flächen
+    vec3 turn = fract(vec3(look.w * 0.37, look.w * 0.61, disc.z * 0.23 + look.w * 0.17));
+    n = normalize(nearest(n * 1.6 + turn - 0.5) - turn + 0.5);
+    amb += (hash(int(n.x * 40.0), int(n.y * 40.0), int(look.w)) - 0.5) * 0.16 + (n.z > 0.75 ? 0.08 : 0.0);
+  }
   emit(int(look.x), amb, max(0.0, dot(n, sun)));
   gl_FragDepth = toDepth(disc.w + c * disc.z / S);
 }`];
@@ -275,7 +343,7 @@ void main() { if (texel().r > 0.999) discard; }`];
 const READ = `
 uniform sampler2D gTex, depthTex;
 ivec2 tx(ivec2 p) { return ivec2(p.x, int(size.y) - 1 - p.y); }
-float depthAt(ivec2 p) { return (0.5 - texelFetch(depthTex, tx(p), 0).r) * 200.0; }
+float depthAt(ivec2 p) { return (0.5 - texelFetch(depthTex, tx(p), 0).r) * 400.0; }
 /** Weltposition aus Bildposition und Tiefe. */
 vec3 worldAt(ivec2 p, float c) {
   vec2 a = (vec2(p) + 0.5 - origin) / S;
@@ -298,14 +366,12 @@ void main() {
   glow = vec4(g);
 }`];
 
-export const COMPOSE = [`#version 300 es
-void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`, `${HEAD}${READ}
+export const COMPOSE = [SCREEN, `${HEAD}${READ}${LAND}
 uniform sampler2D paletteTex, glowTex, shadeStill, shadeLive;
-uniform vec3 skyTop, skyLow; uniform vec2 flow; uniform float power;
+uniform vec2 flow; uniform float power;
 out vec4 color;
 const int LENGTH[${LENGTHS.length}] = int[](${LENGTHS});
 const float BAYER[16] = float[](${[0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => f((v + 0.5) / 16 - 0.5))});
-#define NONE 255
 
 float bayer(ivec2 p) { return BAYER[(p.y & 3) * 4 + (p.x & 3)]; }
 int rampAt(ivec2 p) { return int(texelFetch(gTex, tx(p), 0).r * 255.0 + 0.5); }
@@ -327,10 +393,6 @@ float sunlight(vec3 w, float lit) {
   }
   return lit * power * cloud(q);
 }
-vec3 sky(ivec2 p) {
-  float t = clamp(floor(float(p.y) / size.y * 9.0 + bayer(p) * 0.9 + 0.5), 0.0, 9.0) / 9.0;
-  return mix(skyTop, skyLow, t);
-}
 vec3 solid(ivec2 p, int ramp, float amb, float light, float glow, float c) {
   float value = amb + light * 0.55 + glow * 0.26;
   // Kontur: liegt ein Nachbar deutlich weiter vorn, dunkelt er dieses Pixel ab
@@ -340,7 +402,7 @@ vec3 solid(ivec2 p, int ramp, float amb, float light, float glow, float c) {
   return shadeOf(ramp, value * float(LENGTH[ramp]) + bayer(p) * 0.45, glow > 0.24 + bayer(p) * 0.3);
 }
 vec3 waterfall(ivec2 p, vec3 w, float drop, float light, bool warm) {
-  float along = w.x + w.y;
+  float along = dot(w.xy, vec2(-flow.y, flow.x)) * 1.4;
   float streak = noise(vec2(along * 11.0, w.z * 0.5 + time * 1.5)), fine = noise(vec2(along * 23.0 + 3.0, w.z * 0.9 + time * 2.4));
   float value = 0.46 + light * 0.25 + (streak - 0.5) * 0.55 + (fine - 0.5) * 0.4 + max(0.0, 0.35 - drop) * 1.2;
   return shadeOf(FALL, value * 6.0 + bayer(p) * 0.5, warm);
@@ -358,12 +420,11 @@ Point read(ivec2 p) {
 }
 /** Farbe eines Pixels ohne Spiegelung. */
 vec3 paint(ivec2 p, Point q) {
-  if (q.ramp == NONE) return sky(p);
   if (q.ramp == FALL) return waterfall(p, q.w, q.amb, q.light, q.glow > 0.24);
   return solid(p, q.ramp, q.amb, q.light, q.glow, q.c);
 }
-/** Wasser: amb ist der Abstand zum Ufer. */
-vec3 water(ivec2 p, Point q) {
+/** Fluss und See: amb ist der Abstand zum Ufer. */
+vec3 river(ivec2 p, Point q) {
   float shore = q.amb, bright = q.light / (power * sun.z), drift = time * 0.5;
   float swell = noise(q.w.xy * 1.4 - flow * drift);
   float ripple = noise(q.w.xy * 4.2 - flow * drift * 3.0 + vec2(swell, 7.0));
@@ -372,9 +433,11 @@ vec3 water(ivec2 p, Point q) {
   value = value * (0.62 + 0.38 * bright) + q.glow * 0.3;
   if (shore < 0.1 + 0.09 * sin(time * 1.4 + swell * 14.0)) value = 0.62 + 0.24 * bright; // Schaum am Ufer
   else if (bright > 0.6 && ripple > 0.73) value += 0.27; // Glitzern
-  vec3 own = shadeOf(WATER, value * 7.0 + bayer(p) * 0.5, q.glow > 0.24);
-
-  // Spiegelung: der gespiegelte Sehstrahl läuft im Bild senkrecht nach oben und verliert dabei Tiefe
+  return shadeOf(WATER, value * 7.0 + bayer(p) * 0.5, q.glow > 0.24);
+}
+/** Spiegelung: der gespiegelte Sehstrahl läuft im Bild senkrecht nach oben und verliert dabei Tiefe. */
+vec3 mirror(ivec2 p, Point q, vec3 own, float strength) {
+  float ripple = noise(q.w.xy * 4.2 - flow * time * 1.5);
   int x = p.x + int(nearest((ripple - 0.5) * 5.0));
   if (x < 0 || x >= int(size.x)) return own;
   for (int k = 3; k < 120 && k <= p.y; k += 3) {
@@ -382,14 +445,32 @@ vec3 water(ivec2 p, Point q) {
     float over = depthAt(j) - (q.c - 0.577 * float(k) / S);
     if (over <= 0.0 || over >= 1.8) continue;
     int ramp = rampAt(j);
-    if (ramp != WATER && ramp != NONE) return mix(own, paint(j, read(j)), 0.5);
+    if (ramp != WATER && ramp != SEA) return mix(own, paint(j, read(j)), strength);
   }
   return own;
+}
+/** Meer: türkis über Sand, dunkel vor Klippen, Brandung läuft auf den Strand zu. */
+vec3 sea(ivec2 p, Point q) {
+  vec2 w = q.w.xy;
+  vec4 l = land(w);
+  float off = max(0.0, -l.z), bright = q.light / (power * sun.z);
+  float swell = noise(w * 0.37 - WIND * time * 0.12), chop = noise(w * vec2(1.3, 1.1) + vec2(time * 0.22, swell * 2.0)), fine = noise(w * 3.4 - WIND * time * 0.5);
+  float value = 0.66 - 0.44 * smoothstep(0.0, 1.0, off / mix(11.0, 3.5, l.w)) + (swell - 0.5) * 0.2 + (chop - 0.5) * 0.16 + (fine - 0.5) * (0.08 + 0.14 * gust(w) * wind);
+  value = value * (0.6 + 0.4 * bright) + q.glow * 0.3;
+  float foam = 0.56 + 0.34 * bright, reach = 4.5;
+  if (l.w < 0.6 && off < reach) { // Wellenkämme, die zum Ufer hin breiter werden
+    float crest = fract(off / 1.7 + time * 0.16 + swell * 0.9);
+    if (crest < 0.16 * (1.0 - off / reach) && chop > 0.36) value = foam;
+  }
+  if (off < 0.1 + l.w * (0.12 + 0.5 * chop * chop) + 0.07 * sin(time * 1.3 + swell * 16.0)) value = foam;
+  else if (l.x < 0.5 && off < 1.8 && fine + chop > 0.75 + off * 0.3) value = foam; // Gischt unter dem Wasserfall
+  else if (bright > 0.6 && fine > 0.8 && chop > 0.55) value += 0.2; // Glitzern
+  vec3 own = shadeOf(SEA, value * 7.0 + bayer(p) * 0.5, q.glow > 0.24);
+  return off > 9.0 || value == foam ? own : mirror(p, q, own, 0.28);
 }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
   Point q;
-  if (rampAt(p) == NONE) { color = vec4(sky(p), 1.0); return; }
   q = read(p);
-  color = vec4(q.ramp == WATER ? water(p, q) : paint(p, q), 1.0);
+  color = vec4(q.ramp == WATER ? mirror(p, q, river(p, q), 0.5) : q.ramp == SEA ? sea(p, q) : paint(p, q), 1.0);
 }`];

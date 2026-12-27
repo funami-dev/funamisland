@@ -1,12 +1,26 @@
-// Gelände: Fluss, See und Wege als Abstandsfelder über der ganzen Welt.
+// Gelände: Küste, Fluss, See und Wege als Abstandsfelder über der ganzen Welt.
 // Negativ heißt "mittendrin", positiv ist der Abstand zum Rand in Kacheln.
-import { noise, rng } from './noise.js';
+import { noise, rng, smoothstep } from './noise.js';
 
 export const FIELD_RES = 4;
 const RES = FIELD_RES; // Stützstellen pro Kachel
-const MARGIN = 4; // das Feld reicht über den Weltrand hinaus, dort läuft der Fluss weiter
+const MARGIN = 8; // das Feld reicht über den Weltrand hinaus aufs Meer
 const LEAST = 9;
 export const WATER_DEPTH = 0.3; // so tief liegt der Wasserspiegel unter der Wiese
+export const SEA = 3.4; // so tief liegt das Meer unter der Wiese
+export const BEACH = 8, CLIFF = 1.2; // Breite der Küste von der Wasserlinie bis zur Wiese, in Kacheln
+
+/**
+ * Höhe der Küste: 0 auf der Wiese, -SEA am Meer. d ist der Abstand zur Wasserlinie,
+ * steep 0 (Strand) bis 1 (Klippe). Der Shader GROUND rechnet genauso.
+ */
+export const coastWidth = (steep) => BEACH + (CLIFF - BEACH) * steep;
+export function coastHeight(d, steep) {
+  const t = Math.max(0, Math.min(1, d / coastWidth(steep)));
+  const sand = t * t * (3 - 2 * t);
+  const ledge = t < 0.35 ? t * 1.3 : t < 0.65 ? 0.455 + (t - 0.35) * 0.3 : 0.545 + (t - 0.65) * 1.3; // Absatz auf halber Höhe
+  return -SEA * (1 - sand - (ledge - sand) * steep);
+}
 
 class Field {
   constructor(half) {
@@ -47,19 +61,41 @@ const wobble = (x, y) => noise(x * 1.6 + 5, y * 1.6 + 19) - 0.5;
 
 export function terrain(seed, half) {
   const r = rng(seed * 31 + 5), span = (a, b) => a + r() * (b - a);
-  const water = new Field(half), path = new Field(half);
+  const water = new Field(half), path = new Field(half), coast = new Field(half), steep = new Field(half);
 
-  // --- Fluss: quer durch die Welt, immer mit Abstand zum Startfeld in der Mitte ---
+  // --- Fluss: von der Quelle im Inselinneren zur Küste, immer mit Abstand zum Startfeld in der Mitte ---
   const flip = r() < 0.5, side = r() < 0.5 ? -1 : 1, down = r() < 0.5 ? -1 : 1;
   const turn = (t, c) => (flip ? [c, t] : [t, c]); // Längs- und Querachse
   const [p1, p2, f1, f2] = [span(0, 6.28), span(0, 6.28), span(0.055, 0.08), span(0.13, 0.19)];
-  const bend = (t) => side * (25 + 6 * Math.sin(t * f1 + p1) + 3 * Math.sin(t * f2 + p2));
+  const bend = (t) => side * (21 + 5 * Math.sin(t * f1 + p1) + 2.5 * Math.sin(t * f2 + p2));
+  const lt = span(-22, 22), size = span(6.5, 8.5), lake = turn(lt, bend(lt) + side * 4);
+
+  // --- Küste: um die Mitte gelegte Linie, mal Strand, mal Klippe ---
+  const [c1, c2, c3, c4, s1, s2, s3] = Array.from({ length: 7 }, () => span(0, 6.28));
+  const angleTo = ([x, y]) => Math.atan2(y, x), rho = (x, y) => Math.cbrt(Math.abs(x) ** 3 + Math.abs(y) ** 3);
+  const around = (a, b, w) => { const q = Math.atan2(Math.sin(a - b), Math.cos(a - b)) / w; return Math.exp(-(q ** 4)); };
+  const mouth = angleTo(turn(down * 46, bend(down * 46))), lakeAngle = angleTo(lake);
+  const bays = (a) => 46 + 3.2 * Math.sin(a * 2 + c1) + 2.8 * Math.sin(a * 3 + c2) + 2 * Math.sin(a * 5 + c3) + 1.2 * Math.sin(a * 8 + c4);
+  const lift = Math.max(0, rho(...lake) + size * 1.3 + 5.5 - bays(lakeAngle)); // der See braucht Land um sich
+  for (let j = 0, i = 0; j < coast.n; j++) for (let k = 0; k < coast.n; k++, i++) {
+    const x = k / RES - coast.off, y = j / RES - coast.off, a = Math.atan2(y, x);
+    const rocky = smoothstep(-0.2, 0.25, 0.6 * Math.sin(a * 2 + s1) + 0.5 * Math.sin(a * 3 + s2) + 0.35 * Math.sin(a * 5 + s3));
+    steep.v[i] = Math.max(rocky, around(a, mouth, 0.3), lift && around(a, lakeAngle, 0.6)); // an der Mündung immer ein Wasserfall
+    coast.v[i] = Math.min(52.5, bays(a) + lift * around(a, lakeAngle, 0.75)) - rho(x, y)
+      + (noise(x * 0.35 + 3, y * 0.35 + 9) - 0.5) * 3 + (noise(x * 1.1 + 7, y * 1.1) - 0.5) * steep.v[i];
+    // Rund um den See bleibt immer ein Streifen Wiese
+    coast.v[i] = Math.max(coast.v[i], coastWidth(steep.v[i]) + 2 - Math.max(0, Math.hypot(x - lake[0], y - lake[1]) - size * 1.35) * 1.5);
+  }
+  /** Abstand zur Kante der Wiese: positiv auf ebenem Land, negativ auf Strand, Klippe und Meer. */
+  const inland = (x, y) => coast.at(x, y) - coastWidth(steep.at(x, y));
+
   const river = [];
-  for (let t = -half - 3; t <= half + 3; t += 0.75) river.push(turn(t, bend(t)));
-  water.line(river, (i) => 1.35 + 0.35 * Math.sin(i * 0.21 + p2), 0.9);
+  let source = lt;
+  while (Math.abs(source) < 40 && inland(...turn(source - down, bend(source - down))) > 5) source -= down;
+  for (let t = source; Math.abs(t) <= half + 6; t += down * 0.75) river.push(turn(t, bend(t)));
+  water.line(river, (i) => (1.35 + 0.35 * Math.sin(i * 0.21 + p2)) * Math.min(1, 0.3 + i * 0.07), 0.9);
 
   // --- See: eine Ausbuchtung des Flusses ---
-  const lt = span(-28, 28), size = span(6.5, 8.5), lake = turn(lt, bend(lt) + side * 4);
   const shape = [span(0, 6.28), span(0, 6.28)];
   water.stamp(lake[0] - 15, lake[1] - 15, lake[0] + 15, lake[1] + 15, (x, y) => {
     const dx = x - lake[0], dy = y - lake[1], a = Math.atan2(dy, dx);
@@ -79,7 +115,7 @@ export function terrain(seed, half) {
     walls = houses;
     for (let c = 0; c < n * n; c++) {
       const [x, y] = center(c), w = water.at(x, y);
-      cost[c] = 1 + noise(x * 2.1 + 3, y * 2.1 + 8) * 1.4 + (w < -2.4 ? 80 : w < 0 ? 14 : w < 1 ? 4 : 0);
+      cost[c] = 1 + noise(x * 2.1 + 3, y * 2.1 + 8) * 1.4 + (w < -2.4 ? 80 : w < 0 ? 14 : w < 1 ? 4 : 0) + (inland(x, y) < 0.7 ? 300 : inland(x, y) < 2 ? 20 : 0);
     }
     for (const h of houses) for (let c = 0; c < n * n; c++) {
       const [x, y] = center(c);
@@ -131,7 +167,7 @@ export function terrain(seed, half) {
     fine.forEach((p, i) => {
       const w = water.at(...p);
       if (w < 0.25) { if (from < 0) { from = i; deepest = 0; } deepest = Math.min(deepest, w); return; }
-      if (from > 0 && deepest < -0.4) bridges.push({ a: fine[from - 1], b: p });
+      if (from > 0 && deepest < -0.05) bridges.push({ a: fine[from - 1], b: p });
       from = -1;
     });
   }
@@ -165,10 +201,10 @@ export function terrain(seed, half) {
     return null;
   }
 
-  /** Beide Felder verschränkt für die Grafikkarte: Wasser, Weg, Wasser, Weg ... */
+  /** Alle Felder verschränkt für die Grafikkarte: Wasser, Weg, Küste, Steilheit. */
   function pack() {
-    const data = new Float32Array(water.v.length * 2);
-    for (let i = 0; i < water.v.length; i++) { data[i * 2] = water.v[i]; data[i * 2 + 1] = path.v[i]; }
+    const data = new Float32Array(water.v.length * 4);
+    [water, path, coast, steep].forEach(({ v }, k) => { for (let i = 0; i < v.length; i++) data[i * 4 + k] = v[i]; });
     return { n: water.n, off: water.off, data };
   }
 
@@ -176,6 +212,10 @@ export function terrain(seed, half) {
     get grid() { return pack(); },
     water: (x, y) => water.at(x, y),
     path: (x, y) => path.at(x, y),
+    coast: (x, y) => coast.at(x, y), // Abstand zum Meer
+    steep: (x, y) => steep.at(x, y),
+    height: (x, y) => coastHeight(coast.at(x, y), steep.at(x, y)),
+    inland,
     flow: turn(down, 0), river, lake: { x: lake[0], y: lake[1], size }, bridges, connect, route,
   };
 }

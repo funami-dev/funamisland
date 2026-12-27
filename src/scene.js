@@ -3,7 +3,6 @@
 import { Stream } from './stream.js';
 
 export const LAYOUT = {
-  ground: [['o', 3, 'f32'], ['e1', 3, 'f32'], ['e2', 3, 'f32'], ['n', 3, 'f32'], ['kind', 2, 'f32']],
   quad: [['o', 3, 'f32'], ['e1', 3, 'f32'], ['e2', 3, 'f32'], ['n', 3, 'f32'], ['rect', 4, 'f32']],
   ball: [['ball', 4, 'f32'], ['paint', 3, 'f32'], ['move', 2, 'f32']],
   leaf: [['pos', 3, 'f32'], ['normal', 3, 'i8n'], ['amb', 1, 'u8n'], ['stamp', 1, 'u8'], ['move', 3, 'u8n']],
@@ -14,8 +13,6 @@ export const LAYOUT = {
 };
 /** Oberflächen von Kugeln. */
 export const PLAIN = 0, BARK = 1, ROCK = 2, CORE = 3;
-/** Arten von Bodenflächen. */
-export const TOP = 0, SIDE = 1, FALL = 2;
 
 export const ATLAS_W = 2048;
 
@@ -66,7 +63,7 @@ const level = (v) => Math.round(Math.max(0, Math.min(1, v * 0.8 + 0.2)) * 255);
 export class Scene {
   /** fields: Felder als { x, y, r, h, low, objects }. Jedes Feld lässt sich einzeln ausblenden. */
   constructor(fields) {
-    for (const name of ['ground', 'quad', 'ball', 'leaf', 'blade']) this[name] = new Stream(LAYOUT[name]);
+    for (const name of ['quad', 'ball', 'leaf', 'blade']) this[name] = new Stream(LAYOUT[name]);
     this.atlas = new Atlas();
     this.groups = fields.map((field) => {
       const start = this.counts();
@@ -74,10 +71,7 @@ export class Scene {
       return { ...field, start, end: this.counts() };
     });
   }
-  counts() { return { ground: this.ground.count, quad: this.quad.count, ball: this.ball.count, leaf: this.leaf.count, blade: this.blade.count }; }
-
-  /** Bodenfläche: Ursprung, zwei Kanten, Normale; die Farbe berechnet der Shader aus dem Gelände. */
-  addGround(o, e1, e2, n, kind, shift = 0) { this.ground.push(...o, ...e1, ...e2, ...n, kind, shift); }
+  counts() { return { quad: this.quad.count, ball: this.ball.count, leaf: this.leaf.count, blade: this.blade.count }; }
 
   /**
    * Ebene Fläche mit Ursprung o, Kanten e1 und e2 und Normale n.

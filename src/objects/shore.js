@@ -11,8 +11,15 @@ export function rock({ x = 0, y = 0, z = 0, size = 0.4, seed = 1 } = {}) {
     const a = rand() * 6.28, r = size * (0.4 + rand() * 0.3);
     return [x + Math.cos(a) * size * 0.9, y + Math.sin(a) * size * 0.9, z + r * 0.2, r];
   })];
+  if (size > 0.45) { // große Felsen ragen auf und haben mehr Schultern
+    lumps.push([x, y, z + size * 0.9, size * 0.72]);
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2.1 + rand() * 1.2, q = size * 0.75, r = size * (0.5 + rand() * 0.25);
+      lumps.push([x + Math.cos(a) * q, y + Math.sin(a) * q, z + size * rand() * 0.6, r]);
+    }
+  }
   return {
-    x, y, r: size * 2, h: size + 0.2, kind: 'rock',
+    x, y, r: size * 2, h: size * 2.2 + 0.2, kind: 'rock',
     build(b) { for (const [px, py, pz, r] of lumps) b.addBall(px, py, pz, r, RAMP.stone, 0.2, ROCK, 0, seed); },
   };
 }

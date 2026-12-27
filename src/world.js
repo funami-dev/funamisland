@@ -8,17 +8,17 @@ import { villager } from './objects/villager.js';
 import { ducks } from './objects/ducks.js';
 import { fireflies } from './objects/fireflies.js';
 import { lilies, rock } from './objects/shore.js';
-import { terrain, WATER_DEPTH } from './terrain.js';
+import { SEA, terrain, WATER_DEPTH } from './terrain.js';
 import { noise, rng } from './noise.js';
 
 export const FIELDS = 9; // Felder je Kante
 export const FIELD = 12; // Kacheln je Feld
-export const HALF = FIELDS * FIELD / 2; // Weltrand ab Mitte
+export const HALF = FIELDS * FIELD / 2; // Rand der Felder ab Mitte, die Insel liegt darin
 
 /**
  * Feldarten: beschreiben ein Feld, Koordinaten relativ zur Feldmitte.
  * trees und houses stehen fest; grove ist die Anzahl zufällig verteilter Bäume.
- * Was im Wasser oder auf einem Weg landen würde, fällt weg.
+ * Was im Wasser, an der Küste oder auf einem Weg landen würde, fällt weg.
  */
 const KINDS = {
   /** Das erste Haus mit seinem Baum, immer in der Mitte der Welt. */
@@ -51,11 +51,11 @@ function randomHouse(r, x, y, floors) {
   };
 }
 
-/** Am Weltrand zeigt die Tür nach innen, zur Kante hin wäre kein Platz für einen Weg. */
-function doorInward(h) {
-  const near = HALF - 5.5;
-  const flip = { east: h.x > near && 'west', west: h.x < -near && 'east', south: h.y > near && 'north', north: h.y < -near && 'south' }[h.front];
-  return flip ? { ...h, front: flip } : h;
+const BEHIND = { north: 'south', south: 'north', east: 'west', west: 'east' };
+/** Baut ein Haus; liegt vor der Tür schon die Küste, zeigt sie zur anderen Seite. */
+function settle(plan, land) {
+  const h = house(plan), [x, y] = [0, 1].map((k) => h.door[k] + h.out[k] * 2);
+  return land.inland(x, y) > 2 ? h : house({ ...plan, front: BEHIND[plan.front] });
 }
 
 /** Bäume mit Abstand zueinander, zu Häusern, Wasser und Wegen verteilen. */
@@ -66,7 +66,7 @@ function scatter(r, count, houses, land, fx, fy) {
     const t = { x: r.span(-4.8, 4.8), y: r.span(-4.8, 4.8), size: r.pick([0.7, 0.85, 1, 1.15]), seed: r.int(11, 14) };
     const free = list.every((o) => Math.hypot(o.x - t.x, o.y - t.y) > 1.5 * (o.size + t.size))
       && houses.every((h) => Math.hypot(Math.max(0, Math.abs(h.x - t.x) - h.w / 2), Math.max(0, Math.abs(h.y - t.y) - h.d / 2)) > 1.7 * t.size);
-    if (free && land.water(fx + t.x, fy + t.y) > 0.5 * t.size + 0.3 && land.path(fx + t.x, fy + t.y) > 0.6 * t.size + 0.1) list.push(t);
+    if (free && land.inland(fx + t.x, fy + t.y) > t.size && land.water(fx + t.x, fy + t.y) > 0.5 * t.size + 0.3 && land.path(fx + t.x, fy + t.y) > 0.6 * t.size + 0.1) list.push(t);
   }
   return list;
 }
@@ -85,31 +85,44 @@ function chooseKind(r, col, row, shift) {
 export function generate(seed) {
   const half = (FIELDS - 1) / 2, shift = rng(seed)() * 32, land = terrain(seed, HALF), fields = [];
 
-  // 1. Felder auswürfeln und Häuser setzen, nur auf trockenem Grund
+  // 1. Felder auswürfeln und Häuser setzen, nur auf trockenem Grund mit Platz bis zur Küste
   for (let row = -half; row <= half; row++) for (let col = -half; col <= half; col++) {
     const r = dice(seed * 1009 + (row + half) * FIELDS + col + half);
     const x = col * FIELD, y = row * FIELD;
     const plan = KINDS[chooseKind(r, col, row, shift)](r);
-    const plans = (plan.houses ?? []).filter((h) => land.water(x + h.x, y + h.y) > Math.hypot(h.w, h.d) / 2 + 0.6);
-    const edges = [row === half && 'south', row === -half && 'north', col === half && 'east', col === -half && 'west'].filter(Boolean);
-    fields.push({ r, x, y, edges, plan, plans, houses: plans.map((h) => house(doorInward({ ...h, x: h.x + x, y: h.y + y }))) });
+    const plans = (plan.houses ?? []).filter((h) => {
+      const reach = Math.hypot(h.w, h.d) / 2;
+      return land.water(x + h.x, y + h.y) > reach + 0.6 && land.inland(x + h.x, y + h.y) > reach + 2;
+    });
+    fields.push({ r, x, y, plan, plans, houses: plans.map((h) => settle({ ...h, x: h.x + x, y: h.y + y }, land)) });
   }
 
   // 2. Wege von Tür zu Tür, erst danach Bäume in die Lücken
   land.connect(fields.flatMap((f) => f.houses), fields.flatMap((f) => (f.plan.trees ?? []).map((t) => ({ x: t.x + f.x, y: t.y + f.y }))));
   const objects = land.bridges.map(bridge);
-  for (const { r, x, y, edges, plan, plans, houses } of fields) {
+  for (const { r, x, y, plan, plans, houses } of fields) {
     const trees = [...(plan.trees ?? []), ...scatter(r, plan.grove ?? 0, plans, land, x, y)];
-    objects.push(grass({ x, y, w: FIELD, d: FIELD, flowers: plan.flowers, edges, land, seed: r.int(1, 1e6) }));
+    objects.push(grass({ x, y, w: FIELD, d: FIELD, flowers: plan.flowers, land, seed: r.int(1, 1e6) }));
     objects.push(...trees.map((t) => tree({ ...t, x: t.x + x, y: t.y + y })), ...houses);
   }
 
-  // 3. Felsen am Fluss, Seerosen auf dem See
+  // 3. Felsen an Fluss, Quelle und Küste, Seerosen auf dem See
   const r = dice(seed * 7 + 3);
   for (const [x, y] of land.river) {
     const px = x + r.span(-2.4, 2.4), py = y + r.span(-2.4, 2.4), w = land.water(px, py), size = r.span(0.2, 0.5);
-    const free = Math.max(Math.abs(px), Math.abs(py)) < HALF - 1 && land.path(px, py) > 1.4;
+    const free = land.inland(px, py) > 0.6 && land.path(px, py) > 1.4;
     if (r.next() < 0.4 && free && w > -1 && w < 0.6) objects.push(rock({ x: px, y: py, z: w < 0 ? -WATER_DEPTH : 0, size, seed: r.int(1, 999) }));
+  }
+  const [sx, sy] = land.river[0];
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.26 + r.span(0, 0.6), px = sx + Math.cos(a) * 1.1, py = sy + Math.sin(a) * 1.1;
+    if (land.water(px, py) > -0.6 && land.path(px, py) > 0.8) objects.push(rock({ x: px, y: py, size: r.span(0.3, 0.6), seed: r.int(1, 999) }));
+  }
+  for (let i = 0, set = 0; i < 4000 && set < 70; i++) { // vor Klippen viele und große, am Strand wenige
+    const x = r.span(-HALF, HALF), y = r.span(-HALF, HALF), d = land.coast(x, y), steep = land.steep(x, y);
+    if (d < -3.5 || d > 2 || (steep > 0.5 && d > 0) || land.water(x, y) < 1.5 || r.next() > 0.12 + steep * 0.88) continue;
+    objects.push(rock({ x, y, z: Math.max(-SEA, land.height(x, y)), size: r.span(0.25, 0.4 + steep * 0.6), seed: r.int(1, 999) }));
+    set++;
   }
   for (let i = 0; i < 16; i++) {
     const a = r.span(0, 6.28), q = r.span(0.3, 1) * land.lake.size, x = land.lake.x + Math.cos(a) * q, y = land.lake.y + Math.sin(a) * q;
@@ -133,7 +146,7 @@ export function generate(seed) {
   for (let i = 0; i < 260; i++) { // Glühwürmchen mögen Ufer und Waldränder, keine Wege
     const x = life.span(-HALF + 3, HALF - 3), y = life.span(-HALF + 3, HALF - 3), w = land.water(x, y);
     const shady = objects.some((o) => o.kind === 'tree' && Math.hypot(o.x - x, o.y - y) < 3.5);
-    if (w > 0.3 && land.path(x, y) > 1 && (w < 3 || (shady && life.next() < 0.45))) objects.push(fireflies({ x, y, count: life.int(5, 8), seed: life.int(1, 1e6) }));
+    if (w > 0.3 && land.inland(x, y) > 0.5 && land.path(x, y) > 1 && (w < 3 || (shady && life.next() < 0.45))) objects.push(fireflies({ x, y, count: life.int(5, 8), seed: life.int(1, 1e6) }));
   }
   return { objects, land, fields: group(objects) };
 }

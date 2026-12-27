@@ -97,12 +97,12 @@ export class Gpu extends Camera {
   load(scene, land) {
     const { gl } = this;
     this.groups = scene.groups;
-    for (const name of ['ground', 'quad', 'ball', 'leaf', 'blade']) {
+    for (const name of ['quad', 'ball', 'leaf', 'blade']) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[name]);
       gl.bufferData(gl.ARRAY_BUFFER, scene[name].data, gl.STATIC_DRAW);
     }
     this.texture('atlasTex', ATLAS_W, scene.atlas.height, 'RGBA8', 'RGBA', 'UNSIGNED_BYTE', scene.atlas.data);
-    this.texture('landTex', land.grid.n, land.grid.n, 'RG32F', 'RG', 'FLOAT', land.grid.data);
+    this.texture('landTex', land.grid.n, land.grid.n, 'RGBA32F', 'RGBA', 'FLOAT', land.grid.data);
     this.landOff = land.grid.off;
     this.flow = land.flow;
     this.staleShade = true;
@@ -171,6 +171,15 @@ export class Gpu extends Camera {
     this.draw(kind, kind, first, end - first);
   }
 
+  /** Lässt einen Shader über das ganze Bild laufen. */
+  fill(program) {
+    const { gl } = this;
+    this.use(program);
+    for (const at of this.enabled ?? []) gl.disableVertexAttribArray(at);
+    this.enabled = null;
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
   drawLive(program, kind) {
     const stream = this.live[kind];
     if (!stream.count) return;
@@ -182,7 +191,7 @@ export class Gpu extends Camera {
     const { gl, w, h } = this;
     this.values = {
       R: this.R, U: this.U, F: this.F, sun: this.sun, origin: [this.cx, this.cy], size: [w, h], time, travel, wind,
-      hour: this.hour, landOff: this.landOff, flow: this.flow, power: this.colors.sun, skyTop: this.colors.top, skyLow: this.colors.low,
+      hour: this.hour, landOff: this.landOff, flow: this.flow, power: this.colors.sun,
     };
     for (const name of LIVE) {
       if (!this.live[name].count) continue;
@@ -215,7 +224,7 @@ export class Gpu extends Camera {
     this.drawGroups('QUAD', 'quad', seen);
     this.drawGroups('BALL', 'ball', seen);
     this.drawGroups('LEAF', 'leaf', seen);
-    this.drawGroups('GROUND', 'ground', seen);
+    this.fill('GROUND');
     this.drawGroups('BLADE', 'blade', seen);
     this.drawLive('BALL', 'ball');
     this.drawLive('DOT', 'dot');
@@ -231,9 +240,6 @@ export class Gpu extends Camera {
 
     // 4. Farbe
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.use('COMPOSE');
-    for (const at of this.enabled ?? []) gl.disableVertexAttribArray(at);
-    this.enabled = null;
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.fill('COMPOSE');
   }
 }

@@ -17,7 +17,7 @@ Ein Klick auf die Karte springt an die Stelle.
 
 ## Welt
 
-Die Welt besteht aus 9 × 9 Feldern zu je 12 × 12 Kacheln. `generate(seed)` in `src/world.js` würfelt sie,
+Die Welt ist eine Insel im Meer, angelegt auf 9 × 9 Feldern zu je 12 × 12 Kacheln. `generate(seed)` in `src/world.js` würfelt sie,
 derselbe Startwert ergibt immer dieselbe Welt. Der Browser merkt sich den letzten Startwert.
 
 Feldarten stehen in `KINDS`: `wiese`, `hain`, `wald`, `hof`, `dorf` und `start` (das Mittelfeld mit dem ersten
@@ -30,13 +30,22 @@ allee: (r) => ({ flowers: 0.2, trees: [{ x: -3, y: 0, seed: 11 }, { x: 3, y: 0, 
 
 `x` zeigt nach Osten, `y` nach Süden, eine Einheit ist eine Kachel (32 × 16 Pixel).
 
+## Küste
+
+`land.coast(x, y)` ist der Abstand zur Wasserlinie, `land.steep(x, y)` sagt, ob dort Strand (0) oder Klippe (1)
+ist, `land.height(x, y)` liefert die Höhe zwischen Wiese (0) und Meer (`-SEA`). Gebaut wird nur auf ebenem Land:
+`land.inland(x, y)` muss dafür größer als der Platzbedarf sein. Höhe und Breite der Küste stehen als `SEA`,
+`BEACH` und `CLIFF` in `src/terrain.js`.
+
 ## Fluss, See und Wege
 
 `src/terrain.js` legt das Gelände als Abstandsfelder an: `land.water(x, y)` und `land.path(x, y)` sind negativ
 im Wasser oder auf dem Weg und geben sonst den Abstand zum Rand in Kacheln an. Neue Objekte können damit
 prüfen, ob ihr Platz frei ist.
 
-Reihenfolge beim Würfeln: Fluss und See, Häuser auf trockenem Grund, Wege von jeder Haustür zum Wegenetz
+Der Fluss entspringt auf der Insel und fällt an einer Klippe ins Meer.
+
+Reihenfolge beim Würfeln: Küste, Fluss und See, Häuser auf trockenem Grund, Wege von jeder Haustür zum Wegenetz
 (kürzester Weg nach Dijkstra), Brücken an den Querungen, danach Bäume, Felsen und Seerosen in die Lücken.
 
 Wellen, Uferschaum, Spiegelung und Wasserfall berechnet der Shader `COMPOSE` in `src/shaders.js`.
@@ -67,7 +76,7 @@ und den Methoden zurückgibt, die es braucht:
 | `lampsLive(env)` | nachts jedes Bild | bewegte Lampen, Format wie `lamps` |
 
 In `build(b)` stehen `b.addQuad()` (Fläche, einfarbig oder mit Bild aus einer Funktion), `b.addBall()`,
-`b.addLeaf()`, `b.addBlade()` und `b.addGround()` bereit, beschrieben in `src/scene.js`. Flächen und Kugeln
+`b.addLeaf()` und `b.addBlade()` bereit, beschrieben in `src/scene.js`. Flächen und Kugeln
 werfen ihren Schatten von selbst.
 
 `env` enthält `time`, `travel` (Weg des Windes), `wind` (0 bis 1),

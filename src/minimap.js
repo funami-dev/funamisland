@@ -2,7 +2,7 @@
 import { noise } from './noise.js';
 import { HALF } from './world.js';
 
-const COLORS = { grass: [102, 159, 72], meadow: [148, 163, 76], tree: [27, 79, 73], house: [216, 124, 80], water: [63, 146, 173], path: [205, 177, 130], bridge: [125, 85, 67] };
+const COLORS = { grass: [102, 159, 72], meadow: [148, 163, 76], tree: [27, 79, 73], house: [216, 124, 80], sea: [32, 106, 151], shallow: [70, 170, 185], sand: [234, 210, 154], cliff: [143, 122, 108], water: [63, 146, 173], path: [205, 177, 130], bridge: [125, 85, 67] };
 
 export function minimap(canvas, onPick) {
   const ctx = canvas.getContext('2d'), { width: w, height: h } = canvas;
@@ -14,7 +14,9 @@ export function minimap(canvas, onPick) {
     const dot = (x, y, c) => { if (x >= 0 && y >= 0 && x < w && y < h) img.data.set([...c, 255], (y * w + x) * 4); };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const [wx, wy] = toWorld(g, x + 0.5, y + 0.5);
-      if (Math.abs(wx) > HALF || Math.abs(wy) > HALF) continue;
+      const d = Math.max(Math.abs(wx), Math.abs(wy)) > HALF + 6 ? -9 : land.coast(wx, wy);
+      if (d < 0) { dot(x, y, d > -2.5 ? COLORS.shallow : COLORS.sea); continue; }
+      if (land.inland(wx, wy) < 0) { dot(x, y, land.steep(wx, wy) > 0.5 ? COLORS.cliff : COLORS.sand); continue; }
       if (land.water(wx, wy) < 0) { dot(x, y, COLORS.water); continue; }
       if (land.path(wx, wy) < 0.25) { dot(x, y, COLORS.path); continue; }
       dot(x, y, noise(wx * 0.9 + 17, wy * 0.9 + 5) > 0.64 ? COLORS.meadow : COLORS.grass);
