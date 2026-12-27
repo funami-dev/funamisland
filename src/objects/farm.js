@@ -115,15 +115,20 @@ export function acre({ x = 0, y = 0, w = 6, d = 5, crop = 'wheat', seed = 1 } = 
 /** Koppelzaun um ein Rechteck; gate ist die Seite mit der Lücke. */
 export function fence({ x = 0, y = 0, w = 6, d = 5, gate = 'north' } = {}) {
   const f = frame(x, y);
+  const sides = Object.entries(DIRS).map(([side, [ox, oy]]) => {
+    const len = ox ? d : w, posts = Math.round(len / 0.95), dir = ox ? [0, 1] : [1, 0], o = [ox * w / 2 - dir[0] * len / 2, oy * d / 2 - dir[1] * len / 2];
+    return { ox, oy, len, posts, dir, o, gap: side === gate ? posts >> 1 : -1 };
+  });
   return {
     x, y, r: Math.hypot(w, d) / 2, h: 0.9, kind: 'fence',
+    /** Strecken [x1, y1, x2, y2] mit Latten, für die Lauffläche. */
+    rails: sides.flatMap(({ len, posts, dir, o, gap }) => Array.from({ length: posts }, (_, i) => i).filter((i) => i !== gap).map((i) => [0, 1].flatMap((k) => { const t = (i + k) / posts * len; return [x + o[0] + dir[0] * t, y + o[1] + dir[1] * t]; }))),
     build(b) {
-      for (const [side, [ox, oy]] of Object.entries(DIRS)) {
-        const len = ox ? d : w, posts = Math.round(len / 0.95), dir = ox ? [0, 1] : [1, 0], o = [ox * w / 2 - dir[0] * len / 2, oy * d / 2 - dir[1] * len / 2], mid = posts >> 1;
+      for (const { ox, oy, len, posts, dir, o, gap } of sides) {
         for (let i = 0; i <= posts; i++) {
           const t = i / posts * len, p = [o[0] + dir[0] * t, o[1] + dir[1] * t];
           if (!(ox && (i === 0 || i === posts))) box(b, f, [p[0] - 0.05, p[1] - 0.05, 0], [0.1, 0.1, 0.62], [RAMP.bark, 0.3]);
-          if (i === posts || (side === gate && i === mid)) continue;
+          if (i === posts || i === gap) continue;
           for (const z of [0.22, 0.44]) for (const k of [1, -1]) quad(b, f, [...p, z], [dir[0] * len / posts, dir[1] * len / posts, 0], [0, 0, 0.09], [ox * k, oy * k, 0], [RAMP.bark, 0.38]);
         }
       }

@@ -52,6 +52,9 @@ function rgb(hex) {
 }
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
+/** Farbe [r, g, b] einer Rampe bei gegebener Helligkeit (0 bis 1), ohne Tageszeit. */
+export function tone(ramp, value) { return colors[ramp][Math.max(0, Math.min(LENGTHS[ramp] - 1, Math.floor(value * LENGTHS[ramp])))]; }
+
 // Tageszeiten: Tönung der Schatten und Lichter, Kraft der Lichtquelle.
 const TIMES = [
   { h: 0,    dark: [.42, .5, .85],   light: [.5, .62, .95], sun: .7 },

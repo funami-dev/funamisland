@@ -4,6 +4,10 @@ import { grade } from './palette.js';
 import { sunDirection } from './env.js';
 import { generate, HALF } from './world.js';
 import { createSky, forecast, WEATHER } from './weather.js';
+import { walkable } from './walk.js';
+import { player } from './objects/player.js';
+import { cleanLook, randomLook } from './look.js';
+import { builder } from './builder.js';
 import { minimap } from './minimap.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,10 +20,11 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const KEY_SPEED = 260; // Bildpixel pro Sekunde
-const STORE = 'funamisland.seed';
+const STORE = 'funamisland.seed', LOOK = 'funamisland.figur';
+const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
+const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
-const state = { turn: 0, hour: 15.5, wind: calm.matches ? 0 : 0.6, zoom: 0, x: 0, y: 0, seed: 0, day: 0, running: !calm.matches, weather: 'auto' };
+const state = { turn: 0, hour: 15.5, wind: calm.matches ? 0 : 0.6, zoom: 0, x: 0, y: 0, seed: 0, day: 0, follow: true, look: null, me: null, running: !calm.matches, weather: 'auto' };
 const HOURS = 24 / (8 * 60); // Stunden pro Sekunde, ein Tag dauert acht Minuten
 const sky = createSky();
 let kind = 'klar', shone = {}, force = 0; // aktuelle Wetterlage, zuletzt gesetztes Licht, tatsächliche Windstärke
@@ -27,7 +32,9 @@ let angle = 0, from = 0, turnStart = -1; // in Vierteldrehungen
 let scale = 1, midX = 0, midY = 0;
 let world = [], land, scene, lamps = [], relit = true;
 let time = 0, travel = 0, last = 0, moved = 0;
-const drawMap = minimap($('map'), (x, y) => { moveTo(x, y); });
+let me, map, drift = [0, 0, 0], rise = 0; // eigene Figur, Lauffläche, Rückstand der Kamera hinter der Figur, Höhe der Bildmitte
+const drawMap = minimap($('map'), (x, y) => { roam(); moveTo(x, y); });
+const studio = builder($('studio'), () => calm.matches, { onChange: (look) => me.dress(look), onDone: (look) => { me.dress(look); state.look = look; remember(LOOK, JSON.stringify(look)); canvas.focus(); } });
 
 function resize() {
   const dpr = devicePixelRatio || 1, dw = Math.round(innerWidth * dpr), dh = Math.round(innerHeight * dpr);
@@ -55,11 +62,14 @@ function relight() {
 function build(seed) {
   state.seed = seed;
   const made = generate(seed);
-  ({ objects: world, land } = made);
+  land = made.land;
+  map = walkable(made.objects, land, made.gate);
+  me = player(state.look, map, state.me ?? made.gate);
+  world = [...made.objects, me];
   scene = new Scene(made.fields);
   g.load(scene, land);
   relit = true;
-  try { localStorage.setItem(STORE, seed); } catch { /* ohne Speicher gibt es beim nächsten Besuch eine neue Welt */ }
+  remember(STORE, seed);
 }
 
 function rotate(step) {
@@ -71,6 +81,16 @@ function rotate(step) {
 
 const clamp = (v) => Math.max(-HALF, Math.min(HALF, v));
 function moveTo(x, y) { state.x = clamp(x); state.y = clamp(y); moved = performance.now(); }
+/** Löst die Kamera von der Figur, um sich umzusehen. */
+function roam() { if (state.follow) { state.follow = false; showState(); } }
+/** Kamera wieder zur Figur, sie gleitet dorthin. */
+function follow() { if (state.follow) return; drift = [state.x - me.x, state.y - me.y, rise - me.z]; state.follow = true; showState(); }
+function moveCamera(dt) {
+  const k = calm.matches ? 0 : Math.exp(-dt * 7);
+  if (!state.follow) { rise *= k; return; }
+  drift = drift.map((v) => (Math.abs(v * k) < 0.02 ? 0 : v * k));
+  state.x = me.x + drift[0]; state.y = me.y + drift[1]; rise = me.z + drift[2];
+}
 /** Verschiebt den Ausschnitt um Bildpixel. */
 function pan(dx, dy) {
   const [x, y] = g.ground(dx, dy);
@@ -88,7 +108,7 @@ function draw(now) {
   for (const o of world) o.update?.(env);
   const night = state.hour > 19 || state.hour < 6;
   if (g.angle !== angle * Math.PI / 2) g.setAngle(angle * Math.PI / 2);
-  g.aim(state.x, state.y, midX, midY);
+  g.aim(state.x, state.y, midX, midY + rise * RISE);
   g.begin();
   for (const l of lamps) g.lamp(l);
   for (const o of world) {
@@ -98,7 +118,11 @@ function draw(now) {
     if (night) o.lampsLive?.(env).forEach((l) => g.lamp(l));
   }
   g.render(env);
-  drawMap(g, world, land, midX, midY, state);
+  drawMap(g, world, land, midX, midY, state, me);
+  g.project(me.x, me.y, me.z); // Namensschild
+  const k = scale / (devicePixelRatio || 1), tag = $('tag');
+  tag.style.translate = `calc(${Math.round(g.px) * k}px - 50%) calc(${(Math.round(g.py) - (sky.rain > 0.3 ? 23 : 20)) * k}px - 100%)`;
+  if (tag.textContent !== me.look.name) tag.textContent = me.look.name;
 }
 
 /** Führt den Himmel an die gewählte oder vorhergesagte Lage heran; Sturm frischt den Wind auf. */
@@ -108,10 +132,11 @@ function setWeather(dt) {
   force = calm.matches ? state.wind : state.wind + (1 - state.wind) * sky.storm * 0.9;
 }
 
+const RISE = g.S * Math.sqrt(3) / 2; // Bildpixel je Höheneinheit
 const held = new Set();
 function loop(now) {
   requestAnimationFrame(loop);
-  const busy = held.size || turnStart >= 0 || now - moved < 300;
+  const busy = me.moving || held.size || turnStart >= 0 || now - moved < 300;
   if (lost || now - last < (busy ? FRAME : FRAME_IDLE) - 2) return;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -124,10 +149,13 @@ function loop(now) {
   travel += dt * (0.4 + force * 3.2) * (force > 0 ? 1 : 0);
   if (Math.abs(state.hour - shone.hour) > 0.03 || Math.abs(sky.cover - shone.cover) > 0.015) relight();
   if (label() !== shownLabel) showState();
-  if (held.size) {
-    const x = held.has('right') - held.has('left'), y = held.has('down') - held.has('up');
-    pan(x * KEY_SPEED * dt, y * KEY_SPEED * dt * 0.7);
-  }
+  const x = held.has('right') - held.has('left'), y = held.has('down') - held.has('up');
+  if (x || y) { // Richtung im Bild, schräg entlang der Kachelkanten
+    const d = g.ground(x, y / 2), len = Math.hypot(...d);
+    me.go([d[0] / len, d[1] / len]); follow();
+  } else me.go(null);
+  me.step(dt);
+  moveCamera(dt);
   draw(now);
 }
 
@@ -147,6 +175,7 @@ function showState() {
   [...$('steps').children].forEach((el, k) => el.classList.toggle('on', k === i));
   $('hourOut').textContent = clock; $('windOut').textContent = wind; $('weather').textContent = weather;
   $('clock').setAttribute('aria-pressed', state.running); $('clock').firstElementChild.toggleAttribute('hidden', !state.running); $('clock').lastElementChild.toggleAttribute('hidden', state.running);
+  $('me').hidden = state.follow;
   $('hour').value = state.hour; $('wind').value = state.wind;
 }
 function zoom(step) { state.zoom += step; resize(); }
@@ -155,7 +184,9 @@ $('left').onclick = () => rotate(-1);
 $('right').onclick = () => rotate(1);
 $('in').onclick = () => zoom(1);
 $('out').onclick = () => zoom(-1);
-$('dice').onclick = () => { moveTo(0, 0); build(1 + Math.floor(Math.random() * 999999)); };
+$('dice').onclick = () => { state.me = null; build(1 + Math.floor(Math.random() * 999999)); drift = [0, 0, 0]; state.follow = true; showState(); };
+$('me').onclick = follow;
+$('figure').onclick = () => studio.show(me.look);
 $('hour').oninput = (e) => { state.hour = +e.target.value; relight(); showState(); };
 for (const type of ['pointerdown', 'pointerup', 'pointercancel']) $('hour').addEventListener(type, () => { dragging = type === 'pointerdown'; });
 $('clock').onclick = () => { state.running = !state.running; showState(); };
@@ -166,7 +197,7 @@ addEventListener('resize', resize);
 
 const MOVES = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down' };
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || studio.open) return;
   const key = e.key.toLowerCase(), move = MOVES[key];
   if (move) {
     if (key.startsWith('arrow') && e.target.matches?.('input')) return; // Pfeile gehören dort dem Regler
@@ -190,37 +221,54 @@ canvas.addEventListener('wheel', (e) => {
 
 // Ein Finger verschiebt, zwei Finger zoomen in ganzen Stufen
 const fingers = new Map();
-let spread = 0;
+let spread = 0, tap = null; // tap: Finger liegt noch still, das könnte ein Antippen werden
 const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  tap = fingers.size === 1 ? { x: e.clientX, y: e.clientY } : null;
   if (fingers.size === 2) spread = gap();
 });
 canvas.addEventListener('pointermove', (e) => {
   const p = fingers.get(e.pointerId);
   if (!p) return;
+  if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8) return;
+  tap = null;
   const dx = e.clientX - p.x, dy = e.clientY - p.y, k = (devicePixelRatio || 1) / scale;
   p.x = e.clientX; p.y = e.clientY;
-  if (fingers.size === 1) pan(-dx * k, -dy * k);
+  if (fingers.size === 1) roam(), pan(-dx * k, -dy * k);
   else if (fingers.size === 2) {
     const ratio = gap() / spread;
     if (ratio > 1.3 || ratio < 0.77) { zoom(ratio > 1 ? 1 : -1); spread = gap(); }
   }
 });
-for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => fingers.delete(e.pointerId));
+for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => {
+  fingers.delete(e.pointerId);
+  if (!tap || type === 'pointercancel') { tap = null; return; }
+  tap = null; // Antippen schickt die Figur los
+  const k = (devicePixelRatio || 1) / scale;
+  g.project(state.x, state.y, 0);
+  const [x, y] = g.ground(e.clientX * k - g.px, e.clientY * k - g.py);
+  me.walkTo(map.pick([state.x + x, state.y + y], g.F));
+  follow();
+});
 
 function start(saved) {
   Object.assign(state, saved);
   angle = state.turn;
-  let seed = state.seed;
-  if (!seed) try { seed = +localStorage.getItem(STORE); } catch { /* kein Speicher */ }
+  const seed = state.seed || +recall(STORE);
+  let look = state.look;
+  if (!look) try { look = JSON.parse(recall(LOOK)); } catch { /* unlesbar: neue Figur */ }
+  const known = cleanLook(look);
+  state.look = known ?? randomLook();
   build(seed || 1 + Math.floor(Math.random() * 999999));
+  if (state.follow) moveCamera(0);
   resize();
   setWeather(Infinity);
   relight();
   showState();
   requestAnimationFrame(loop);
+  if (!known) studio.show(state.look, true);
 }
 // Nimmt der Browser die Grafikkarte weg (Ruhezustand, viele Tabs), wird danach alles neu geladen
 let lost = false;
@@ -233,6 +281,6 @@ canvas.addEventListener('webglcontextrestored', () => {
 
 // Auf claude.ai bleibt die Ansicht beim Aktualisieren der Seite erhalten, sonst normaler Start.
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({ ...state }));
+hot?.snapshot?.(() => ({ ...state, me: me && [me.x, me.y] }));
 if (!g.gl) $('nogl').hidden = false;
 else if (hot?.ready) hot.ready(start); else start(hot?.data);

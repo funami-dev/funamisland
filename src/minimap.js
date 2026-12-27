@@ -45,11 +45,14 @@ export function minimap(canvas, onPick) {
   for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { grip = false; });
 
   /** Karte und Bildausschnitt zeichnen. */
-  return (g, objects, land, midX, midY, focus) => {
+  return (g, objects, land, midX, midY, focus, me) => {
     view = g;
     if (version !== g.angle || world !== objects) { paint(g, objects, land); version = g.angle; world = objects; }
     ctx.putImageData(base, 0, 0);
     const s = k / g.S, fx = w / 2 + k * (g.R[0] * focus.x + g.R[1] * focus.y), fy = h / 2 - k * (g.U[0] * focus.x + g.U[1] * focus.y);
+    const px = Math.round(w / 2 + k * (g.R[0] * me.x + g.R[1] * me.y)), py = Math.round(h / 2 - k * (g.U[0] * me.x + g.U[1] * me.y));
+    ctx.fillStyle = '#241a30'; ctx.fillRect(px - 2, py - 2, 5, 5);
+    ctx.fillStyle = '#f7d65c'; ctx.fillRect(px - 1, py - 1, 3, 3);
     ctx.strokeStyle = '#fff3c4';
     ctx.lineWidth = 1;
     ctx.strokeRect(Math.round(fx - midX * s) + 0.5, Math.round(fy - midY * s) + 0.5, Math.round(g.w * s), Math.round(g.h * s));

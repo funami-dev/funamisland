@@ -1,0 +1,141 @@
+// Wo man laufen kann: ein feines Raster aus Gelände und Hindernissen, dazu Wegsuche für Klicks.
+import { onBridge } from './objects/bridge.js';
+import { DECK } from './objects/harbor.js';
+import { SEA } from './terrain.js';
+
+const CELL = 0.2, HALF = 57, N = Math.round(HALF * 2 / CELL);
+const ROUND = { well: 0.8, stall: 0.8, table: 0.85, hay: 0.8 }; // runde Hindernisse nach Art
+const STEP_UP = 0.3; // höchste Stufe, die man nimmt
+
+/** start ist ein Punkt, von dem aus alles Begehbare erreichbar sein muss. */
+export function walkable(objects, land, start) {
+  const pier = objects.find((o) => o.kind === 'pier'), bridges = land.bridges, L = pier.length;
+  const buildings = objects.filter((o) => o.kind === 'house'), trees = objects.filter((o) => o.kind === 'tree');
+
+  /** Bretter unter den Füßen: Höhe von Brücke oder Steg, sonst null. */
+  function boards(x, y, margin = 0.12) {
+    for (const b of bridges) { const q = onBridge(b, [x, y]); if (q && Math.hypot(q[0] - x, q[1] - y) < 0.58 - margin) return q[2]; }
+    const dx = x - pier.from[0], dy = y - pier.from[1], t = dx * pier.out[0] + dy * pier.out[1], s = Math.abs(dx * pier.out[1] - dy * pier.out[0]);
+    return t > -0.1 && t < L + 1.5 - margin && s < (t < L + margin ? 0.65 : pier.head / 2) - margin ? DECK : null;
+  }
+  const height = (x, y) => boards(x, y, 0) ?? land.height(x, y);
+
+  const open = new Uint8Array(N * N), level = new Float32Array(N * N);
+  const cellOf = (x, y) => { const i = Math.floor((x + HALF) / CELL), j = Math.floor((y + HALF) / CELL); return i < 1 || j < 1 || i > N - 2 || j > N - 2 ? 0 : j * N + i; };
+  const center = (c) => [(c % N + 0.5) * CELL - HALF, (Math.floor(c / N) + 0.5) * CELL - HALF];
+  for (let c = 0; c < N * N; c++) {
+    const [x, y] = center(c), coast = land.coast(x, y);
+    if (coast < -14) continue;
+    level[c] = land.height(x, y);
+    // Zu steil sind Klippen, zu nass Meer, Fluss und See
+    open[c] = coast > 0.15 && land.water(x, y) > 0.12 && Math.abs(land.height(x + 0.2, y) - land.height(x - 0.2, y)) + Math.abs(land.height(x, y + 0.2) - land.height(x, y - 0.2)) < 0.5 ? 1 : 0;
+  }
+  const near = (x, y, r, f) => {
+    const i0 = Math.floor((x - r + HALF) / CELL), i1 = Math.ceil((x + r + HALF) / CELL), j0 = Math.floor((y - r + HALF) / CELL), j1 = Math.ceil((y + r + HALF) / CELL);
+    for (let j = Math.max(0, j0); j < Math.min(N, j1); j++) for (let i = Math.max(0, i0); i < Math.min(N, i1); i++) f(j * N + i, ...center(j * N + i));
+  };
+  for (const b of [pier, ...bridges.map((b) => ({ x: (b.a[0] + b.b[0]) / 2, y: (b.a[1] + b.b[1]) / 2, r: Math.hypot(b.a[0] - b.b[0], b.a[1] - b.b[1]) / 2 + 1 }))]) {
+    near(b.x, b.y, b.r + 1, (c, x, y) => { const z = boards(x, y); if (z !== null) { open[c] = 1; level[c] = z; } });
+  }
+  const block = (x, y, r) => near(x, y, r, (c, px, py) => { if (Math.hypot(px - x, py - y) < r) open[c] = 0; });
+  for (const o of objects) {
+    if (ROUND[o.kind]) block(o.x, o.y, ROUND[o.kind]);
+    else if (o.kind === 'tree') block(o.x, o.y, 0.1 + o.r * 0.15);
+    else if (o.kind === 'rock') block(o.x, o.y, 0.1 + o.r * 0.5);
+    else if (o.type === 'mill' || o.type === 'lighthouse') block(o.x, o.y, o.w / 2 + 0.2);
+    else if (o.kind === 'house') near(o.x, o.y, o.r + 0.5, (c, x, y) => { if (Math.abs(x - o.x) < o.w / 2 + 0.22 && Math.abs(y - o.y) < o.d / 2 + 0.22) open[c] = 0; });
+    else if (o.kind === 'fence') for (const [ax, ay, bx, by] of o.rails) for (let t = 0; t <= 1; t += 0.1) block(ax + (bx - ax) * t, ay + (by - ay) * t, 0.2);
+  }
+  const deck = (s, t) => [pier.from[0] + pier.out[1] * s + pier.out[0] * t, pier.from[1] - pier.out[0] * s + pier.out[1] * t];
+  for (const [s, t, r] of [[-1.7, L + 1, 0.4], [-1.25, L + 1.1, 0.4], [1.55, L + 0.32, 0.35]]) block(...deck(s, t), r); // Fracht
+
+  const SIDES = [-1, 1, -N, N], ALL = [...SIDES, -N - 1, -N + 1, N - 1, N + 1];
+  /** Sucht rundum die nächste Zelle, für die test gilt. */
+  function closest(from, test) {
+    const seen = new Uint8Array(N * N), queue = [from];
+    seen[from] = 1;
+    for (const c of queue) {
+      if (test(c)) return c;
+      for (const d of SIDES) { const k = c + d; if (k > N && k < N * N - N && !seen[k]) { seen[k] = 1; queue.push(k); } }
+    }
+    return from;
+  }
+  // Nur was vom Start aus zu Fuß erreichbar ist, bleibt offen
+  const home = closest(cellOf(...start), (c) => open[c]), reach = new Uint8Array(N * N), queue = [home];
+  reach[home] = 1;
+  for (const c of queue) for (const d of SIDES) { const k = c + d; if (open[k] && !reach[k] && Math.abs(level[k] - level[c]) < STEP_UP) { reach[k] = 1; queue.push(k); } }
+
+  const free = (x, y) => reach[cellOf(x, y)] === 1;
+  /** Darf man von a nach b, höchstens eine Zelle weiter? */
+  const pass = (ax, ay, bx, by) => free(bx, by) && Math.abs(level[cellOf(bx, by)] - level[cellOf(ax, ay)]) < STEP_UP;
+  const nearest = (x, y) => { if (free(x, y)) return [x, y]; const lim = HALF - 1, cl = (v) => Math.max(-lim, Math.min(lim, v)); return center(closest(cellOf(cl(x), cl(y)), (c) => reach[c])); };
+  function straight(a, b) {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(len / 0.1);
+    let p = a;
+    for (let i = 1; i <= n; i++) { const q = [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]; if (!pass(...p, ...q)) return false; p = q; }
+    return true;
+  }
+
+  /** Weg von a nach b als Knickpunkte (A*, danach begradigt). */
+  function find(a, b) {
+    const from = cellOf(...nearest(...a)), end = nearest(...b), to = cellOf(...end);
+    const cost = new Float32Array(N * N).fill(Infinity), prev = new Int32Array(N * N), heap = [], gx = to % N, gy = Math.floor(to / N);
+    const guess = (c) => { const dx = Math.abs(c % N - gx), dy = Math.abs(Math.floor(c / N) - gy); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy); };
+    const push = (f, c) => { let i = heap.length; heap.push([f, c]); while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= f) break; heap[i] = heap[p]; i = p; } heap[i] = [f, c]; };
+    const pop = () => {
+      const top = heap[0], last = heap.pop();
+      if (!heap.length) return top;
+      let i = 0;
+      for (;;) { let k = i * 2 + 1; if (k >= heap.length) break; if (k + 1 < heap.length && heap[k + 1][0] < heap[k][0]) k++; if (heap[k][0] >= last[0]) break; heap[i] = heap[k]; i = k; }
+      heap[i] = last;
+      return top;
+    };
+    cost[from] = 0; push(guess(from), from);
+    while (heap.length) {
+      const [f, c] = pop();
+      if (c === to) break;
+      if (f > cost[c] + guess(c) + 0.01) continue;
+      for (const d of ALL) {
+        const k = c + d;
+        if (!reach[k] || Math.abs(level[k] - level[c]) >= STEP_UP) continue;
+        const slant = Math.abs(d) !== 1 && Math.abs(d) !== N;
+        if (slant) { const side = Math.abs(d) === N + 1 ? Math.sign(d) : -Math.sign(d); if (!reach[c + side] || !reach[k - side]) continue; } // nicht um Ecken schneiden
+        const next = cost[c] + (slant ? 1.414 : 1);
+        if (next < cost[k] - 1e-4) { cost[k] = next; prev[k] = c; push(next + guess(k), k); }
+      }
+    }
+    if (cost[to] === Infinity) return [];
+    const cells = [end];
+    for (let c = prev[to]; c !== from && to !== from; c = prev[c]) cells.unshift(center(c));
+    const out = [];
+    let at = a, i = 0;
+    while (i < cells.length) { // so weit wie möglich geradeaus
+      let j = i;
+      for (let k = Math.min(cells.length - 1, i + 160); k > i; k -= Math.max(1, (k - i) >> 3)) if (straight(at, cells[k])) { j = k; break; }
+      out.push(at = cells[j]); i = j + 1;
+    }
+    return out;
+  }
+
+  const inside = (o, x, y, z) => z > 0 && z < o.h * 0.6 && Math.abs(x - o.x) < o.w / 2 && Math.abs(y - o.y) < o.d / 2;
+  /** Worauf zeigt ein Sehstrahl? p ist sein Punkt auf Höhe 0, F die Richtung zur Kamera. Häuser führen zur Tür. */
+  function pick(p, F) {
+    let at = p;
+    for (let z = 6; z > -SEA; z -= 0.08) {
+      at = [p[0] + F[0] / F[2] * z, p[1] + F[1] / F[2] * z];
+      const hit = buildings.find((o) => inside(o, ...at, z));
+      if (hit) return [hit.door[0] + hit.out[0] * 0.8, hit.door[1] + hit.out[1] * 0.8];
+      if (z <= height(...at)) break;
+    }
+    return at;
+  }
+  /** Steht etwas zwischen dem Punkt und der Kamera? */
+  function hidden([x, y, z], F) {
+    for (let t = 0.3; z + F[2] * t < 6; t += 0.25) { const q = [x + F[0] * t, y + F[1] * t, z + F[2] * t]; if (buildings.some((o) => inside(o, ...q))) return true; }
+    return trees.some((o) => {
+      const s = o.r / 2.4, d = [o.x - x, o.y - y, 3.5 * s - z], along = d[0] * F[0] + d[1] * F[1] + d[2] * F[2];
+      return along > 0 && Math.hypot(d[0] - F[0] * along, d[1] - F[1] * along, d[2] - F[2] * along) < 1.6 * s;
+    });
+  }
+  return { free, pass, height, nearest, find, pick, hidden };
+}

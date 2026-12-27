@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Funamisland</title>
-<meta name="claude:search" content="Isometrische Pixelwelt im Browser: eine zufällig gewürfelte Insel im Meer mit Stränden, Klippen und Felsinseln, einem Fachwerkdorf mit Marktplatz und Kirche, Bauernhöfen mit Windmühle, Äckern und Vieh, Hafen mit Steg und Segelbooten, Leuchtturm, Fluss, See und Wasserfall, belebt von Bewohnern, Möwen, Enten und Glühwürmchen, mit laufendem Tag und Nacht, Regen, Nebel und Sturm. Die Leute haben einen Tagesablauf: Markt, Feldarbeit, Fischfang, abends Gasthaus. Man verschiebt, zoomt und dreht die Welt in vier Stufen, stellt Wind, Wetter und Tageszeit ein und würfelt neue Welten. Pixel-Art mit Dithering, Schatten und Fensterlicht, ähnlich einem Aufbauspiel.">
+<meta name="claude:search" content="Isometrische Pixelwelt im Browser: eine zufällig gewürfelte Insel im Meer mit Stränden, Klippen und Felsinseln, einem Fachwerkdorf mit Marktplatz und Kirche, Bauernhöfen mit Windmühle, Äckern und Vieh, Hafen mit Steg und Segelbooten, Leuchtturm, Fluss, See und Wasserfall, belebt von Bewohnern, Möwen, Enten und Glühwürmchen, mit laufendem Tag und Nacht, Regen, Nebel und Sturm. Die Leute haben einen Tagesablauf: Markt, Feldarbeit, Fischfang, abends Gasthaus. Man gestaltet eine eigene Figur mit Frisur, Hut, Kleidung und Namen und läuft damit frei über die Insel. Man verschiebt, zoomt und dreht die Welt in vier Stufen, stellt Wind, Wetter und Tageszeit ein und würfelt neue Welten. Pixel-Art mit Dithering, Schatten und Fensterlicht, ähnlich einem Aufbauspiel.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
 <style>
@@ -30,6 +30,29 @@ input::-webkit-slider-runnable-track{height:6px;background:#63403f}
 input::-moz-range-track{height:6px;background:#63403f}
 input::-webkit-slider-thumb{appearance:none;width:14px;height:22px;margin-top:-8px;background:#f6f3e2;box-shadow:inset 0 -4px #aab4c6}
 input::-moz-range-thumb{width:14px;height:22px;border:0;border-radius:0;background:#f6f3e2}
+#tag{position:fixed;left:0;top:0;padding:1px 6px 2px;background:#241a30cc;font-size:18px;white-space:nowrap;pointer-events:none}
+#tag:empty{display:none}
+#world:focus{outline:none}
+.tools #figure{grid-column:1/3}
+.tools #me[hidden]{display:none}
+.tools #figure:has(+#me[hidden]){grid-column:1/-1}
+dialog{width:min(430px,calc(100% - 20px));max-height:calc(100dvh - 20px);padding:0;border:0;background:#241a30;color:inherit;font:inherit;box-shadow:0 -3px #402a38,0 3px #160f20,-3px 0 #402a38,3px 0 #160f20}
+dialog::backdrop{background:#160f2066}
+dialog form{padding:14px 16px 0}
+dialog h1{margin:0 0 10px;font:inherit;font-size:28px;color:#f7d65c}
+dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
+.stage{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;margin-bottom:12px}
+.stage canvas{position:static;width:117px;height:171px;background:#3f7f46;cursor:auto}
+.stage input{height:44px;margin:6px 0 10px;padding:0 10px;background:#402a38;color:inherit;font:inherit;border-radius:0;border:0;cursor:text}
+.stage input::placeholder{color:#b3a6bd}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.part{display:grid;grid-template-columns:96px 1fr;gap:8px;align-items:center;min-height:50px;border-top:2px solid #35263f}
+.stepper{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center}
+.swatches{display:flex;flex-wrap:wrap;gap:4px;padding:5px 0}
+.swatches button{width:32px;height:32px;padding:0;box-shadow:none}
+.swatches button[aria-pressed=true]{outline:3px solid #f7d65c;outline-offset:-1px}
+.go{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -16px;padding:10px 16px 14px;background:#241a30;border-top:2px solid #402a38}
+.go p{margin:0;font-size:18px;color:#c9bdd2}
 #nogl{position:fixed;inset:35% 10% auto;margin:auto;max-width:460px;padding:16px;background:#241a30;line-height:1.3}
 .maps{position:fixed;top:14px;right:14px;padding:8px;background:#241a30;box-shadow:0 -3px #402a38,0 3px #160f20,-3px 0 #402a38,3px 0 #160f20}
 #map{position:static;display:block;margin:auto;width:168px;height:92px;cursor:crosshair}
@@ -41,7 +64,8 @@ input::-moz-range-thumb{width:14px;height:22px;border:0;border-radius:0;backgrou
 </style>
 </head>
 <body>
-<canvas id="world" role="img" aria-label="Isometrische Pixelwelt: Wiesen, Wälder und Fachwerkhäuser"></canvas>
+<canvas id="world" role="img" tabindex="-1" aria-label="Isometrische Pixelwelt mit deiner Figur. Laufen mit den Pfeiltasten oder W, A, S, D, oder ein Ziel antippen."></canvas>
+<div id="tag" aria-hidden="true"></div>
 <p id="nogl" hidden>Dein Browser unterstützt WebGL 2 nicht oder hat es abgeschaltet. Bitte aktualisiere ihn oder schalte die Hardwarebeschleunigung ein.</p>
 <div class="maps">
   <canvas id="map" width="168" height="92" role="img" aria-label="Übersichtskarte, Antippen springt an die Stelle"></canvas>
@@ -51,6 +75,8 @@ input::-moz-range-thumb{width:14px;height:22px;border:0;border-radius:0;backgrou
     <button id="dice">Neue Welt</button>
     <button id="clock" aria-label="Zeit läuft"><svg width="16" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 1h4v14H2zM10 1h4v14h-4z"/></svg><svg width="16" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 0h3v16H3zM6 2h3v12H6zM9 5h3v6H9zM12 7h2v2h-2z"/></svg></button>
     <button id="weather" title="Wetter wechseln"></button>
+    <button id="figure">Figur</button>
+    <button id="me" hidden>Zu mir</button>
   </div>
 </div>
 <div class="bar" id="bar">
@@ -62,6 +88,20 @@ input::-moz-range-thumb{width:14px;height:22px;border:0;border-radius:0;backgrou
   <label><span>Wind <output id="windOut" for="wind"></output></span><input id="wind" type="range" min="0" max="1" step="0.05"></label>
   <label><span>Tageszeit <output id="hourOut" for="hour"></output></span><input id="hour" type="range" min="0" max="24" step="0.25"></label>
 </div>
+<dialog id="studio" aria-labelledby="studioTitle">
+  <form method="dialog">
+    <h1 id="studioTitle">Deine Figur</h1>
+    <div class="stage">
+      <canvas data-preview width="13" height="19" role="img" aria-label="Vorschau deiner Figur"></canvas>
+      <div>
+        <label>Name<input data-name type="text" autocomplete="nickname" spellcheck="false" placeholder="Wie heißt du?"></label>
+        <div class="pair"><button type="button" data-spin>Drehen</button><button type="button" data-random>Zufall</button></div>
+      </div>
+    </div>
+    <div data-parts></div>
+    <div class="go"><p>Laufen: Ziel antippen oder W, A, S, D</p><button autofocus>Loslaufen</button></div>
+  </form>
+</dialog>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

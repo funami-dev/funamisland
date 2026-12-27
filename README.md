@@ -12,7 +12,7 @@ python3 -m http.server 8000
 
 Dann http://localhost:8000 öffnen. Der Browser braucht WebGL 2.
 
-Steuerung: Ziehen, Pfeiltasten oder `WASD` verschiebt, `Q`/`E` dreht, Mausrad, zwei Finger oder `+`/`-` zoomt.
+Steuerung: Antippen, Pfeiltasten oder `WASD` lassen die Figur laufen, Ziehen schaut sich um, `Q`/`E` dreht, Mausrad, zwei Finger oder `+`/`-` zoomt.
 Ein Klick auf die Karte springt an die Stelle.
 
 ## Welt
@@ -103,6 +103,18 @@ eingestellt hat, startet mit stehender Uhr. Die Wetterlagen stehen in `WEATHER` 
 | `storm` | hohe Wellen, auffrischender Wind, Wetterleuchten |
 
 `forecast(stunden, seed)` sagt die Lage im Modus „Auto“ voraus. Objekte lesen den aktuellen Himmel aus `env.sky`.
+
+## Spielfigur
+
+| Datei | Was |
+| --- | --- |
+| `src/look.js` | Aussehen: `PARTS` listet alles Einstellbare, `figure(look)` baut die Pixelbilder |
+| `src/builder.js` | Baukasten-Dialog, entsteht aus `PARTS` |
+| `src/walk.js` | Lauffläche: Hindernisse, Höhe, Wegsuche (`find`) und Antippen (`pick`) |
+| `src/objects/player.js` | die Figur in der Welt; `go()` läuft in eine Richtung, `walkTo()` zu einem Ziel |
+
+Ein Aussehen ist ein Objekt aus Zahlen und einem Namen. `cleanLook()` prüft es, auch wenn es von außen kommt.
+Wer etwas Neues mit einem Hindernis in die Welt stellt, trägt es in `walk.js` ein.
 
 ## Tagesablauf
 
