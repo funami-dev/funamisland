@@ -7,7 +7,7 @@ import { NOISE_N, noiseData } from './noise.js';
 import * as SHADERS from './shaders.js';
 
 const TYPES = { f32: ['FLOAT', false], u8: ['UNSIGNED_BYTE', false], i8: ['BYTE', false], u8n: ['UNSIGNED_BYTE', true], i8n: ['BYTE', true] };
-const LIVE = ['dot', 'ball', 'cast', 'lamp']; // werden in jedem Bild neu gefüllt
+const LIVE = ['dot', 'ball', 'cast', 'lamp', 'quad']; // werden in jedem Bild neu gefüllt
 
 export class Gpu extends Camera {
   live = Object.fromEntries(LIVE.map((name) => [name, new Stream(LAYOUT[name])]));
@@ -119,7 +119,12 @@ export class Gpu extends Camera {
   cast(x, y, z, r) { this.live.cast.push(x, y, z, r); }
   lamp({ p, n, r }) { this.live.lamp.push(...p, n[0], n[1], r); }
 
-  begin() { for (const name of LIVE) this.live[name].clear(); }
+  /** Bewegte Fläche; rect kommt aus image() beim Bau der Welt. */
+  quad(o, e1, e2, n, rect) { this.live.quad.push(...o, ...e1, ...e2, ...n, ...rect); }
+  /** Lichtstrahl von Punkt a nach b, einer pro Bild. */
+  shine(a, b) { this.beam = [a, b].map((p) => { this.project(...p); return [this.px, this.py, this.pc]; }); }
+
+  begin() { this.beam = null; for (const name of LIVE) this.live[name].clear(); }
 
   // --- Zeichnen ----------------------------------------------------------------------
 
@@ -192,6 +197,7 @@ export class Gpu extends Camera {
     this.values = {
       R: this.R, U: this.U, F: this.F, sun: this.sun, origin: [this.cx, this.cy], size: [w, h], time, travel, wind,
       hour: this.hour, landOff: this.landOff, flow: this.flow, power: this.colors.sun,
+      beam: this.beam ? 1 : 0, beamFrom: this.beam?.[0] ?? [0, 0, 0], beamTo: this.beam?.[1] ?? [0, 0, 0],
     };
     for (const name of LIVE) {
       if (!this.live[name].count) continue;
@@ -214,6 +220,7 @@ export class Gpu extends Camera {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     this.drawGroups('SHADOW_LEAF', 'leaf', this.groups.filter((f) => this.sees(f, true)));
     this.drawLive('SHADOW_CAST', 'cast');
+    this.drawLive('SHADOW_QUAD', 'quad');
 
     // 2. G-Buffer
     gl.viewport(0, 0, w, h);
@@ -226,6 +233,7 @@ export class Gpu extends Camera {
     this.drawGroups('LEAF', 'leaf', seen);
     this.fill('GROUND');
     this.drawGroups('BLADE', 'blade', seen);
+    this.drawLive('QUAD', 'quad');
     this.drawLive('BALL', 'ball');
     this.drawLive('DOT', 'dot');
 

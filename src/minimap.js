@@ -2,7 +2,7 @@
 import { noise } from './noise.js';
 import { HALF } from './world.js';
 
-const COLORS = { grass: [102, 159, 72], meadow: [148, 163, 76], tree: [27, 79, 73], house: [216, 124, 80], sea: [32, 106, 151], shallow: [70, 170, 185], sand: [234, 210, 154], cliff: [143, 122, 108], water: [63, 146, 173], path: [205, 177, 130], bridge: [125, 85, 67] };
+const COLORS = { grass: [102, 159, 72], meadow: [148, 163, 76], tree: [27, 79, 73], house: [216, 124, 80], sea: [32, 106, 151], shallow: [70, 170, 185], sand: [234, 210, 154], cliff: [143, 122, 108], water: [63, 146, 173], path: [205, 177, 130], acre: [210, 166, 72], pier: [125, 85, 67], bridge: [125, 85, 67] };
 
 export function minimap(canvas, onPick) {
   const ctx = canvas.getContext('2d'), { width: w, height: h } = canvas;
@@ -21,7 +21,10 @@ export function minimap(canvas, onPick) {
       if (land.path(wx, wy) < 0.25) { dot(x, y, COLORS.path); continue; }
       dot(x, y, noise(wx * 0.9 + 17, wy * 0.9 + 5) > 0.64 ? COLORS.meadow : COLORS.grass);
     }
-    for (const kind of ['tree', 'bridge', 'house']) for (const o of objects) {
+    for (const o of objects) if (o.kind === 'acre') for (let i = -o.w / 2; i <= o.w / 2; i += 0.5) for (let j = -o.d / 2; j <= o.d / 2; j += 0.5) {
+      dot(Math.round(w / 2 + k * (g.R[0] * (o.x + i) + g.R[1] * (o.y + j))), Math.round(h / 2 - k * (g.U[0] * (o.x + i) + g.U[1] * (o.y + j))), COLORS.acre);
+    }
+    for (const kind of ['tree', 'bridge', 'pier', 'house']) for (const o of objects) {
       if (o.kind !== kind) continue;
       const x = Math.round(w / 2 + k * (g.R[0] * o.x + g.R[1] * o.y)), y = Math.round(h / 2 - k * (g.U[0] * o.x + g.U[1] * o.y));
       for (const [i, j] of [[-1, 0], [0, 0], [-1, -1], [0, -1]]) dot(x + i, y + j, COLORS[kind]);

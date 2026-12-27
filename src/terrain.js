@@ -75,7 +75,7 @@ export function terrain(seed, half) {
   const angleTo = ([x, y]) => Math.atan2(y, x), rho = (x, y) => Math.cbrt(Math.abs(x) ** 3 + Math.abs(y) ** 3);
   const around = (a, b, w) => { const q = Math.atan2(Math.sin(a - b), Math.cos(a - b)) / w; return Math.exp(-(q ** 4)); };
   const mouth = angleTo(turn(down * 46, bend(down * 46))), lakeAngle = angleTo(lake);
-  const bays = (a) => 46 + 3.2 * Math.sin(a * 2 + c1) + 2.8 * Math.sin(a * 3 + c2) + 2 * Math.sin(a * 5 + c3) + 1.2 * Math.sin(a * 8 + c4);
+  const bays = (a) => 46 + 3.2 * Math.sin(a * 2 + c1) + 2.8 * Math.sin(a * 3 + c2) + 2.6 * Math.sin(a * 5 + c3) + 1.7 * Math.sin(a * 8 + c4);
   const lift = Math.max(0, rho(...lake) + size * 1.3 + 5.5 - bays(lakeAngle)); // der See braucht Land um sich
   for (let j = 0, i = 0; j < coast.n; j++) for (let k = 0; k < coast.n; k++, i++) {
     const x = k / RES - coast.off, y = j / RES - coast.off, a = Math.atan2(y, x);
@@ -86,6 +86,21 @@ export function terrain(seed, half) {
     // Rund um den See bleibt immer ein Streifen Wiese
     coast.v[i] = Math.max(coast.v[i], coastWidth(steep.v[i]) + 2 - Math.max(0, Math.hypot(x - lake[0], y - lake[1]) - size * 1.35) * 1.5);
   }
+  // Vorgelagerte Felsinseln mit Graskappe
+  const isles = [];
+  for (let i = 0; i < 400 && isles.length < 6; i++) {
+    const a = span(0, 6.28), q = span(42, 52), x = Math.cos(a) * q, y = Math.sin(a) * q, size = span(1.5, 3), d = coast.at(x, y);
+    if (d > -size - 1.6 || d < -size - 5 || isles.some((o) => Math.hypot(o.x - x, o.y - y) < o.size + size + 3) || Math.abs(Math.atan2(Math.sin(a - mouth), Math.cos(a - mouth))) < 0.16) continue;
+    isles.push({ x, y, size });
+  }
+  for (const { x: ix, y: iy, size: s } of isles) {
+    const reach = 11, cell = (v) => Math.max(0, Math.min(coast.n - 1, Math.round((v + coast.off) * RES)));
+    for (let j = cell(iy - reach); j <= cell(iy + reach); j++) for (let k = cell(ix - reach); k <= cell(ix + reach); k++) {
+      const x = k / RES - coast.off, y = j / RES - coast.off, d = s - Math.hypot(x - ix, y - iy) + (noise(x * 0.8 + 11, y * 0.8) - 0.5) * 1.6, i = j * coast.n + k;
+      if (d > coast.v[i]) { coast.v[i] = d; steep.v[i] = Math.max(steep.v[i], smoothstep(-2.5, -0.5, d)); }
+    }
+  }
+
   /** Abstand zur Kante der Wiese: positiv auf ebenem Land, negativ auf Strand, Klippe und Meer. */
   const inland = (x, y) => coast.at(x, y) - coastWidth(steep.at(x, y));
 
@@ -110,23 +125,24 @@ export function terrain(seed, half) {
   const key = (p) => `${p[0]},${p[1]}`;
   const join = (a, b) => { const k = key(a); if (!roads.has(k)) roads.set(k, []); roads.get(k).push(b); };
 
-  /** Verbindet alle Häuser; trees sind feste Bäume, um die der Weg herumführt. */
-  function connect(houses, trees) {
-    walls = houses;
+  /** Verbindet alle Häuser mit dem Marktplatz; blocks sind Flächen, um die der Weg herumführt. */
+  function connect(houses, blocks, plaza) {
+    walls = blocks;
     for (let c = 0; c < n * n; c++) {
       const [x, y] = center(c), w = water.at(x, y);
-      cost[c] = 1 + noise(x * 2.1 + 3, y * 2.1 + 8) * 1.4 + (w < -2.4 ? 80 : w < 0 ? 14 : w < 1 ? 4 : 0) + (inland(x, y) < 0.7 ? 300 : inland(x, y) < 2 ? 20 : 0);
+      cost[c] = 1 + noise(x * 2.1 + 3, y * 2.1 + 8) * 1.4 + (w < -2.4 ? 80 : w < 0 ? 14 : w < 1 ? 4 : 0) + (inland(x, y) >= 2 ? 0 : steep.at(x, y) < 0.15 && coast.at(x, y) > 1.6 ? 5 : inland(x, y) < 0.7 ? 300 : 20);
     }
-    for (const h of houses) for (let c = 0; c < n * n; c++) {
+    for (const h of blocks) for (let c = 0; c < n * n; c++) {
       const [x, y] = center(c);
-      if (Math.abs(x - h.x) < h.w / 2 + 0.7 && Math.abs(y - h.y) < h.d / 2 + 0.7) cost[c] += 40;
+      const gap = Math.max(Math.abs(x - h.x) - h.w / 2, Math.abs(y - h.y) - h.d / 2);
+      if (gap < 0.7) cost[c] += gap < 0.2 ? 500 : 25; // hindurch nie, dicht vorbei nur zur Not
     }
-    for (const t of trees) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
-      const c = cellOf(t.x + i, t.y + j), [x, y] = center(c);
-      if (Math.hypot(x - t.x, y - t.y) < 1.7) cost[c] = Math.max(cost[c], 40);
-    }
+    // Der Marktplatz: ein Rundweg um den Brunnen, an den alle Wege anschließen
+    path.stamp(plaza.x - 6, plaza.y - 6, plaza.x + 6, plaza.y + 6, (x, y) => Math.hypot(x - plaza.x, y - plaza.y) - plaza.r + 0.1);
+    const ring = Array.from({ length: 12 }, (_, i) => [plaza.x + Math.cos(i * Math.PI / 6) * 1.9, plaza.y + Math.sin(i * Math.PI / 6) * 1.9]);
+    ring.forEach((p, i) => { const q = ring[(i + 1) % 12]; join(p, q); join(q, p); if (!net.has(cellOf(...p))) net.set(cellOf(...p), p); });
     const order = [...houses].sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
-    order.forEach((h, i) => { if (i || order.length > 1) walk(h, i === 0); });
+    for (const h of order) walk(h);
   }
 
   let walls = [];
@@ -140,9 +156,8 @@ export function terrain(seed, half) {
     return [x, y];
   }
 
-  function walk({ door: [dx, dy], out: [ox, oy] }, first) {
+  function walk({ door: [dx, dy], out: [ox, oy] }) {
     const ahead = [dx + ox * 1.1, dy + oy * 1.1], startCell = cellOf(...ahead);
-    if (first) { net.set(startCell, ahead); lay([[dx, dy], ahead]); return; }
     const cells = search(startCell);
     if (!cells) return;
     if (cells.length === 1) { lay([[dx, dy], ahead, net.get(startCell)]); return; } // Tür liegt schon am Weg
@@ -216,7 +231,7 @@ export function terrain(seed, half) {
     steep: (x, y) => steep.at(x, y),
     height: (x, y) => coastHeight(coast.at(x, y), steep.at(x, y)),
     inland,
-    flow: turn(down, 0), river, lake: { x: lake[0], y: lake[1], size }, bridges, connect, route,
+    flow: turn(down, 0), river, lake: { x: lake[0], y: lake[1], size }, bridges, connect, route, isles,
   };
 }
 

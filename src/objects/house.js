@@ -1,6 +1,7 @@
 import { RAMP } from '../palette.js';
 import { hash } from '../noise.js';
 import { WIND_DIR } from '../env.js';
+import { thatch } from '../kit.js';
 
 // Wandtexturen rechnen in Bildpixeln: 16 pro Kachel waagerecht, 19.6 pro Einheit Höhe.
 const PX = 16, PZ = 19.6;
@@ -14,7 +15,7 @@ const EAVE = 0.28; // Dachüberstand
  * @param {number} o.x, o.y      Mitte in Kacheln
  * @param {number} o.w, o.d      Breite (x) und Tiefe (y) in Kacheln
  * @param {number} o.floors      Stockwerke
- * @param {'tile'|'slate'} o.roof Dachdeckung
+ * @param {'tile'|'slate'|'straw'} o.roof Dachdeckung
  * @param {'south'|'north'|'east'|'west'} o.front  Seite mit der Tür
  * @param {'x'|'y'} o.ridge      First läuft Ost-West ('x') oder Nord-Süd ('y')
  * @param {boolean} o.smoke      raucht der Schornstein?
@@ -76,7 +77,7 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
         return set(RAMP.glass, shine ? 0.42 : 0.16);
       }
       // Fensterläden und Blumenkasten
-      if (a > 5 && a < 8 && v > 8 && v < 20) return set(roof === 'tile' ? RAMP.leaf : RAMP.tile, v % 2 ? 0.3 : 0.2);
+      if (a > 5 && a < 8 && v > 8 && v < 20) return set(roof === 'slate' ? RAMP.tile : RAMP.leaf, v % 2 ? 0.3 : 0.2);
       if (a < 6 && s.name === front) {
         if (v === 7) return set(RAMP.bark, 0.2);
         if (v === 8) return hash(U, floor, s.id) < 0.45 ? set(hash(U, 3) < 0.5 ? RAMP.tile : RAMP.yellow, 0.45) : set(RAMP.grass, 0.25);
@@ -100,7 +101,9 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   const run = d / 2 + EAVE, rx = x0 - EAVE, rw = w + 2 * EAVE, nl = Math.hypot(1, slope);
   const pitches = [1, -1].map((k) => ({ k, o: [rx, 0, top + 0.06], e1: [rw, 0, 0], e2: [0, k * run, -run * slope], n: [0, k * slope / nl, 1 / nl] }));
   const rows = Math.round(run * nl * 5.5);
+  const straw = thatch(seed);
   const shingle = (k) => (u, v, out) => {
+    if (roof === 'straw') return straw(Math.floor(u * rw * PX), Math.floor(v * rows * 4), out);
     const U = Math.floor(u * rw * PX), row = Math.floor(v * rows), f = v * rows - row;
     if (U < 2 || U >= rw * PX - 2) { out.ramp = RAMP.bark; out.amb = 0.3; return; }
     if (v < 0.035) { out.ramp = RAMP[roof]; out.amb = 0.42; return; } // First
@@ -133,7 +136,7 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   const [doorX, doorY] = at(doorAt), [outX, outY] = dir(entry.n);
 
   return {
-    x, y, w: swap ? d : w, d: swap ? w : d, door: [doorX, doorY], out: [outX, outY], r: Math.hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house',
+    x, y, w: swap ? d : w, d: swap ? w : d, door: [doorX, doorY], out: [outX, outY], r: Math.hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house', type: 'house',
 
     build(g) {
       for (const s of sides) {

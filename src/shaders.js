@@ -124,7 +124,9 @@ void meadow(vec2 p, vec4 l) {
   ramp = noise(p * 0.9 + vec2(17.0, 5.0)) > 0.64 ? MEADOW : GRASS;
   amb = 0.27 + (noise(p * 1.7 + vec2(3.0, 0.0)) - 0.5) * 0.24 + (l.x < 0.12 ? 0.08 : 0.0);
 }
-void sand(vec2 p, float d) {
+void sand(vec2 p, vec4 l) {
+  if (l.y < 0.0) { meadow(p, l); return; } // Weg über den Strand
+  float d = l.z;
   float grain = hash(int(floor(p.x * 11.0)), int(floor(p.y * 11.0)), 9);
   ramp = SAND;
   amb = 0.4 + (noise(p * 1.1 + 4.0) - 0.5) * 0.16 + (noise(p * vec2(2.0, 5.0)) - 0.5) * 0.1 + (grain > 0.985 ? 0.2 : grain < 0.02 ? -0.16 : 0.0);
@@ -176,7 +178,7 @@ void coast(vec2 p) {
     if (n.z < 0.75) rockface(q, z);
     else if (l.w > 0.6) { meadow(q, l); if (noise(q * 2.2) > 0.5) { ramp = CLIFF; amb = 0.34; } } // bewachsener Absatz
     else if (z > -0.16 - noise(q * 1.7) * 0.4) meadow(q, l);
-    else sand(q, l.z);
+    else sand(q, l);
   }
   if (shaded(vec3(q, z))) lit *= 0.15;
 }
@@ -270,10 +272,10 @@ void main() {
 }`];
 
 export const BLADE = [`${VERTEX}
-in vec2 pos; in vec4 look; in vec2 shade;
+in vec2 pos; in vec4 look; in vec2 shade; in float drop;
 flat out vec3 base; flat out vec3 form; flat out vec4 tint;
 void main() {
-  vec3 p = vec3(pos, 0.0);
+  vec3 p = vec3(pos, drop * -4.0);
   float h = look.x, bloom = look.z > 0.5 ? 1.0 : 0.0, s = gust(pos) * wind;
   float lean = S * dot(R.xy, WIND) / 23.0;
   float bow = lean * s * (bloom > 0.5 ? 4.0 : h * 0.85) + sin(time * 2.6 + shade.y * 6.2832) * 0.55 * min(1.0, wind * 1.5);
@@ -368,7 +370,7 @@ void main() {
 
 export const COMPOSE = [SCREEN, `${HEAD}${READ}${LAND}
 uniform sampler2D paletteTex, glowTex, shadeStill, shadeLive;
-uniform vec2 flow; uniform float power;
+uniform vec2 flow; uniform float power, beam; uniform vec3 beamFrom, beamTo;
 out vec4 color;
 const int LENGTH[${LENGTHS.length}] = int[](${LENGTHS});
 const float BAYER[16] = float[](${[0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => f((v + 0.5) / 16 - 0.5))});
@@ -456,7 +458,7 @@ vec3 sea(ivec2 p, Point q) {
   float off = max(0.0, -l.z), bright = q.light / (power * sun.z);
   float swell = noise(w * 0.37 - WIND * time * 0.12), chop = noise(w * vec2(1.3, 1.1) + vec2(time * 0.22, swell * 2.0)), fine = noise(w * 3.4 - WIND * time * 0.5);
   float value = 0.66 - 0.44 * smoothstep(0.0, 1.0, off / mix(11.0, 3.5, l.w)) + (swell - 0.5) * 0.2 + (chop - 0.5) * 0.16 + (fine - 0.5) * (0.08 + 0.14 * gust(w) * wind);
-  value = value * (0.6 + 0.4 * bright) + q.glow * 0.3;
+  value = value * (0.6 + 0.4 * bright) + q.glow * 0.34;
   float foam = 0.56 + 0.34 * bright, reach = 4.5;
   if (l.w < 0.6 && off < reach) { // Wellenkämme, die zum Ufer hin breiter werden
     float crest = fract(off / 1.7 + time * 0.16 + swell * 0.9);
@@ -465,12 +467,20 @@ vec3 sea(ivec2 p, Point q) {
   if (off < 0.1 + l.w * (0.12 + 0.5 * chop * chop) + 0.07 * sin(time * 1.3 + swell * 16.0)) value = foam;
   else if (l.x < 0.5 && off < 1.8 && fine + chop > 0.75 + off * 0.3) value = foam; // Gischt unter dem Wasserfall
   else if (bright > 0.6 && fine > 0.8 && chop > 0.55) value += 0.2; // Glitzern
-  vec3 own = shadeOf(SEA, value * 7.0 + bayer(p) * 0.5, q.glow > 0.24);
+  vec3 own = shadeOf(SEA, value * 7.0 + bayer(p) * 0.5, false);
   return off > 9.0 || value == foam ? own : mirror(p, q, own, 0.28);
+}
+/** Strahl des Leuchtturms: ein Kegel im Bild, vor allem, was weiter hinten liegt. */
+float beamAt(ivec2 p, float c) {
+  vec2 a = vec2(p) + 0.5 - beamFrom.xy, b = beamTo.xy - beamFrom.xy;
+  float t = dot(a, b) / dot(b, b);
+  if (t < 0.0 || t > 1.0 || mix(beamFrom.z, beamTo.z, t) < c - 0.3) return 0.0;
+  return (1.0 - t) * max(0.0, 1.0 - length(a - b * t) / (4.0 + 44.0 * t));
 }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
   Point q;
   q = read(p);
   color = vec4(q.ramp == WATER ? mirror(p, q, river(p, q), 0.5) : q.ramp == SEA ? sea(p, q) : paint(p, q), 1.0);
+  if (beam > 0.5) color.rgb += vec3(0.42, 0.36, 0.2) * floor(beamAt(p, q.c) * 4.0 + bayer(p) + 0.5) * 0.25;
 }`];

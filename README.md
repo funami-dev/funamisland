@@ -20,13 +20,9 @@ Ein Klick auf die Karte springt an die Stelle.
 Die Welt ist eine Insel im Meer, angelegt auf 9 × 9 Feldern zu je 12 × 12 Kacheln. `generate(seed)` in `src/world.js` würfelt sie,
 derselbe Startwert ergibt immer dieselbe Welt. Der Browser merkt sich den letzten Startwert.
 
-Feldarten stehen in `KINDS`: `wiese`, `hain`, `wald`, `hof`, `dorf` und `start` (das Mittelfeld mit dem ersten
-Haus). Eine neue Art ist eine Funktion, die ein Feld relativ zu seiner Mitte beschreibt. `trees` und `houses`
-stehen fest, `grove` ist die Zahl zufällig verteilter Bäume:
-
-```js
-allee: (r) => ({ flowers: 0.2, trees: [{ x: -3, y: 0, seed: 11 }, { x: 3, y: 0, seed: 12 }], grove: 2 }),
-```
+`src/plan.js` legt die Siedlung an: ein Dorf um den Marktplatz, ein bis zwei Höfe, Hafen und Leuchtturm.
+`fits(x, y, w, d)` prüft, ob ein Bauplatz frei, trocken und eben ist, `add(gebäude)` belegt ihn. Den Rest füllen
+Felder der Wildnis; ihre Arten stehen in `KINDS` in `src/world.js` (`flowers` = Blumen je Kachel, `grove` = Bäume).
 
 `x` zeigt nach Osten, `y` nach Süden, eine Einheit ist eine Kachel (32 × 16 Pixel).
 
@@ -45,7 +41,7 @@ prüfen, ob ihr Platz frei ist.
 
 Der Fluss entspringt auf der Insel und fällt an einer Klippe ins Meer.
 
-Reihenfolge beim Würfeln: Küste, Fluss und See, Häuser auf trockenem Grund, Wege von jeder Haustür zum Wegenetz
+Reihenfolge beim Würfeln: Küste, Fluss und See, Siedlung, Wege von jeder Haustür zum Marktplatz
 (kürzester Weg nach Dijkstra), Brücken an den Querungen, danach Bäume, Felsen und Seerosen in die Lücken.
 
 Wellen, Uferschaum, Spiegelung und Wasserfall berechnet der Shader `COMPOSE` in `src/shaders.js`.
@@ -69,7 +65,7 @@ und den Methoden zurückgibt, die es braucht:
 | Methode | Wann | Wofür |
 | --- | --- | --- |
 | `build(b)` | einmal pro Welt | Unbewegtes und alles, was nur im Wind schwankt |
-| `live(g, env)` | jedes Bild | Bewegtes: `g.put()` (ein Pixel) und `g.ball()` |
+| `live(g, env)` | jedes Bild | Bewegtes: `g.put()` (ein Pixel), `g.ball()` und `g.quad()` |
 | `shadow(g, env)` | jedes Bild | Schatten von Bewegtem mit `g.cast()` |
 | `update(env)` | jedes Bild, auch außerhalb des Ausschnitts | eigene Position `x`, `y` nachführen |
 | `lamps(env)` | bei neuer Tageszeit | Liste der Lampen: `{ p: Ort, n: Richtung, r: Reichweite }` |
@@ -94,13 +90,28 @@ Gezeichnet wird auf der Grafikkarte, in niedriger Auflösung und ohne Glättung:
 
 Wind, Flattern und Böen berechnen die Shader in `src/shaders.js`. Die Kamera steht in `src/camera.js`.
 
+## Gebäude und Boote
+
+| Funktion | Datei | Was |
+| --- | --- | --- |
+| `house` | `house.js` | Fachwerkhaus, mit Strohdach Bauernhaus, mit drei Stockwerken Gasthaus |
+| `church`, `plaza`, `well`, `stall` | `village.js` | Kirche, Marktplatz, Brunnen, Marktstand |
+| `shed` | `farm.js` | Scheune (`barn: true`) oder Fischerhütte |
+| `windmill`, `acre`, `fence`, `hay`, `herd` | `farm.js` | Mühle, Acker, Koppel, Stroh, Vieh |
+| `pier`, `boat`, `lighthouse`, `gulls`, `driftwood` | `harbor.js` | Steg, Ruder- und Segelboote, Leuchtturm, Möwen, Treibholz |
+
+Neue Gebäude entstehen aus dem Baukasten `src/kit.js`: `box` (Quader), `hall` (Halle mit Satteldach), `round`
+(runder Turm), `spire` (Pyramidendach) und fertige Oberflächen wie `masonry`, `boards`, `shingles`. Gebaut wird
+mit der Front nach vorn, `frame(x, y, richtung)` dreht alles an seinen Platz. Damit Wege die Tür finden, gibt ein
+Gebäude `w`, `d`, `door` (Ort) und `out` (Richtung) zurück. Bewegte Flächen zeichnet `g.quad()` in `live`.
+
 ## Haus
 
 | Angabe | Bedeutung |
 | --- | --- |
 | `x`, `y`, `w`, `d` | Mitte, Breite (Ost-West) und Tiefe (Nord-Süd) in Kacheln |
 | `floors` | Anzahl der Stockwerke |
-| `roof` | `'tile'` (rote Ziegel) oder `'slate'` (Schiefer) |
+| `roof` | `'tile'` (rote Ziegel), `'slate'` (Schiefer) oder `'straw'` (Stroh) |
 | `front` | Seite mit der Tür: `'south'`, `'north'`, `'east'`, `'west'` |
 | `ridge` | First Ost-West (`'x'`) oder Nord-Süd (`'y'`) |
 | `smoke` | raucht der Schornstein? |
