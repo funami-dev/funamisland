@@ -17,6 +17,19 @@ Steuerung: Antippen, Pfeiltasten oder `WASD` lassen die Figur laufen, Ziehen sch
 In den Ecken sitzen vier kleine Bedienelemente: oben links das Menü (Figur, Zusammen spielen, Ton, neue Welt), oben rechts Karte und Zoom, unten links die Uhr mit Tageszeit, Wind und Wetter, unten rechts die Drehung. Es ist immer nur ein Kasten offen; `Esc` oder ein Tipp in die Welt schließt ihn, nur die Karte bleibt offen.
 Ein Klick auf die Karte springt an die Stelle.
 
+Ausführlicher steht alles im [Entwicklerhandbuch](docs/Funamisland-Entwicklerhandbuch.pdf): Aufbau des Codes, Anleitungen, Funktionen.
+
+## Testen
+
+```
+npm install
+npm test             # unter einer halben Minute
+INSELN=40 npm test   # 40 weitere Inseln
+```
+
+Die Tests in `test/` erzeugen Inseln, laufen sie ab, spielen ganze Tage durch und starten den Server lokal. Bild, Ton und Bedienung prüfen sie nicht.
+Ändert sich die Insel, verlangt `insel.test.js` eine höhere Fassung `WORLD` und nennt die neue Prüfsumme.
+
 ## Welt
 
 Die Welt ist eine Insel im Meer, angelegt auf 19 × 19 Feldern zu je 12 × 12 Kacheln. `generate(seed)` in `src/world.js` würfelt sie,

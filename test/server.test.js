@@ -1,0 +1,80 @@
+// Der echte Server, lokal gestartet: Prüft er, was er prüfen soll?
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
+import { fingerprint } from '../src/walk.js';
+import { MAX_PLAYERS } from '../src/protocol.js';
+import { far, island, LOOK } from './hilfe.js';
+
+const { createServer } = await import('vite').catch(() => ({}));
+const skip = createServer ? false : 'erst npm install ausführen';
+const { objects, gate, ferry, map } = island(4242), start = map.nearest(...gate), docks = ferry.docks.map((d) => map.nearest(...d));
+let vite, base, id, calls = 0;
+
+const post = (query, Origin = base) => fetch(`${base}/api/insel${query}`, { method: 'POST', headers: { Origin } });
+/** Wartet, bis get() etwas liefert. */
+async function until(get, what) { for (let i = 0; i < 100; i++) { const v = get(); if (v) return v; await wait(50); } assert.fail(`kam nicht an: ${what}`); }
+async function join(at, key = crypto.randomUUID(), to = id) {
+  const log = [], ws = new WebSocket(`${base.replace('http', 'ws')}/api/insel/${to}`, { headers: { Origin: base, 'CF-Connecting-IP': `10.0.0.${++calls % 250}` } }); // jeder von einem anderen Anschluss, sonst greift die Anfragebremse
+  const p = { ws, log, code: null, send: (m) => ws.send(typeof m === 'string' ? m : JSON.stringify(m)), of: (t) => log.filter((m) => m.t === t) };
+  ws.onmessage = ({ data }) => { if (data !== 'pong') log.push(JSON.parse(data)); };
+  ws.onclose = ({ code }) => { p.code = code; };
+  await until(() => p.of('insel').length || p.code, 'Verbindung');
+  if (!p.code && at) { p.send({ t: 'rein', key, look: LOOK, x: at[0], y: at[1] }); await until(() => p.of('da').length || p.code, 'Begrüßung'); }
+  return p;
+}
+
+before(async () => {
+  if (skip) return;
+  vite = await createServer({ server: { port: 8791 }, logLevel: 'error' });
+  await vite.listen();
+  base = vite.resolvedUrls.local[0].replace(/\/$/, '');
+  id = (await (await post('?seed=4242')).json()).id;
+  for (let i = 0; i < 40; i++) { const p = await join(); p.ws.close(); if (p.of('insel')[0].sum) return; await wait(500); } // vermisst die Insel im Hintergrund
+}, { timeout: 40000 });
+after(async () => { await vite?.close(); setTimeout(() => process.exit(), 500).unref(); });
+
+test('Fähre: nur am richtigen Steg', { skip }, async () => { // zuerst, denn beide Fähren liegen nur die ersten 20 Sekunden am Steg
+  const a = await join(docks[0]), b = await join(docks[1]);
+  b.send({ t: 'tut', act: { f: 0, p: 2 } });
+  await until(() => b.of('halt').length, 'Ablehnung am falschen Steg');
+  a.send({ t: 'tut', act: { f: 0, p: 2 } });
+  await until(() => b.of('tut').some((m) => m.act?.f === 0), 'Einstieg');
+  assert.equal(a.of('halt').length, 0);
+  a.send({ t: 'geh', x: docks[1][0], y: docks[1][1] });
+  await until(() => a.of('halt').length, 'Ablehnung beim Aussteigen am anderen Steg');
+  a.ws.close(); b.ws.close();
+});
+test('Anfragen', { skip }, async () => {
+  assert.equal((await post('?seed=5', 'https://fremd.example')).status, 403);
+  assert.equal((await post('')).status, 400);
+  assert.equal((await join(null, '', 'abcdefghijkm')).code, 4004);
+});
+test('Prüfsumme wie im Spiel', { skip }, async () => {
+  const p = await join();
+  assert.equal(p.of('insel')[0].sum, fingerprint(objects, map.bits()));
+  p.ws.close();
+});
+test('Laufen, sprechen, Unsinn', { skip }, async () => {
+  const a = await join(start), b = await join(start), next = map.find(start, [0, 0])[0], d = far(start, next), k = Math.min(1, 0.5 / d);
+  const step = [start[0] + (next[0] - start[0]) * k, start[1] + (next[1] - start[1]) * k];
+  a.send({ t: 'geh', x: step[0], y: step[1] });
+  await until(() => b.of('geh').length, 'Schritt');
+  a.send({ t: 'geh', x: step[0] + 20, y: step[1] });
+  await until(() => a.of('halt').length, 'Ablehnung des Sprungs');
+  a.send({ t: 'sag', text: ' Hallo  Insel ' });
+  assert.equal((await until(() => b.of('sag')[0], 'Sprechblase')).text, 'Hallo Insel');
+  a.send('kein json');
+  assert.equal(await until(() => a.code, 'Rauswurf'), 4008);
+  await until(() => b.of('weg').length, 'Abschied');
+  b.ws.close();
+});
+test('Neu verbinden und volle Insel', { skip }, async () => {
+  const own = (await (await post('?seed=4242')).json()).id, key = 'derselbe-schluessel'; // eigene Insel, damit niemand aus anderen Tests mitzählt
+  const old = await join(start, key, own), fresh = await join(start, key, own);
+  assert.equal(await until(() => old.code, 'alte Verbindung zu'), 4002);
+  const many = await Promise.all(Array.from({ length: MAX_PLAYERS + 2 }, () => join(start, undefined, own)));
+  assert.equal([fresh, ...many].filter((p) => p.of('da').length).length, MAX_PLAYERS);
+  assert.equal(many.filter((p) => p.code === 4001).length, 3);
+  for (const p of [fresh, ...many]) p.ws.close();
+});
