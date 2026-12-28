@@ -5,6 +5,7 @@ import { LENGTHS, LEVELS, RAMP } from './palette.js';
 import { WIND_DIR } from './env.js';
 import { S } from './camera.js';
 import { ATLAS_W } from './scene.js';
+import { CUT, SILL } from './objects/room.js';
 import { BEACH, CLIFF, FIELD_RES, SEA, WATER_DEPTH } from './terrain.js';
 
 export const SHADOW_N = 2048; // Schattenkarte über die ganze Welt
@@ -30,6 +31,7 @@ uniform vec3 R, U, F, sun;
 uniform vec2 origin, size;
 uniform float time, travel, wind;
 uniform vec4 sky; // Bewölkung, Regen, Nebel, Sturm
+uniform vec4 room; uniform float roomTop; // betretener Raum: Grundriss und Höhe, 0 heißt keiner
 uniform sampler2D noiseTex;
 ${Object.entries(RAMP).map(([name, i]) => `const int ${name.toUpperCase()} = ${i};`).join('\n')}
 
@@ -79,6 +81,19 @@ layout(location = 0) out vec4 g0;
 float toDepth(float c) { return 0.5 - c / 400.0; }
 /** Bildpixel, y nach unten. */
 vec2 pixel() { return vec2(floor(gl_FragCoord.x), size.y - 1.0 - floor(gl_FragCoord.y)); }
+/** Verdeckt ein Pixel mit der Tiefe c den Raum dahinter? Ein Sockel bleibt stehen. */
+bool covers(float c) {
+  if (roomTop <= 0.0) return false;
+  vec2 a = (pixel() + 0.5 - origin) / S;
+  vec3 p = a.x * R - a.y * U + c * F, d = -F + vec3(1e-5, 1e-5, 0.0);
+  vec3 s = (vec3(room.xy, ${f(SILL)}) - p) / d, t = (vec3(room.zw, roomTop) - p) / d, lo = min(s, t), hi = max(s, t);
+  float from = max(lo.x, max(lo.y, lo.z)), to = min(hi.x, min(hi.y, hi.z));
+  if (from > -0.015) return to > from + 0.03;
+  // Hohe Möbel an den vorderen Wänden auf halber Höhe abschneiden
+  vec2 edge = mix(p.xy - room.xy, room.zw - p.xy, step(0.0, F.xy));
+  return p.z > ${f(CUT)} && min(edge.x, edge.y) < 0.5 && all(greaterThan(p.xy, room.xy)) && all(lessThan(p.xy, room.zw)) && p.z < roomTop;
+}
+float fromDepth(float z) { return (0.5 - z) * 400.0; }
 /** Rampe, Licht und Helligkeit (16 Bit, -1..9) verpacken. */
 void emit(int ramp, float amb, float lit) {
   float a = clamp((amb + 1.0) / 10.0, 0.0, 1.0) * 65535.0, hi = floor(a / 256.0);
@@ -218,7 +233,7 @@ bool windowLit(float on) { // wie windowLit in env.js
 void main() {
   vec4 t = texel();
   int ramp = int(t.r * 255.0 + 0.5);
-  if (ramp == 255) discard;
+  if (ramp == 255 || covers(fromDepth(gl_FragCoord.z))) discard;
   float amb = t.g, on = (t.b * 255.0 - 1.0) / 254.0;
   // Fenster haben eigene Zeiten, abends gehen die Lichter nacheinander an (wie isLit in house.js)
   if (on > -0.001 && windowLit(on)) { ramp = GLOW; amb = t.a; }
@@ -241,6 +256,7 @@ void main() {
   float d = 1.0 - dot(a, a);
   if (d < 0.0) discard;
   float c = sqrt(d), amb = look.y;
+  if (covers(disc.w + c * disc.z / S)) discard;
   vec3 n = a.x * R + a.y * U + c * F;
   if (look.z > 0.5 && look.z < 1.5) amb += (noise(vec2(atan(n.y, n.x) * 1.6 + 6.0, height * 0.7)) - 0.5) * 0.42; // Rinde
   else if (look.z > 1.5 && look.z < 2.5) { // Fels: gerundete Richtungen ergeben ebene, kantige Flächen
@@ -274,7 +290,7 @@ flat in vec2 base; flat in int bits; flat in vec2 light;
 void main() {
   ivec2 q = ivec2(pixel() - base);
   int v = (bits >> ((q.y * 4 + q.x) * 2)) & 3;
-  if (v == 0) discard;
+  if (v == 0 || covers(fromDepth(gl_FragCoord.z))) discard;
   emit(LEAF, light.x + (v == 3 ? 0.07 : v == 1 ? -0.09 : 0.0), light.y);
 }`];
 
@@ -282,6 +298,7 @@ export const BLADE = [`${VERTEX}
 in vec2 pos; in vec4 look; in vec2 shade; in float drop;
 flat out vec3 base; flat out vec3 form; flat out vec4 tint;
 void main() {
+  if (roomTop > 0.0 && all(greaterThan(pos, room.xy - 0.15)) && all(lessThan(pos, room.zw + 0.15))) { gl_Position = nowhere(); return; } // kein Gras in der Stube
   vec3 p = vec3(pos, drop * -4.0);
   float h = look.x, bloom = look.z > 0.5 ? 1.0 : 0.0, s = gust(pos) * wind;
   float lean = S * dot(R.xy, WIND) / 23.0;
@@ -517,8 +534,11 @@ float streaks(ivec2 p) {
   }
   return 0.0;
 }
+/** Liegt die Stelle im betretenen Raum? Dort bleibt es trocken. */
+bool indoors(vec3 w) { return roomTop > 0.0 && w.z < roomTop + 0.05 && all(greaterThan(w.xy, room.xy - 0.12)) && all(lessThan(w.xy, room.zw + 0.12)); }
 /** Nebel, Regen und Wetterleuchten über dem fertigen Bild. */
 void weather(ivec2 p, Point q) {
+  if (indoors(q.w)) return;
   if (sky.z > 0.02) { // Nebel liegt tief und zieht in Schwaden
     float bank = noise(q.w.xy * 0.21 - WIND * time * 0.035) * 0.75 + noise(q.w.xy * 0.63 - WIND * time * 0.06 + 11.0) * 0.35;
     float dense = sky.z * clamp(1.05 - q.w.z * 0.24, 0.12, 1.3) * (0.12 + bank);
@@ -537,7 +557,7 @@ void main() {
   Point q;
   q = read(p);
   bool level = q.lit > 0.0 && abs(q.lit - sun.z) < 0.006 && abs(q.w.z - 0.02) < 0.04;
-  if (level && wet > 0.12 && (q.ramp == PATH || q.ramp == STONE)) { // nasse Wege: dunkler, in Senken Pfützen
+  if (level && wet > 0.12 && (q.ramp == PATH || q.ramp == STONE) && !indoors(q.w)) { // nasse Wege: dunkler, in Senken Pfützen
     q.amb -= 0.07 * wet;
     if (noise(q.w.xy * 0.9 + 3.0) > 0.86 - 0.24 * wet) {
       Point pool = q;

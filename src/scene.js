@@ -67,9 +67,18 @@ export class Scene {
     this.atlas = new Atlas();
     this.groups = fields.map((field) => {
       const start = this.counts();
-      for (const o of field.objects) o.build?.(this);
+      for (const o of field.objects) {
+        const from = this.counts();
+        o.build?.(this);
+        if (o.room) o.room.shell = { start: from, end: this.counts() }; // die Hülle verschwindet, wenn man drinnen ist
+      }
       return { ...field, start, end: this.counts() };
     });
+    for (const { room } of fields.flatMap((field) => field.objects)) if (room) {
+      const start = this.counts();
+      room.build(this);
+      room.inner = { start, end: this.counts() };
+    }
   }
   counts() { return { quad: this.quad.count, ball: this.ball.count, leaf: this.leaf.count, blade: this.blade.count }; }
 

@@ -137,7 +137,7 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   const [doorX, doorY] = at(doorAt), [outX, outY] = dir(entry.n);
 
   return {
-    x, y, w: swap ? d : w, d: swap ? w : d, door: [doorX, doorY], out: [outX, outY], r: hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house', type,
+    x, y, w: swap ? d : w, d: swap ? w : d, door: [doorX, doorY], out: [outX, outY], r: hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house', type, floors, farm: roof === 'straw',
 
     build(g) {
       for (const s of sides) {

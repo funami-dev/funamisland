@@ -29,7 +29,7 @@ export function populate(plan, land, stand, seed) {
   let count = 0;
   const place = (o) => ({ leg: [], id: count++, ...o });
 
-  const indoors = new Map(buildings.map((b) => [b, place({ node: b.door, inside: true })]));
+  const indoors = new Map(buildings.map((b) => [b, place({ node: b.door, inside: true, room: b.room })]));
   const doorsteps = new Map(buildings.map((b) => [b, place({ node: b.door, leg: [off(b.door, b.out, 1.1)], face: b.out })]));
 
   // --- Markt: vor und hinter den Ständen, am Brunnen ---
@@ -106,6 +106,11 @@ export function populate(plan, land, stand, seed) {
       return r < 0.45 ? 'market' : r < 0.45 + angler ? 'pier' : r < 0.84 ? friends[Math.floor(hash(slot, own, date) * friends.length)] : home;
     };
   };
+  /** Wirt, Händler und andere, die tagsüber in ihrem Haus arbeiten. */
+  const keeper = (pub) => (home) => {
+    const stroll = span(16.6, 17.6), late = evening(home, pub, sleep());
+    return (hour, date, wet) => (hour < stroll ? home : hour < stroll + 1 ? (wet ? home : 'market') : late(hour, wet));
+  };
   const trader = (counter) => (home) => {
     const open = span(7.4, 8.4), close = span(17, 18), late = evening(home, rand() < 0.7, sleep());
     return (hour, date, wet) => (hour < open ? home : hour < close ? (wet ? home : counter) : late(hour, wet));
@@ -142,7 +147,9 @@ export function populate(plan, land, stand, seed) {
   });
   for (const b of buildings) {
     if (b.work) settle(b, farmer(place({ node: b.door, leg: b.work.way, act: 'hoe', face: b.work.face }))); // Schmied, Holzfäller
-    else if (['lighthouse', 'mill', 'watermill', 'bakery', 'shop', 'townhall'].includes(b.type)) settle(b, townsfolk(b));
+    else if (['lighthouse', 'mill'].includes(b.type)) settle(b, townsfolk(b));
+    else if (['watermill', 'bakery', 'shop', 'townhall', 'church'].includes(b.type)) settle(b, keeper(rand() < 0.6));
+    else if (b.type === 'inn') settle(b, (home) => () => home);
   }
   return [clockwork(people, beat, seed), ...people];
 }

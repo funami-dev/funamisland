@@ -33,6 +33,7 @@ export function smithy({ x = 0, y = 0, front = 'south', seed = 1 } = {}) {
   const busy = (hour) => hour > 6.5 && hour < 19;
   return {
     ...base,
+    open: true, hall: { x: hx, y: 0, w: 3.1, d },
     work: { way: [[hx, 2.9], [2.1, 2.6], [2.12, 0.2], [1.45, 0.12]].map((p) => f.at([...p, 0]).slice(0, 2)), face: DIRS[front] },
     build(b) {
       hall(b, f, {
@@ -45,7 +46,10 @@ export function smithy({ x = 0, y = 0, front = 'south', seed = 1 } = {}) {
           stone(U, V, out);
         },
       });
-      // Schleppdach auf Pfosten
+      this.porch(b);
+    },
+    /** Schleppdach auf Pfosten mit Esse und Amboss; bleibt auch stehen, wenn man in der Stube ist. */
+    porch(b) {
       const roof = shingles(RAMP.slate, seed + 1), e2 = [2.05, 0, -0.45], n = [0.214, 0, 0.977];
       quad(b, f, [0.6, -1.9, 1.85], [0, 3.85, 0], e2, n, (u, v, out) => roof(Math.floor(u * 61), Math.floor(v * 42) + 2, out), [61, 42]);
       quad(b, f, [0.6, -1.9, 1.8], [0, 3.85, 0], e2, n.map((v) => -v), [RAMP.bark, 0.12]);
@@ -94,6 +98,7 @@ export function bakery({ x = 0, y = 0, front = 'south', seed = 1 } = {}) {
   const loaves = (px, v) => (v > 1 && v < 5 && (px + 40) % 6 < 4 ? [RAMP.straw, v === 4 ? 0.5 : 0.3] : v === 1 ? [RAMP.bark, 0.3] : null);
   return {
     ...base,
+    hall: { x: hx, y: 0, w: 3.6, d },
     build(b) {
       hall(b, f, {
         x: hx, w: 3.6, d, h: 1.65, rise: 1.75, roof: shingles(RAMP.tile, seed),
@@ -137,6 +142,7 @@ export function shop({ x = 0, y = 0, front = 'south', seed = 1 } = {}) {
   const wares = (px, v) => { const k = (px + 40) >> 2, low = v < 9; return (v === 1 || v === 9) ? [RAMP.bark, 0.3] : (low ? v < 5 : v < 13) && (px + 40) % 4 < 3 ? [shelf[Math.floor(hash(k, low ? 1 : 2, seed) * 5)], 0.34] : null; };
   return {
     ...base,
+    hall: { x: 0, y: hy, w: 4, d: hd },
     build(b) {
       hall(b, f, {
         y: hy, w: 4, d: hd, h: 1.8, rise: 1.6, roof: shingles(RAMP.tile, seed),

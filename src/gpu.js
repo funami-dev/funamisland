@@ -106,7 +106,7 @@ export class Gpu extends Camera {
     this.texture('landTex', land.grid.n, land.grid.n, 'RGBA32F', 'RGBA', 'FLOAT', land.grid.data);
     this.landOff = land.grid.off;
     this.flow = land.flow;
-    this.staleShade = true;
+    this.staleShade = true; this.room = null;
   }
 
   // --- Von Objekten in live(g, env) und shadow(g, env) benutzt ---------------------
@@ -124,6 +124,15 @@ export class Gpu extends Camera {
   quad(o, e1, e2, n, rect) { this.live.quad.push(...o, ...e1, ...e2, ...n, ...rect); }
   /** Lichtstrahl von Punkt a nach b, einer pro Bild. */
   shine(a, b) { this.beam = [a, b].map((p) => { this.project(...p); return [this.px, this.py, this.pc]; }); }
+
+  /** Zeigt einen Innenraum statt seines Hauses, null zeigt wieder alles von außen. */
+  enter(room) { if (room !== this.room) { this.room = room; this.staleShade = true; } }
+  /** Felder, bei betretenem Haus ohne dessen Hülle und mit dem Raum. */
+  shown(groups) {
+    if (!this.room) return groups;
+    const { shell, inner } = this.room;
+    return [...groups.flatMap((f) => (f.start.quad <= shell.start.quad && f.end.quad >= shell.end.quad ? [{ start: f.start, end: shell.start }, { start: shell.end, end: f.end }] : [f])), inner];
+  }
 
   begin() { this.beam = null; for (const name of LIVE) this.live[name].clear(); }
 
@@ -200,6 +209,7 @@ export class Gpu extends Camera {
       R: this.R, U: this.U, F: this.F, sun: this.sun, origin: [this.cx, this.cy], size: [w, h], time, travel, wind,
       hour: this.hour, landOff: this.landOff, flow: this.flow, power: this.colors.sun,
       sky: [sky.cover, calm ? 0 : sky.rain, sky.fog, sky.storm], wet: sky.wet, flash: sky.flash, haze: this.colors.haze, dusk: twilight(this.hour),
+      room: this.room?.area ?? [0, 0, 0, 0], roomTop: this.room?.high ?? 0,
       beam: this.beam ? 1 : 0, beamFrom: this.beam?.[0] ?? [0, 0, 0], beamTo: this.beam?.[1] ?? [0, 0, 0],
     };
     for (const name of LIVE) {
@@ -215,8 +225,8 @@ export class Gpu extends Camera {
     if (this.staleShade) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadeStill);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.drawGroups('SHADOW_QUAD', 'quad', this.groups);
-      this.drawGroups('SHADOW_BALL', 'ball', this.groups);
+      this.drawGroups('SHADOW_QUAD', 'quad', this.shown(this.groups));
+      this.drawGroups('SHADOW_BALL', 'ball', this.shown(this.groups));
       this.staleShade = false;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadeLive);
@@ -230,7 +240,7 @@ export class Gpu extends Camera {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.gFrame);
     gl.clearColor(1, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const seen = this.groups.filter((f) => this.sees(f));
+    const seen = this.shown(this.groups.filter((f) => this.sees(f)));
     this.drawGroups('QUAD', 'quad', seen);
     this.drawGroups('BALL', 'ball', seen);
     this.drawGroups('LEAF', 'leaf', seen);

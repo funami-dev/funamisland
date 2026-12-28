@@ -53,7 +53,7 @@ export function walkable(objects, land, start) {
     else if (o.kind === 'tree') block(o.x, o.y, 0.1 + o.r * 0.15);
     else if (o.kind === 'rock') block(o.x, o.y, 0.1 + o.r * 0.5);
     else if (o.type === 'mill' || o.type === 'lighthouse') block(o.x, o.y, o.w / 2 + 0.2);
-    else if (o.kind === 'house') near(o.x, o.y, o.r + 0.5, (c, x, y) => { if (Math.abs(x - o.x) < o.w / 2 + 0.22 && Math.abs(y - o.y) < o.d / 2 + 0.22) open[c] = 0; });
+    else if (o.kind === 'house') near(o.x, o.y, o.r + 0.5, (c, x, y) => { if (Math.abs(x - o.x) < o.w / 2 + 0.22 && Math.abs(y - o.y) < o.d / 2 + 0.22 && !o.room?.free(x, y)) open[c] = 0; });
     else if (o.rails) for (const [ax, ay, bx, by] of o.rails) for (let t = 0; t <= 1; t += 0.1) block(ax + (bx - ax) * t, ay + (by - ay) * t, o.thick ?? 0.2);
   }
   const deck = (s, t) => [pier.from[0] + pier.out[1] * s + pier.out[0] * t, pier.from[1] - pier.out[0] * s + pier.out[1] * t];
@@ -78,7 +78,14 @@ export function walkable(objects, land, start) {
   const free = (x, y) => reach[cellOf(x, y)] === 1;
   /** Darf man von a nach b, höchstens eine Zelle weiter? */
   const pass = (ax, ay, bx, by) => free(bx, by) && Math.abs(level[cellOf(bx, by)] - level[cellOf(ax, ay)]) < STEP_UP;
-  const nearest = (x, y) => { if (free(x, y)) return [x, y]; const lim = HALF - 1, cl = (v) => Math.max(-lim, Math.min(lim, v)); return center(closest(cellOf(cl(x), cl(y)), (c) => reach[c])); };
+  /** In welchem Innenraum liegt die Stelle? null heißt draußen. */
+  const roomAt = (x, y) => buildings.find((o) => o.room && Math.abs(x - o.x) < o.w / 2 && Math.abs(y - o.y) < o.d / 2 && o.room.within(x, y))?.room ?? null;
+  /** Nächste begehbare Stelle, ohne dabei auf die andere Seite einer Hauswand zu geraten. */
+  const nearest = (x, y) => {
+    if (free(x, y)) return [x, y];
+    const lim = HALF - 1, cl = (v) => Math.max(-lim, Math.min(lim, v)), room = roomAt(x, y);
+    return center(closest(cellOf(cl(x), cl(y)), (c) => reach[c] && roomAt(...center(c)) === room));
+  };
   function straight(a, b) {
     const len = hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(len / 0.1);
     let p = a;
@@ -128,19 +135,22 @@ export function walkable(objects, land, start) {
   }
 
   const inside = (o, x, y, z) => z > 0 && z < o.h * 0.6 && Math.abs(x - o.x) < o.w / 2 && Math.abs(y - o.y) < o.d / 2;
-  /** Worauf zeigt ein Sehstrahl? p ist sein Punkt auf Höhe 0, F die Richtung zur Kamera. Häuser führen zur Tür. */
-  function pick(p, F) {
+  /** Worauf zeigt ein Sehstrahl? p ist sein Punkt auf Höhe 0, F die Richtung zur Kamera. Häuser führen hinein, inside ist der Raum, in dem man gerade steht. */
+  function pick(p, F, current = null) {
     let at = p;
+    if (current?.within(...p)) return p;
     for (let z = 6; z > -SEA; z -= 0.08) {
       at = [p[0] + F[0] / F[2] * z, p[1] + F[1] / F[2] * z];
-      const hit = buildings.find((o) => inside(o, ...at, z));
+      const hit = buildings.find((o) => o !== current?.owner && inside(o, ...at, z));
+      if (hit?.room) return hit.room.entry;
       if (hit) return [hit.door[0] + hit.out[0] * 0.8, hit.door[1] + hit.out[1] * 0.8];
       if (z <= height(...at)) break;
     }
     return at;
   }
   /** Steht etwas zwischen dem Punkt und der Kamera? */
-  function hidden([x, y, z], F) {
+  function hidden([x, y, z], F, open) {
+    if (open?.within(x, y)) return false;
     for (let t = 0.3; z + F[2] * t < 6; t += 0.25) { const q = [x + F[0] * t, y + F[1] * t, z + F[2] * t]; if (buildings.some((o) => inside(o, ...q))) return true; }
     return trees.some((o) => {
       const s = o.r / 2.4, d = [o.x - x, o.y - y, 3.5 * s - z], along = d[0] * F[0] + d[1] * F[1] + d[2] * F[2];
@@ -154,5 +164,5 @@ export function walkable(objects, land, start) {
     return out;
   }
   const middle = (x, y) => center(cellOf(x, y));
-  return { free, middle, pass, height, nearest, find, pick, hidden, bits };
+  return { free, middle, roomAt, pass, height, nearest, find, pick, hidden, bits };
 }

@@ -69,9 +69,9 @@ export function player(look, map, [sx, sy]) {
       const toward = g.F[0] * heading[0] + g.F[1] * heading[1] > -0.05, left = g.sideways(...heading) < 0;
       const phase = moving ? Math.floor(gone * 3.2) & 3 : 0, lift = moving ? phase & 1 : 0, p = [this.x, this.y, this.z], rows = art.rows(toward, phase);
       sprite(g, p, rows, art.colors, left, lift);
-      const rain = sky.rain > 0.3;
+      const rain = sky.rain > 0.3 && !map.roomAt(this.x, this.y);
       if (rain) sprite(g, p, UMBRELLA, { U: art.colors.T, u: art.colors.t, k: [RAMP.bark, 0.2] }, false, 14 + lift);
-      if (map.hidden([this.x, this.y, this.z + 0.5], g.F)) sprite(g, p, rows, art.colors, left, lift, true); // hinter Häusern als Schattenriss
+      if (map.hidden([this.x, this.y, this.z + 0.5], g.F, g.room)) sprite(g, p, rows, art.colors, left, lift, true); // hinter Häusern als Schattenriss
       const goal = path.at(-1);
       if (goal) for (let i = 0; i < 16; i++) { // Ring am Ziel
         if ((i + Math.floor(time * 6)) % 4 === 0) continue;

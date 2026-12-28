@@ -16,7 +16,7 @@ export function watermill({ x = 0, y = 0, front = 'south', flow = [1, 0], seed =
   const side = f.dir([1, 0, 0]), spin = side[0] * flow[0] + side[1] * flow[1] > 0 ? 1 : -1, hub = [0, -d / 2 - WHEEL.y, WHEEL.z];
   let rim, plank;
   return {
-    x, y, w: across ? d : w, d: across ? w : d, door: f.at([0, d / 2, 0]).slice(0, 2), out: DIRS[front], r: 3.6, h: 4.6, low: 0.6, kind: 'house', type: 'watermill',
+    x, y, w: across ? d : w, d: across ? w : d, door: f.at([0, d / 2, 0]).slice(0, 2), out: DIRS[front], r: 3.6, h: 4.6, low: 0.6, kind: 'house', type: 'watermill', open: true,
     build(b) {
       hall(b, f, {
         w, d, h: 2.1, rise: 1.6, eave: 0.2, roof: thatch(seed),
@@ -73,6 +73,7 @@ export function cabin({ x = 0, y = 0, front = 'south', seed = 1 } = {}) {
   };
   return {
     x, y, w: across ? d : w, d: across ? w : d, door: f.at([hx, d / 2, 0]).slice(0, 2), out: DIRS[front], r: 3.5, h: 4, kind: 'house', type: 'cabin',
+    hall: { x: hx, y: 0, w: 3.6, d },
     work: { way: [[hx, 2.7], [-1.2, 2.75], [-2, 1.05]].map((p) => f.at([...p, 0]).slice(0, 2)), face: DIRS[front] },
     build(b) {
       hall(b, f, {

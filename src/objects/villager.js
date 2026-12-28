@@ -109,6 +109,22 @@ export function villager({ home, tap, groups, way, line, step, beat, day, lanter
     wish = home; claim(home); place = home;
   }
 
+  /** Zeichnet ihn an einer Stelle; heading ist die Blickrichtung, doing die Tätigkeit im Stehen. */
+  function pose(g, { time, sky }, x, y, z, heading, walking, doing, indoors = false) {
+    if (doing === 'sleep') { sprite(g, [x, y, z], ['.HHH.', 'HHHHH', 'HsssH', '.sss.'], colors); return; }
+    const toward = g.F[0] * heading[0] + g.F[1] * heading[1] > -0.05, left = g.sideways(...heading) < 0;
+    const act = walking ? '' : doing, phase = walking ? Math.floor((time + shift) * speed * 7) & 3 : 0;
+    const p = [x, y, z], nod = !walking && act !== 'fish' && Math.floor(time * 1.1 + shift) % 7 === 0 ? 1 : 0;
+    let face = toward ? FACE : NAPE;
+    if (straw) face = [...STRAW, ...face.slice(3)];
+    const body = [...face, ...(pack && !toward && act !== 'sit' ? PACK : CHEST), ...(act === 'sit' ? LAP : legs[phase])];
+    sprite(g, p, body, colors, left, (phase & 1) + nod);
+    if (act === 'hoe') sprite(g, p, HOE[Math.floor(time * 1.6 + shift) & 1].map((r) => (left ? `${r}.....` : `.....${r}`)), TOOL, left, 1);
+    if (act === 'fish') sprite(g, p, ROD.map((r) => (left ? `${r}........` : `........${r}`)), TOOL, left, 0);
+    if (sky.rain > 0.3 && !indoors && act !== 'hoe') sprite(g, p, UMBRELLA, umbrella, false, 11 + (phase & 1));
+    if (dark && !indoors && (walking || lantern)) sprite(g, p, left ? ['G......', 'G......'] : ['......G', '......G'], colors, false, 4 + (phase & 1));
+  }
+
   return {
     x: home.node[0], y: home.node[1], r: 0.5, h: 0.9, kind: 'villager',
     get place() { return place; }, get busy() { return !!path && !local; },
@@ -139,19 +155,12 @@ export function villager({ home, tap, groups, way, line, step, beat, day, lanter
       if (shown) for (const [up, r] of [[0.35, 0.1], [0.5, 0.13], [0.7, 0.1]]) g.cast(this.x, this.y, z + up, r);
     },
 
-    live(g, { time, sky }) {
-      if (!shown) return;
-      const toward = g.F[0] * heading[0] + g.F[1] * heading[1] > -0.05, left = g.sideways(...heading) < 0;
-      const walking = path && at < path.length - 1, act = walking ? '' : place.act, phase = walking ? Math.floor((time + shift) * speed * 7) & 3 : 0;
-      const p = [this.x, this.y, z], nod = !walking && act !== 'fish' && Math.floor(time * 1.1 + shift) % 7 === 0 ? 1 : 0;
-      let face = toward ? FACE : NAPE;
-      if (straw) face = [...STRAW, ...face.slice(3)];
-      const body = [...face, ...(pack && !toward && act !== 'sit' ? PACK : CHEST), ...(act === 'sit' ? LAP : legs[phase])];
-      sprite(g, p, body, colors, left, (phase & 1) + nod);
-      if (act === 'hoe') sprite(g, p, HOE[Math.floor(time * 1.6 + shift) & 1].map((r) => (left ? `${r}.....` : `.....${r}`)), TOOL, left, 1);
-      if (act === 'fish') sprite(g, p, ROD.map((r) => (left ? `${r}........` : `........${r}`)), TOOL, left, 0);
-      if (sky.rain > 0.3 && act !== 'hoe') sprite(g, p, UMBRELLA, umbrella, false, 11 + (phase & 1));
-      if (dark && (walking || lantern)) sprite(g, p, left ? ['G......', 'G......'] : ['......G', '......G'], colors, false, 4 + (phase & 1));
+    live(g, env) {
+      const { room } = g;
+      if (shown) return pose(g, env, this.x, this.y, z, heading, !!path && at < path.length - 1, place.act);
+      if (!room || place.room !== room) return;
+      const s = room.seat(this, place === home, place === home && (env.hour > room.bedtime || env.hour < 5.8), room.fresh ? null : beat.dt);
+      if (s) pose(g, env, s.x, s.y, s.z, s.face, s.walking, s.act, true);
     },
 
     lampsLive() { return shown && dark && (path || lantern) ? [{ p: [this.x, this.y, z + 0.3], n: [0, 0, 1], r: lantern ? 2.4 : 1.7 }] : []; },

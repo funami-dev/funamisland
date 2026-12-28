@@ -115,14 +115,20 @@ function draw(now) {
   const night = state.hour > 19 || state.hour < 6;
   if (g.angle !== angle * Math.PI / 2) g.setAngle(angle * Math.PI / 2);
   g.aim(state.x, state.y, midX, midY + rise * RISE);
+  const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
+  if (fresh) { here?.clear(); g.enter(here); $('place').textContent = here?.name ?? ''; }
+  if (here) here.fresh = fresh;
   g.begin();
   for (const l of lamps) g.lamp(l);
-  for (const o of [...world, ...others]) {
+  if (here) { here.lamps(env).forEach((l) => g.lamp(l)); here.live(g, env); }
+  const near = others.filter((o) => { const room = map.roomAt(o.x, o.y); return !room || room === here; }); // in anderen Häusern sieht man niemanden
+  for (const o of [...world, ...near]) {
     if (o.shadow && g.sees(o, true)) o.shadow(g, env);
     if (!(o.live || (night && o.lampsLive)) || !g.sees(o)) continue;
-    o.live?.(g, env);
+    if (o !== here?.owner || o.open) o.live?.(g, env);
     if (night) o.lampsLive?.(env).forEach((l) => g.lamp(l));
   }
+  here?.sweep();
   g.render(env);
   drawMap(g, world, land, midX, midY, state, me, others);
   const placed = [];
@@ -337,7 +343,7 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   const k = (devicePixelRatio || 1) / scale;
   g.project(state.x, state.y, 0);
   const [x, y] = g.ground(e.clientX * k - g.px, e.clientY * k - g.py);
-  me.walkTo(map.pick([state.x + x, state.y + y], g.F));
+  me.walkTo(map.pick([state.x + x, state.y + y], g.F, g.room));
   follow();
 });
 

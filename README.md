@@ -126,7 +126,7 @@ Der Server (`server/`) läuft bei Cloudflare: ein Worker nimmt Anfragen an, jede
 - Bewohner ändern ihren Zustand nur in `advance()` und `reset()`, nie abhängig von Bildrate oder `Math.random()`.
 - `fingerprint()` in `src/walk.js` vergleicht die Insel mit der des Servers. Weicht sie ab, steht eine Warnung in der Konsole.
 
-Ändert sich die Gestaltung der Welt, muss `WORLD` in `src/protocol.js` um eins steigen. Der Server vermisst bestehende Inseln dann neu.
+Ändert sich die Gestaltung der Welt oder die Lauffläche (auch durch Möbel), muss `WORLD` in `src/protocol.js` um eins steigen. Der Server vermisst bestehende Inseln dann neu.
 
 Nachrichten und gemeinsame Regeln stehen in `src/protocol.js`. Der Server prüft Lauftempo, begehbare Stellen, Aussehen, Größe und Zahl der Nachrichten. Gespeichert werden nur Startwert, Beginn und Vermessung einer Insel, keine Namen oder Figuren.
 
@@ -159,6 +159,19 @@ Neue Gebäude entstehen aus dem Baukasten `src/kit.js`: `box` (Quader), `hall` (
 (runder Turm), `spire` (Pyramidendach) und fertige Oberflächen wie `masonry`, `boards`, `shingles`. Gebaut wird
 mit der Front nach vorn, `frame(x, y, richtung)` dreht alles an seinen Platz. Damit Wege die Tür finden, gibt ein
 Gebäude `w`, `d`, `door` (Ort) und `out` (Richtung) zurück. `work` ist ein Arbeitsplatz im Freien, `rails` sind einzelne Mauerstücke, zwischen denen man hindurchgehen kann. Bewegte Flächen zeichnet `g.quad()` in `live`.
+
+## Innenräume
+
+`src/objects/room.js` gibt jedem rechteckigen Haus einen Innenraum in der Welt selbst, ohne Szenenwechsel. Ein Klick
+aufs Haus führt hinein. Solange die eigene Figur drin ist, zeichnet der Renderer statt der Hülle den Raum (`g.enter`),
+und der Shader schneidet weg, was den Blick verdeckt (`covers`): vordere Wände bis auf einen Sockel, Bäume und
+Nachbarhäuser. Hohe Möbel an den vorderen Wänden bleiben bis `CUT` stehen.
+
+Eine neue Einrichtung ist ein Eintrag in `KINDS` und eine Funktion, die Möbel verteilt: `p.bed`, `p.table`, `p.stool`,
+`p.shelf`, `p.hearth`, `p.barrel`, `p.solid`. Die Tür liegt bei `(0, 0)`, die Rückwand bei `p.B`. Möbel sperren die
+Lauffläche von selbst, `p.spot` und `p.stool` sind Plätze für Bewohner. Wer zu Hause ist, sitzt, arbeitet oder schläft
+dort. Ist die Hülle schmaler als die Grundfläche, nennt das Gebäude sie in `hall`. Leuchtturm und Windmühle haben
+keinen Raum.
 
 ## Haus
 

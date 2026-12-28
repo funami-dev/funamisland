@@ -3,6 +3,7 @@
 import { grass } from './objects/grass.js';
 import { tree } from './objects/tree.js';
 import { bridge, onBridge } from './objects/bridge.js';
+import { room } from './objects/room.js';
 import { populate } from './routine.js';
 import { ducks } from './objects/ducks.js';
 import { fireflies } from './objects/fireflies.js';
@@ -51,6 +52,7 @@ export function generate(seed) {
   // 1. Dorf, Höfe, Hafen und Leuchtturm, dann Wege von jeder Tür zum Marktplatz
   const plan = settle(dice(seed * 1009 + 7), land), { buildings, harbor } = plan;
   land.connect([...buildings, plan.gate, ...(plan.posts.camp ? [plan.posts.camp] : [])], plan.taken.filter((t) => t.solid), plan.plaza);
+  for (const b of buildings) b.room = room(b);
   const objects = [...land.bridges.map(bridge), ...buildings, ...plan.things, ...plan.trees.map(tree)];
 
   // 2. Wiese und Bäume in den Lücken

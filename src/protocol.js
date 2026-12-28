@@ -11,8 +11,8 @@
 //                   geh   {x, y}                       höchstens alle SEND_MS
 //                   look  {look}
 
-/** Fassung der Weltgestaltung. Erhöhen, sobald derselbe Startwert eine andere Insel ergibt: Der Server vermisst dann neu. */
-export const WORLD = 2;
+/** Fassung der Weltgestaltung. Erhöhen, sobald derselbe Startwert eine andere Insel oder andere begehbare Stellen ergibt: Der Server vermisst dann neu. */
+export const WORLD = 3;
 export const MAX_PLAYERS = 20;
 export const SPEED = 3; // Kacheln pro Sekunde
 export const SEND_MS = 200;
