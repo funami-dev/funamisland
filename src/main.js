@@ -3,6 +3,7 @@ import { Scene } from './scene.js';
 import { grade } from './palette.js';
 import { sunDirection } from './env.js';
 import { generate, HALF } from './world.js';
+import { townAt } from './plan.js';
 import { createSky, forecast, WEATHER } from './weather.js';
 import { fingerprint, walkable } from './walk.js';
 import { player } from './objects/player.js';
@@ -119,7 +120,9 @@ function draw(now) {
   if (g.angle !== angle * Math.PI / 2) g.setAngle(angle * Math.PI / 2);
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
-  if (fresh) { here?.clear(); g.enter(here); $('place').textContent = here?.name ?? ''; }
+  if (fresh) { here?.clear(); g.enter(here); }
+  const where = here?.name ?? townAt(land.towns, me.x, me.y)?.name ?? '';
+  if ($('place').textContent !== where) $('place').textContent = where;
   if (here) Object.assign(here, { fresh, guests: env.guests });
   g.begin();
   for (const l of lamps) g.lamp(l);

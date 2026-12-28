@@ -9,6 +9,7 @@ import * as SHADERS from './shaders.js';
 
 const TYPES = { f32: ['FLOAT', false], u8: ['UNSIGNED_BYTE', false], i8: ['BYTE', false], u8n: ['UNSIGNED_BYTE', true], i8n: ['BYTE', true] };
 const LIVE = ['dot', 'ball', 'cast', 'lamp', 'quad']; // werden in jedem Bild neu gefüllt
+const SHADE_REACH = SHADERS.SHADOW_N / SHADERS.SHADOW_T / 2; // so weit reicht die Schattenkarte um ihre Mitte, in Kacheln
 
 export class Gpu extends Camera {
   live = Object.fromEntries(LIVE.map((name) => [name, new Stream(LAYOUT[name])]));
@@ -102,7 +103,7 @@ export class Gpu extends Camera {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[name]);
       gl.bufferData(gl.ARRAY_BUFFER, scene[name].data, gl.STATIC_DRAW);
     }
-    this.texture('atlasTex', ATLAS_W, scene.atlas.height, 'RGBA8', 'RGBA', 'UNSIGNED_BYTE', scene.atlas.data);
+    this.texture('atlasTex', ATLAS_W, scene.atlas.used, 'RGBA8', 'RGBA', 'UNSIGNED_BYTE', scene.atlas.data);
     this.texture('landTex', land.grid.n, land.grid.n, 'RGBA32F', 'RGBA', 'FLOAT', land.grid.data);
     this.landOff = land.grid.off;
     this.flow = land.flow;
@@ -132,6 +133,21 @@ export class Gpu extends Camera {
     if (!this.room) return groups;
     const { shell, inner } = this.room;
     return [...groups.flatMap((f) => (f.start.quad <= shell.start.quad && f.end.quad >= shell.end.quad ? [{ start: f.start, end: shell.start }, { start: shell.end, end: f.end }] : [f])), inner];
+  }
+
+  /** Rückt die Schattenkarte nach, sobald der Bildausschnitt ihrem Rand nahe kommt. */
+  follow() {
+    const { w, h } = this, mid = this.ground(w / 2 - this.cx, h / 2 - this.cy), slack = Math.max(4, SHADE_REACH - 8 - (w / 2 + h) / this.S * Math.SQRT1_2);
+    if (this.shade && mid.every((v, i) => Math.abs(v - this.shade[i]) < slack)) return;
+    this.shade = mid.map(Math.round);
+    this.staleShade = true;
+  }
+  /** Felder, deren Schatten auf die Karte fallen können. */
+  shading() {
+    return this.shown(this.groups.filter((f) => [f.x, f.y].every((v, i) => {
+      const end = v - this.sun[i] / this.sun[2] * f.h, c = this.shade[i];
+      return Math.min(v, end) - f.r < c + SHADE_REACH && Math.max(v, end) + f.r > c - SHADE_REACH;
+    })));
   }
 
   begin() { this.beam = null; for (const name of LIVE) this.live[name].clear(); }
@@ -205,7 +221,9 @@ export class Gpu extends Camera {
 
   render({ time, travel, wind, sky, calm }) {
     const { gl, w, h } = this;
+    this.follow();
     this.values = {
+      shadeMid: this.shade.map((v) => v * SHADERS.SHADOW_T),
       R: this.R, U: this.U, F: this.F, sun: this.sun, origin: [this.cx, this.cy], size: [w, h], time, travel, wind,
       hour: this.hour, landOff: this.landOff, flow: this.flow, power: this.colors.sun,
       sky: [sky.cover, calm ? 0 : sky.rain, sky.fog, sky.storm], wet: sky.wet, flash: sky.flash, haze: this.colors.haze, dusk: twilight(this.hour),
@@ -225,8 +243,9 @@ export class Gpu extends Camera {
     if (this.staleShade) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadeStill);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.drawGroups('SHADOW_QUAD', 'quad', this.shown(this.groups));
-      this.drawGroups('SHADOW_BALL', 'ball', this.shown(this.groups));
+      const near = this.shading();
+      this.drawGroups('SHADOW_QUAD', 'quad', near);
+      this.drawGroups('SHADOW_BALL', 'ball', near);
       this.staleShade = false;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadeLive);

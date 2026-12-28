@@ -1,5 +1,5 @@
 // Raster der Lauffläche. Steht für sich, damit der Server es ohne die ganze Welt laden kann.
-export const CELL = 0.2, HALF = 57, N = Math.round(HALF * 2 / CELL); // Zellgröße, halbe Kante in Kacheln, Zellen je Kante
+export const CELL = 0.2, HALF = 117, N = Math.round(HALF * 2 / CELL); // Zellgröße, halbe Kante in Kacheln, Zellen je Kante
 
 /** Liest, was bits() geschrieben hat: ist die Stelle oder eine direkt daneben begehbar? */
 export function onBits(bits, x, y) {

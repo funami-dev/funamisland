@@ -19,10 +19,11 @@ Ein Klick auf die Karte springt an die Stelle.
 
 ## Welt
 
-Die Welt ist eine Insel im Meer, angelegt auf 9 × 9 Feldern zu je 12 × 12 Kacheln. `generate(seed)` in `src/world.js` würfelt sie,
+Die Welt ist eine Insel im Meer, angelegt auf 19 × 19 Feldern zu je 12 × 12 Kacheln. `generate(seed)` in `src/world.js` würfelt sie,
 derselbe Startwert ergibt immer dieselbe Welt. Der Browser merkt sich den letzten Startwert.
 
-`src/plan.js` legt die Siedlung an: ein Dorf um den Marktplatz, ein bis zwei Höfe, Hafen und Leuchtturm.
+`src/plan.js` legt die Siedlung an: zwei Dörfer um ihre Marktplätze, auf jeder Seite des Flusses eines, dazu drei bis vier Höfe, Hafen und Leuchtturm.
+Das erste Dorf (`land.towns[0]`) hat Hafen, Rathaus und Schmiede. Jedes Dorf hat einen Namen, der unten links erscheint, sobald man dort ist. Märkte, Gasthäuser und Nachtwächter gibt es je Dorf (`parts` in `src/routine.js`).
 `fits(x, y, w, d)` prüft, ob ein Bauplatz frei, trocken und eben ist, `add(gebäude)` belegt ihn. Den Rest füllen
 Felder der Wildnis; ihre Arten stehen in `KINDS` in `src/world.js` (`flowers` = Blumen je Kachel, `grove` = Bäume).
 
@@ -43,7 +44,7 @@ prüfen, ob ihr Platz frei ist.
 
 Der Fluss entspringt auf der Insel und fällt an einer Klippe ins Meer.
 
-Reihenfolge beim Würfeln: Küste, Fluss und See, Siedlung, Wege von jeder Haustür zum Marktplatz
+Reihenfolge beim Würfeln: Küste, Fluss und See, Siedlung, die Landstraße zwischen den Dörfern, Wege von jeder Haustür zum nächsten Weg
 (kürzester Weg nach Dijkstra), Brücken an den Querungen, danach Bäume, Felsen und Seerosen in die Lücken.
 
 Wellen, Uferschaum, Spiegelung und Wasserfall berechnet der Shader `COMPOSE` in `src/shaders.js`.
@@ -86,7 +87,7 @@ Konturen und Tageszeit ergeben sich von selbst. Farben kommen als Rampe aus `src
 Gezeichnet wird auf der Grafikkarte, in niedriger Auflösung und ohne Glättung:
 
 1. `src/scene.js` sammelt beim Bau der Welt alles Unbewegte in Puffern, geordnet nach Feldern.
-2. `src/gpu.js` zeichnet pro Bild die sichtbaren Felder und die bewegten Figuren: erst die Schattenkarte,
+2. `src/gpu.js` zeichnet pro Bild die sichtbaren Felder und die bewegten Figuren: erst die Schattenkarte (sie reicht 64 Kacheln weit und folgt dem Bildausschnitt),
    dann Rampe, Helligkeit und Tiefe je Pixel, dann den Lampenschein.
 3. Der Shader `COMPOSE` macht daraus Farben: Schatten, Wolken, Konturen, Wasser, Dithering, Tageszeit.
 

@@ -23,6 +23,9 @@ class Atlas {
   x = 0; y = 0; row = 0;
   plain = new Map();
 
+  /** So viele Zeilen sind belegt, nur die braucht die Grafikkarte. */
+  get used() { return this.y + this.row; }
+
   place(w, h) {
     if (this.x + w > ATLAS_W) { this.x = 0; this.y += this.row; this.row = 0; }
     while (this.y + h > this.height) {

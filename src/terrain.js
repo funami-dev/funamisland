@@ -60,38 +60,50 @@ class Field {
 }
 const wobble = (x, y) => noise(x * 1.6 + 5, y * 1.6 + 19) - 0.5;
 
+/** Tabelle über den Kreis für eine teure Funktion des Winkels. */
+const TURN = 4096, STEP = TURN / (2 * Math.PI);
+function angular(fn) {
+  const list = Float64Array.from({ length: TURN + 2 }, (_, i) => fn((i - TURN / 2) / STEP));
+  return (a) => { const q = a * STEP + TURN / 2, i = Math.floor(q); return list[i] + (list[i + 1] - list[i]) * (q - i); };
+}
+const NAMES = ['Uferau', 'Lindenhag', 'Moosbach', 'Apfelhain', 'Birkenrode', 'Wiesental', 'Kieselfurt', 'Haselgrund', 'Mohnfeld', 'Erlenbruck', 'Sonnenried', 'Kranichau'];
+
 export function terrain(seed, half) {
   const r = rng(seed * 31 + 5), span = (a, b) => a + r() * (b - a);
   const water = new Field(half), path = new Field(half), coast = new Field(half), steep = new Field(half);
+  const shore = half - 20; // mittlerer Abstand der Küste von der Inselmitte
 
-  // --- Fluss: von der Quelle im Inselinneren zur Küste, immer mit Abstand zum Startfeld in der Mitte ---
+  // --- Fluss: schlängelt sich durch die Mitte und trennt die beiden Hälften der Insel ---
   const flip = r() < 0.5, side = r() < 0.5 ? -1 : 1, down = r() < 0.5 ? -1 : 1;
   const turn = (t, c) => (flip ? [c, t] : [t, c]); // Längs- und Querachse
-  const [p1, p2, f1, f2] = [span(0, 6.28), span(0, 6.28), span(0.055, 0.08), span(0.13, 0.19)];
-  const bend = (t) => side * (21 + 5 * sin(t * f1 + p1) + 2.5 * sin(t * f2 + p2));
-  const lt = span(-22, 22), size = span(6.5, 8.5), lake = turn(lt, bend(lt) + side * 4);
+  const [p1, p2, f1, f2] = [span(0, 6.28), span(0, 6.28), span(0.045, 0.065), span(0.11, 0.16)];
+  const bend = (t) => 7 * sin(t * f1 + p1) + 2.5 * sin(t * f2 + p2);
+  const lt = span(-32, 32), size = span(7, 9), lake = turn(lt, bend(lt) + side * 4);
+  // Auf jeder Seite ein Dorf. Das erste bekommt den Hafen und deshalb einen Strand
+  const towns = [side, -side].map((s) => { const [x, y] = turn(span(-18, 18), s * 42); return { x, y, name: '' }; });
+  const first = Math.floor(r() * NAMES.length);
+  towns.forEach((t, i) => { t.name = NAMES[(first + i * 5) % NAMES.length]; });
 
   // --- Küste: um die Mitte gelegte Linie, mal Strand, mal Klippe ---
-  const [c1, c2, c3, c4, s1, s2, s3] = Array.from({ length: 7 }, () => span(0, 6.28));
+  const [c1, c2, c3, c4, c5, s1, s2, s3] = Array.from({ length: 8 }, () => span(0, 6.28));
   const angleTo = ([x, y]) => atan2(y, x), rho = (x, y) => cbrt(Math.abs(x * x * x) + Math.abs(y * y * y));
   const around = (a, b, w) => { const q = atan2(sin(a - b), cos(a - b)) / w; return exp(-(q * q * q * q)); };
-  const mouth = angleTo(turn(down * 46, bend(down * 46))), lakeAngle = angleTo(lake);
-  const bays = (a) => 46 + 3.2 * sin(a * 2 + c1) + 2.8 * sin(a * 3 + c2) + 2.6 * sin(a * 5 + c3) + 1.7 * sin(a * 8 + c4);
-  const lift = Math.max(0, rho(...lake) + size * 1.3 + 5.5 - bays(lakeAngle)); // der See braucht Land um sich
+  const mouth = angleTo(turn(down * shore, bend(down * shore))), landing = angleTo([towns[0].x, towns[0].y]);
+  // Beides hängt nur vom Winkel ab und kommt deshalb aus einer Tabelle
+  const bays = angular((a) => shore + 5 * sin(a * 2 + c1) + 4.5 * sin(a * 3 + c2) + 4 * sin(a * 5 + c3) + 2.8 * sin(a * 8 + c4) + 2 * sin(a * 13 + c5));
+  const rocks = angular((a) => {
+    const rocky = smoothstep(-0.2, 0.25, 0.6 * sin(a * 3 + s1) + 0.5 * sin(a * 5 + s2) + 0.35 * sin(a * 8 + s3));
+    return Math.max(rocky * (1 - around(a, landing, 0.24)), around(a, mouth, 0.16)); // an der Mündung immer ein Wasserfall
+  });
   for (let j = 0, i = 0; j < coast.n; j++) for (let k = 0; k < coast.n; k++, i++) {
-    const x = k / RES - coast.off, y = j / RES - coast.off, a = atan2(y, x);
-    const rocky = smoothstep(-0.2, 0.25, 0.6 * sin(a * 2 + s1) + 0.5 * sin(a * 3 + s2) + 0.35 * sin(a * 5 + s3));
-    steep.v[i] = Math.max(rocky, around(a, mouth, 0.3), lift && around(a, lakeAngle, 0.6)); // an der Mündung immer ein Wasserfall
-    coast.v[i] = Math.min(52.5, bays(a) + lift * around(a, lakeAngle, 0.75)) - rho(x, y)
-      + (noise(x * 0.35 + 3, y * 0.35 + 9) - 0.5) * 3 + (noise(x * 1.1 + 7, y * 1.1) - 0.5) * steep.v[i];
-    // Rund um den See bleibt immer ein Streifen Wiese
-    coast.v[i] = Math.max(coast.v[i], coastWidth(steep.v[i]) + 2 - Math.max(0, hypot(x - lake[0], y - lake[1]) - size * 1.35) * 1.5);
+    const x = k / RES - coast.off, y = j / RES - coast.off, a = atan2(y, x), cliff = steep.v[i] = rocks(a);
+    coast.v[i] = bays(a) - rho(x, y) + (noise(x * 0.35 + 3, y * 0.35 + 9) - 0.5) * 3 + (noise(x * 1.1 + 7, y * 1.1) - 0.5) * cliff;
   }
   // Vorgelagerte Felsinseln mit Graskappe
   const isles = [];
-  for (let i = 0; i < 400 && isles.length < 6; i++) {
-    const a = span(0, 6.28), q = span(42, 52), x = cos(a) * q, y = sin(a) * q, size = span(1.5, 3), d = coast.at(x, y);
-    if (d > -size - 1.6 || d < -size - 5 || isles.some((o) => hypot(o.x - x, o.y - y) < o.size + size + 3) || Math.abs(atan2(sin(a - mouth), cos(a - mouth))) < 0.16) continue;
+  for (let i = 0; i < 1500 && isles.length < 12; i++) {
+    const a = span(0, 6.28), q = span(shore - 6, half - 2), x = cos(a) * q, y = sin(a) * q, size = span(1.5, 3), d = coast.at(x, y);
+    if (d > -size - 1.6 || d < -size - 5 || isles.some((o) => hypot(o.x - x, o.y - y) < o.size + size + 3) || Math.abs(atan2(sin(a - mouth), cos(a - mouth))) < 0.1) continue;
     isles.push({ x, y, size });
   }
   for (const { x: ix, y: iy, size: s } of isles) {
@@ -107,7 +119,7 @@ export function terrain(seed, half) {
 
   const river = [];
   let source = lt;
-  while (Math.abs(source) < 40 && inland(...turn(source - down, bend(source - down))) > 5) source -= down;
+  while (Math.abs(source) < shore - 12 && inland(...turn(source - down, bend(source - down))) > 5) source -= down;
   for (let t = source; Math.abs(t) <= half + 6; t += down * 0.75) river.push(turn(t, bend(t)));
   water.line(river, (i) => (1.35 + 0.35 * sin(i * 0.21 + p2)) * Math.min(1, 0.3 + i * 0.07), 0.9);
 
@@ -126,8 +138,8 @@ export function terrain(seed, half) {
   const key = (p) => `${p[0]},${p[1]}`;
   const join = (a, b) => { const k = key(a); if (!roads.has(k)) roads.set(k, []); roads.get(k).push(b); };
 
-  /** Verbindet alle Häuser mit dem Marktplatz; blocks sind Flächen, um die der Weg herumführt. */
-  function connect(houses, blocks, plaza) {
+  /** Verbindet die Dörfer und alle Häuser; blocks sind Flächen, um die der Weg herumführt. */
+  function connect(houses, blocks) {
     walls = blocks;
     for (let c = 0; c < n * n; c++) {
       const [x, y] = center(c), w = water.at(x, y);
@@ -138,15 +150,36 @@ export function terrain(seed, half) {
       const gap = Math.max(Math.abs(x - h.x) - h.w / 2, Math.abs(y - h.y) - h.d / 2);
       if (gap < 0.7) cost[c] += gap < 0.2 ? 500 : 25; // hindurch nie, dicht vorbei nur zur Not
     }
-    // Der Marktplatz: ein Rundweg um den Brunnen, an den alle Wege anschließen
-    path.stamp(plaza.x - 6, plaza.y - 6, plaza.x + 6, plaza.y + 6, (x, y) => hypot(x - plaza.x, y - plaza.y) - plaza.r + 0.1);
-    ring = Array.from({ length: 12 }, (_, i) => [plaza.x + cos(i * Math.PI / 6) * 1.9, plaza.y + sin(i * Math.PI / 6) * 1.9]);
-    ring.forEach((p, i) => { const q = ring[(i + 1) % 12]; join(p, q); join(q, p); if (!net.has(cellOf(...p))) net.set(cellOf(...p), p); });
-    const order = [...houses].sort((a, b) => hypot(a.x, a.y) - hypot(b.x, b.y));
+    // Marktplätze: je ein Rundweg um den Brunnen, an den alle Wege anschließen
+    const plazas = towns.map((plaza) => {
+      path.stamp(plaza.x - 6, plaza.y - 6, plaza.x + 6, plaza.y + 6, (x, y) => hypot(x - plaza.x, y - plaza.y) - plaza.r + 0.1);
+      const ring = plaza.ring = Array.from({ length: 12 }, (_, i) => [plaza.x + cos(i * Math.PI / 6) * 1.9, plaza.y + sin(i * Math.PI / 6) * 1.9]);
+      ring.forEach((p, i) => { const q = ring[(i + 1) % 12]; join(p, q); join(q, p); });
+      return () => { for (const p of ring) if (!net.has(cellOf(...p))) net.set(cellOf(...p), p); };
+    });
+    // Zuerst die Landstraße vom zweiten Dorf zum ersten, dann die Häuser von innen nach außen
+    plazas[0]();
+    const [a, b] = towns, far = hypot(a.x - b.x, a.y - b.y), toward = [(a.x - b.x) / far, (a.y - b.y) / far];
+    const exit = b.ring.filter((_, i) => i === 0 || (i > 5 && i < 10)).reduce((p, q) => ((q[0] - b.x) * toward[0] + (q[1] - b.y) * toward[1] > (p[0] - b.x) * toward[0] + (p[1] - b.y) * toward[1] ? q : p)); // zwischen den Marktständen hindurch
+    walk({ door: exit, out: [(exit[0] - b.x) / 1.9, (exit[1] - b.y) / 1.9] });
+    plazas[1]();
+    const nearest = (o) => Math.min(...towns.map((t) => hypot(o.x - t.x, o.y - t.y)));
+    const order = [...houses].sort((p, q) => nearest(p) - nearest(q));
     for (const h of order) walk(h);
+    crossing();
+  }
+  /** Zweite Brücke ein gutes Stück entfernt von der ersten, damit man nicht immer denselben Weg geht. */
+  function crossing() {
+    const across = turn(0, 1), at = (p, s) => [p[0] + across[0] * s, p[1] + across[1] * s];
+    const apart = (p) => Math.min(...bridges.map((b) => hypot((b.a[0] + b.b[0]) / 2 - p[0], (b.a[1] + b.b[1]) / 2 - p[1])));
+    const spot = river.slice(6).filter((p) => apart(p) > 32 && [-9, -6, -4, 4, 6, 9].every((s) => water.at(...at(p, s)) > 0.8 && inland(...at(p, s)) > 2)
+      && !walls.some((h) => Math.abs(h.x - p[0]) < h.w / 2 + 6 && Math.abs(h.y - p[1]) < h.d / 2 + 6)).sort((p, q) => Math.abs(apart(p) - 50) - Math.abs(apart(q) - 50))[0];
+    if (!spot) return;
+    for (const s of [-1, 1]) walk({ door: at(spot, s * 4), out: [across[0] * s, across[1] * s] });
+    lay([at(spot, -4), spot, at(spot, 4)]);
   }
 
-  let walls = [], ring = [];
+  let walls = [];
   /** Schiebt einen Punkt, der zu nah an einem Haus liegt, zur nächsten Hauskante hinaus. */
   function outside([x, y]) {
     for (const h of walls) {
@@ -217,11 +250,13 @@ export function terrain(seed, half) {
     return null;
   }
 
-  /** Alle Felder verschränkt für die Grafikkarte: Wasser, Weg, Küste, Steilheit. */
+  /** Alle Felder verschränkt für die Grafikkarte: Wasser, Weg, Küste, Steilheit. Erst nach connect() abrufen. */
+  let packed;
   function pack() {
+    if (packed) return packed;
     const data = new Float32Array(water.v.length * 4);
     [water, path, coast, steep].forEach(({ v }, k) => { for (let i = 0; i < v.length; i++) data[i * 4 + k] = v[i]; });
-    return { n: water.n, off: water.off, data };
+    return packed = { n: water.n, off: water.off, data };
   }
 
   return {
@@ -232,8 +267,8 @@ export function terrain(seed, half) {
     steep: (x, y) => steep.at(x, y),
     height: (x, y) => coastHeight(coast.at(x, y), steep.at(x, y)),
     inland,
-    get ring() { return ring; }, // Rundweg auf dem Marktplatz
-    flow: turn(down, 0), river, lake: { x: lake[0], y: lake[1], size }, bridges, connect, route, isles,
+    towns, // Mitten der beiden Dörfer mit Namen, Platzradius r und ring, dem Rundweg auf dem Marktplatz
+    half, flow: turn(down, 0), river, lake: { x: lake[0], y: lake[1], size }, bridges, connect, route, isles,
   };
 }
 

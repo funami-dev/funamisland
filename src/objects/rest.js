@@ -23,7 +23,7 @@ export function bench({ x = 0, y = 0, out = [0, 1] } = {}) {
 /** Bänke dorthin, wo es etwas zu sehen gibt: an See, Fluss und Küste. r ist der Würfel der Welt. */
 export function lookouts(r, land, objects, half, count = 9) {
   const list = [], solid = objects.filter((o) => !['grass', 'fireflies', 'ducks', 'gulls', 'lilies', 'villager', 'clockwork'].includes(o.kind));
-  for (let tries = 0; list.length < count && tries < 6000; tries++) {
+  for (let tries = 0; list.length < count && tries < 24000; tries++) {
     const x = r.span(-half + 4, half - 4), y = r.span(-half + 4, half - 4), w = land.water(x, y), d = land.inland(x, y);
     const lake = w > 1 && w < 1.8 && d > 1.5, sea = d > 0.9 && d < 2 && w > 2;
     if (!(lake || sea) || land.path(x, y) < 0.9 || (lake && list.filter((o) => o.lake).length >= count / 2)) continue;

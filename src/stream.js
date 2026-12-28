@@ -11,6 +11,7 @@ export class Stream {
       this.fields.push({ name, count, type, offset: this.stride });
       this.stride += count * SIZE[type];
     }
+    this.kinds = this.fields.flatMap((f) => Array(f.count).fill(['f32', 'i8n', 'u8n'].indexOf(f.type)));
     this.count = 0;
     this.grow(256);
   }
@@ -25,14 +26,13 @@ export class Stream {
   /** Werte in der Reihenfolge des Layouts anhängen. */
   push(...values) {
     if (this.count === this.capacity) this.grow(this.capacity * 2);
-    let at = this.count++ * this.stride, i = 0;
-    const { view } = this;
-    for (const f of this.fields) for (let k = 0; k < f.count; k++, i++) {
-      const v = values[i];
-      if (f.type === 'f32') { view.setFloat32(at, v, true); at += 4; continue; }
-      if (f.type === 'i8n') view.setInt8(at, Math.round(Math.max(-1, Math.min(1, v)) * 127));
-      else view.setUint8(at, f.type === 'u8n' ? Math.round(Math.max(0, Math.min(1, v)) * 255) : v);
-      at++;
+    let at = this.count++ * this.stride;
+    const { view, kinds } = this;
+    for (let i = 0; i < kinds.length; i++) {
+      const v = values[i], kind = kinds[i];
+      if (kind === 0) { view.setFloat32(at, v, true); at += 4; }
+      else if (kind === 1) view.setInt8(at++, Math.round(Math.max(-1, Math.min(1, v)) * 127));
+      else view.setUint8(at++, kind === 2 ? Math.round(Math.max(0, Math.min(1, v)) * 255) : v);
     }
   }
   get data() { return this.bytes.subarray(0, this.count * this.stride); }

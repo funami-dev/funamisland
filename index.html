@@ -71,13 +71,13 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 .tl .box{left:0;top:50px;width:220px}
 .tl,.tr{z-index:1}
 .bl{flex-direction:column-reverse;align-items:flex-start}
-.tr .box{right:0;top:50px;width:184px}
+.tr .box{right:0;top:50px;width:266px}
 .bl .box{z-index:1;left:0;bottom:50px;width:230px}
 .box button{white-space:nowrap;width:auto;height:44px;padding:0 10px;font:inherit}
 .box p{margin:4px 2px 2px;font-size:18px;line-height:1.2;color:#c9bdd2}
 .row{display:grid;grid-template-columns:44px 1fr;gap:6px}
 #sound{display:flex;align-items:center;justify-content:center;gap:9px}
-#map{position:static;display:block;width:168px;height:92px;cursor:crosshair}
+#map{position:static;display:block;width:250px;height:134px;cursor:crosshair}
 #note,#place{margin:0;padding:8px 10px;background:#241a30cc}
 #note{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));translate:-50%;width:max-content;max-width:calc(100% - 130px)}
 #place{color:#f7d65c;height:44px;line-height:28px;pointer-events:none;white-space:nowrap}
@@ -120,7 +120,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 <div class="corner tr">
   <button id="chart" class="small" aria-label="Karte" aria-expanded="false" aria-controls="chartBox"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h4v1h1v1h4V3h1V2h4v11h-4v1h-1v1H6v-1H5v-1H1zM3 4v7h2V4zM7 6v7h2V6zM11 4v7h2V4z"/></svg></button>
   <div id="chartBox" class="box" hidden>
-    <canvas id="map" width="168" height="92" role="img" aria-label="Übersichtskarte, Antippen springt an die Stelle"></canvas>
+    <canvas id="map" width="250" height="134" role="img" aria-label="Übersichtskarte, Antippen springt an die Stelle"></canvas>
     <div class="pair"><button id="out" aria-label="Herauszoomen">−</button><button id="in" aria-label="Hineinzoomen">+</button></div>
   </div>
 </div>

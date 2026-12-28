@@ -11,14 +11,16 @@ const night = (hour) => hour > 20.5 || hour < 4.8;
  *   spots: Quellen einzelner Laute, je {level, at}, null wenn keine in der Nähe ist.
  */
 export function listen(objects, land, map) {
-  const of = (...kinds) => objects.filter((o) => kinds.includes(o.kind)), type = (t) => objects.find((o) => o.type === t);
+  const of = (...kinds) => objects.filter((o) => kinds.includes(o.kind)), type = (t) => objects.filter((o) => o.type === t);
   const trees = of('tree'), people = of('villager'), gulls = of('gulls'), ducks = of('ducks'), herds = of('herd');
-  const inn = type('inn'), church = type('church'), smithy = type('smithy'), cabin = type('cabin'), ruin = type('ruin'), mill = type('watermill');
+  const all = Object.fromEntries(['inn', 'church', 'smithy', 'cabin', 'ruin', 'watermill'].map((t) => [t, type(t)]));
 
   return function hear({ ear: [x, y], room, hour, sky, force }) {
     const far = (o) => (o ? Math.hypot(o.x - x, o.y - y) : Infinity);
+    const next = (list) => list.reduce((a, o) => (far(o) < far(a) ? o : a), null);
+    const [inn, church, smithy, cabin, ruin, mill] = Object.values(all).map(next); // jeweils das nächste
     const spot = (o, reach, loud = 1) => { const level = near(far(o), reach) * loud; return level > 0.01 ? { level, at: [o.x, o.y] } : null; };
-    const closest = (list, reach, loud) => spot(list.reduce((a, o) => (far(o) < far(a) ? o : a), null), reach, loud);
+    const closest = (list, reach, loud) => spot(next(list), reach, loud);
     const at = (o, act) => people.some((v) => !v.busy && v.place.act === act && Math.hypot(v.x - o.x, v.y - o.y) < 5);
     const wood = Math.min(1, trees.reduce((n, o) => n + near(far(o), 11), 0) / 3), dry = 1 - sky.rain, dark = night(hour);
     const coast = land.coast(x, y), stream = near(land.water(x, y), 8) * (coast > 0 ? 1 : 0), fire = (hour > 17.6 || hour < 0.5) && sky.rain <= 0.3 ? ruin : null;

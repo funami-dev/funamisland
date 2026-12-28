@@ -1,7 +1,7 @@
 // Eine gemeinsame Insel. Der Server kennt Startwert, Uhr und Mitspieler; Welt, Wetter und Bewohner
 // rechnet jeder Browser selbst aus, weil sie nur von Startwert und Uhr abhängen.
 import { DurableObject } from 'cloudflare:workers';
-import { onBits } from '../src/grid.js';
+import { HALF, onBits } from '../src/grid.js';
 import { cleanLook } from '../src/look.js';
 import { cleanAct, cleanText, CLOSED, HEAR, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
@@ -98,7 +98,7 @@ export class Island extends DurableObject {
   webSocketClose(ws) { this.leave(ws); }
   webSocketError(ws) { this.leave(ws); }
 
-  allowed(x, y) { return Math.abs(x) < 60 && Math.abs(y) < 60 && (!this.survey || onBits(this.survey.bits, x, y)); }
+  allowed(x, y) { return Math.abs(x) < HALF && Math.abs(y) < HALF && (!this.survey || onBits(this.survey.bits, x, y)); }
   /** Alle, die gerade auf der Insel sind. Die Angaben hängen an der Verbindung und überstehen den Schlaf. */
   players() { return this.ctx.getWebSockets().map((ws) => [ws, ws.deserializeAttachment()]).filter(([, p]) => p?.id); }
   leave(ws) {

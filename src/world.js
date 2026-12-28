@@ -1,4 +1,4 @@
-// Die Welt: 9 x 9 Felder zu je 12 x 12 Kacheln, aus einem Startwert gewürfelt.
+// Die Welt: 19 x 19 Felder zu je 12 x 12 Kacheln, aus einem Startwert gewürfelt.
 // x wächst nach Osten, y nach Süden, eine Einheit ist eine Kachel, (0, 0) ist die Mitte.
 import { grass } from './objects/grass.js';
 import { tree } from './objects/tree.js';
@@ -11,11 +11,11 @@ import { lookouts } from './objects/rest.js';
 import { lilies, rock } from './objects/shore.js';
 import { SEA, terrain, WATER_DEPTH } from './terrain.js';
 import { noise, rng } from './noise.js';
-import { settle, VILLAGE } from './plan.js';
+import { settle, townAt } from './plan.js';
 import { DECK } from './objects/harbor.js';
 import { cos, hypot, sin } from './exact.js';
 
-export const FIELDS = 9; // Felder je Kante
+export const FIELDS = 19; // Felder je Kante
 export const FIELD = 12; // Kacheln je Feld
 export const HALF = FIELDS * FIELD / 2; // Rand der Felder ab Mitte, die Insel liegt darin
 
@@ -40,8 +40,8 @@ function scatter(r, count, houses, land, fx, fy) {
   return list;
 }
 
-function chooseKind(r, col, row, shift) {
-  if (hypot(col, row) * FIELD < VILLAGE) return 'dorf';
+function chooseKind(r, col, row, shift, land) {
+  if (townAt(land.towns, col * FIELD, row * FIELD)) return 'dorf';
   // Rauschen statt reinem Würfeln: Wälder wachsen über mehrere Felder zusammen
   return noise(col * 2.3 + shift, row * 2.3 + shift * 1.7) > 0.52 ? 'wald' : r.pick(['wiese', 'wiese', 'hain', 'hain', 'hain']);
 }
@@ -52,14 +52,14 @@ export function generate(seed) {
 
   // 1. Dorf, Höfe, Hafen und Leuchtturm, dann Wege von jeder Tür zum Marktplatz
   const plan = settle(dice(seed * 1009 + 7), land), { buildings, harbor } = plan;
-  land.connect([...buildings, plan.gate, ...(plan.posts.camp ? [plan.posts.camp] : [])], plan.taken.filter((t) => t.solid), plan.plaza);
+  land.connect([...plan.buildings, plan.gate, ...(plan.posts.camp ? [plan.posts.camp] : [])], plan.taken.filter((t) => t.solid));
   for (const b of buildings) b.room = room(b);
   const objects = [...land.bridges.map(bridge), ...buildings, ...plan.things, ...plan.trees.map(tree)];
 
   // 2. Wiese und Bäume in den Lücken
   for (let row = -half; row <= half; row++) for (let col = -half; col <= half; col++) {
     const r = dice(seed * 1013 + (row + half) * FIELDS + col + half), x = col * FIELD, y = row * FIELD;
-    const { flowers, grove } = KINDS[chooseKind(r, col, row, shift)](r);
+    const { flowers, grove } = KINDS[chooseKind(r, col, row, shift, land)](r);
     const near = plan.taken.filter((t) => Math.abs(t.x - x) < 16 && Math.abs(t.y - y) < 16).map((t) => ({ ...t, x: t.x - x, y: t.y - y }));
     objects.push(grass({ x, y, w: FIELD, d: FIELD, flowers, land, bare: plan.bare, seed: r.int(1, 1e6) }));
     objects.push(...scatter(r, grove, near, land, x, y).map((t) => tree({ ...t, x: t.x + x, y: t.y + y })));
@@ -77,7 +77,7 @@ export function generate(seed) {
     const a = i * 1.26 + r.span(0, 0.6), px = sx + cos(a) * 1.1, py = sy + sin(a) * 1.1;
     if (land.water(px, py) > -0.6 && land.path(px, py) > 0.8) objects.push(rock({ x: px, y: py, size: r.span(0.3, 0.6), seed: r.int(1, 999) }));
   }
-  for (let i = 0, set = 0; i < 4000 && set < 70; i++) { // vor Klippen viele und große, am Strand wenige
+  for (let i = 0, set = 0; i < 14000 && set < 150; i++) { // vor Klippen viele und große, am Strand wenige
     const x = r.span(-HALF, HALF), y = r.span(-HALF, HALF), d = land.coast(x, y), steep = land.steep(x, y);
     if (d < -3.5 || d > 2 || (steep > 0.5 && d > 0) || land.water(x, y) < 1.5 || land.path(x, y) < 1.2 || hypot(x - harbor.x, y - harbor.y) < 9 || r.next() > 0.12 + steep * 0.88) continue;
     objects.push(rock({ x, y, z: Math.max(-SEA, land.height(x, y)), size: r.span(0.25, 0.4 + steep * 0.6), seed: r.int(1, 999) }));
@@ -96,13 +96,13 @@ export function generate(seed) {
     ducks({ x: lx, y: ly, radius: size * 0.55, adults: 2, chicks: 4, seed: life.int(1, 999) }),
     ducks({ x: lx, y: ly, radius: size * 0.3, adults: 2, seed: life.int(1, 999) }),
   );
-  for (let i = 0; i < 260; i++) { // Glühwürmchen mögen Ufer und Waldränder, keine Wege
+  for (let i = 0; i < 1000; i++) { // Glühwürmchen mögen Ufer und Waldränder, keine Wege
     const x = life.span(-HALF + 3, HALF - 3), y = life.span(-HALF + 3, HALF - 3), w = land.water(x, y);
     const shady = objects.some((o) => o.kind === 'tree' && hypot(o.x - x, o.y - y) < 3.5);
     if (w > 0.3 && land.inland(x, y) > 0.5 && land.path(x, y) > 1 && (w < 3 || (shady && life.next() < 0.45))) objects.push(fireflies({ x, y, count: life.int(5, 8), seed: life.int(1, 1e6) }));
   }
-  objects.push(...lookouts(dice(seed * 1021 + 3), land, objects, HALF)); // zuletzt, damit sich sonst nichts verschiebt
-  return { objects, land, fields: group(objects), gate: plan.gate.door };
+  objects.push(...lookouts(dice(seed * 1021 + 3), land, objects, HALF, 24)); // zuletzt, damit sich sonst nichts verschiebt
+  return { objects, land, fields: group(objects), gate: plan.gate.door, towns: land.towns };
 }
 
 /** Ordnet die Objekte den Feldern zu, damit unsichtbare Felder gar nicht erst gezeichnet werden. */

@@ -8,8 +8,8 @@ import { ATLAS_W } from './scene.js';
 import { CUT, SILL } from './objects/room.js';
 import { BEACH, CLIFF, FIELD_RES, SEA, WATER_DEPTH } from './terrain.js';
 
-export const SHADOW_N = 2048; // Schattenkarte über die ganze Welt
-const SHADOW_T = 16; // Texel pro Kachel
+export const SHADOW_N = 2048; // Kante der Schattenkarte, sie folgt dem Bildausschnitt
+export const SHADOW_T = 16; // Texel pro Kachel
 const f = (v) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
 
 // Laubbüschel: Zeichen = Helligkeit des Pixels innerhalb des Büschels
@@ -28,7 +28,7 @@ precision highp float; precision highp int; precision highp sampler2D;
 #define S ${f(S)}
 #define WIND vec2(${WIND_DIR.map(f)})
 uniform vec3 R, U, F, sun;
-uniform vec2 origin, size;
+uniform vec2 origin, size, shadeMid; // shadeMid: Mitte der Schattenkarte in Texeln
 uniform float time, travel, wind;
 uniform vec4 sky; // Bewölkung, Regen, Nebel, Sturm
 uniform vec4 room; uniform float roomTop; // betretener Raum: Grundriss und Höhe, 0 heißt keiner
@@ -72,7 +72,7 @@ vec4 clip(vec2 px, float c) { return vec4(px.x / size.x * 2.0 - 1.0, 1.0 - px.y 
 vec4 nowhere() { return vec4(2.0, 2.0, 2.0, 1.0); }
 /** Position in der Schattenkarte: entlang der Sonne auf den Boden projiziert, die Höhe wird zur Tiefe. */
 vec2 shadowUV(vec3 p) { return (p.xy - p.z * sun.xy / sun.z) * ${f(SHADOW_T)}; }
-vec4 shadowClip(vec2 uv, float z) { return vec4(uv / ${f(SHADOW_N / 2)}, -z / 16.0, 1.0); }
+vec4 shadowClip(vec2 uv, float z) { return vec4((uv - shadeMid) / ${f(SHADOW_N / 2)}, -z / 16.0, 1.0); }
 float sway(vec2 p, float k, float idle) { return (gust(p) * 0.2 + sin(time * 1.3 + idle) * 0.035) * wind * k; }
 `;
 
@@ -412,7 +412,7 @@ float cloud(vec2 p) {
 float direct(vec3 w, float lit) {
   if (lit <= 0.0) return 0.0;
   vec2 q = w.xy - w.z * sun.xy / sun.z;
-  ivec2 t = ivec2(floor(q * ${f(SHADOW_T)})) + ${SHADOW_N / 2};
+  ivec2 t = ivec2(floor(q * ${f(SHADOW_T)}) - shadeMid) + ${SHADOW_N / 2};
   if (all(greaterThanEqual(t, ivec2(0))) && all(lessThan(t, ivec2(${SHADOW_N})))) {
     float top = (0.5 - min(texelFetch(shadeStill, t, 0).r, texelFetch(shadeLive, t, 0).r)) * 32.0;
     if (top > w.z + 0.3) return lit * power * 0.12;
