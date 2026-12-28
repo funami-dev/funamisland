@@ -5,12 +5,14 @@
 //                   da    {id, x, y, others}           man ist auf der Insel, others: [{id, look, x, y, act}]
 //                   neu   {id, look, x, y, act}        jemand kommt dazu oder ändert sein Aussehen
 //                   geh   {id, x, y}                   jemand ist gelaufen
-//                   tut   {id, act}                  jemand setzt sich, legt sich hin, angelt (act siehe cleanAct) oder steht auf (null)
+//                   tut   {id, act}                    jemand setzt sich, legt sich hin, angelt (act siehe cleanAct) oder steht auf (null)
+//                   sag   {id, text}                   jemand in der Nähe sagt etwas, auch man selbst: erst dann erscheint die Sprechblase
 //                   weg   {id}                         jemand geht
 //                   halt  {x, y}                       Schritt abgelehnt, zurück an diese Stelle
 // Spiel -> Server   rein  {key, look, x, y}            Figur betritt die Insel, key ist geheim und je Seite neu
 //                   geh   {x, y}                       höchstens alle SEND_MS
 //                   tut   {act}
+//                   sag   {text}
 //                   look  {look}
 
 /** Fassung der Weltgestaltung. Erhöhen, sobald derselbe Startwert eine andere Insel oder andere begehbare Stellen ergibt: Der Server vermisst dann neu. */
@@ -30,6 +32,15 @@ export const hoursAt = (now, epoch) => START + Math.max(0, now - epoch) / MS_PER
 
 export const round = (v) => Math.round(v * 100) / 100;
 export const ISLAND = /^[a-z2-9]{12}$/; // Kennung im Einladungslink
+
+export const SAY_MAX = 80; // Zeichen je Sprechblase
+export const HEAR = 30; // Kacheln, so weit hört man einander
+/** Text einer Sprechblase: eine Zeile ohne Steuerzeichen und Zeichentürme, leer wenn nichts übrig bleibt. */
+export function cleanText(text) {
+  if (typeof text !== 'string') return '';
+  const line = text.replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cs}\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, '').replace(/(\p{Mn}{2})\p{Mn}+/gu, '$1');
+  return [...line.trim()].slice(0, SAY_MAX).join('').trim();
+}
 
 /** Was eine Figur im Stehen tut: {s} ist die Nummer eines Platzes aus places(), {x, y} ein Schwimmer in der Nähe, sonst null. */
 export function cleanAct(act, x, y) {

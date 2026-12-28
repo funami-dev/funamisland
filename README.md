@@ -132,6 +132,8 @@ Der Server (`server/`) läuft bei Cloudflare: ein Worker nimmt Anfragen an, jede
 
 Nachrichten und gemeinsame Regeln stehen in `src/protocol.js`. Der Server prüft Lauftempo, begehbare Stellen, Aussehen, Größe und Zahl der Nachrichten. Gespeichert werden nur Startwert, Beginn und Vermessung einer Insel, keine Namen oder Figuren.
 
+Mit dem Knopf oben links oder der Eingabetaste sagt man etwas (`sag`): bis zu 80 Zeichen, sie stehen ein paar Sekunden als Sprechblase über der Figur. Der Server säubert den Text mit `cleanText`, bremst Dauerreden und reicht ihn an alle im Umkreis von `HEAR` Kacheln weiter. Gespeichert wird nichts davon.
+
 ```
 npm install
 npm run dev      # Spiel und Server lokal

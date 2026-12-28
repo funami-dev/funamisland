@@ -120,6 +120,8 @@ export function sound(pan, ctx = new AudioContext()) {
       master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(on ? 1.6 : 0, ctx.currentTime, 0.12);
       return on ? ctx.resume() : new Promise((done) => setTimeout(() => done(on || ctx.suspend()), 700));
     },
+    /** Jemand sagt etwas. */
+    chirp(at) { if (on) { const t = ctx.currentTime + 0.02, o = out(1, at); tone(t, [520, 660], 0.004, 0.06, 0.07, o); tone(t + 0.08, [700, 780], 0.004, 0.07, 0.06, o); } },
     /** Schwimmer fällt ins Wasser oder ein Fisch beißt. */
     plop(at) { if (on) plop(ctx.currentTime + 0.02, out(1, at)); },
     /** Je Bild aufrufen: ear und me als [x, y], room ist der betretene Raum, jumped: Uhrzeit von Hand verstellt. */

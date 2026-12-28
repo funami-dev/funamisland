@@ -12,7 +12,7 @@ export async function createIsland(seed) {
 
 /**
  * @param {string} id  Kennung aus dem Einladungslink
- * @param {object} on  insel, da, neu, geh, tut, weg, halt: Nachrichten (siehe protocol.js); lost(): Verbindung weg, neuer Versuch läuft; end(grund): endgültig vorbei
+ * @param {object} on  insel, da, neu, geh, tut, sag, weg, halt: Nachrichten (siehe protocol.js); lost(): Verbindung weg, neuer Versuch läuft; end(grund): endgültig vorbei
  */
 export function connect(id, on) {
   // Weist diese Seite beim Neuverbinden aus. Bleibt geheim, andere sehen nur eine Nummer.
@@ -66,6 +66,8 @@ export function connect(id, on) {
       sentAt = 0; this.move(x, y);
       send({ t: 'tut', act });
     },
+    /** false: gerade keine Verbindung. */
+    say(text) { if (inside) send({ t: 'sag', text }); return inside; },
     look(look) { send({ t: 'look', look }); },
     /** Der Server hat einen Schritt abgelehnt und die Figur steht nun hier. */
     settled(x, y) { sx = x; sy = y; },

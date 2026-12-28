@@ -81,6 +81,16 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 #note,#place{margin:0;padding:8px 10px;background:#241a30cc}
 #note{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));translate:-50%;width:max-content;max-width:calc(100% - 130px)}
 #place{color:#f7d65c;height:44px;line-height:28px;pointer-events:none;white-space:nowrap}
+.say{position:fixed;left:0;top:0;width:max-content;max-width:min(270px,72vw);padding:5px 9px 6px;background:#f6f3e2;color:#241a30;font-size:20px;line-height:1;overflow-wrap:anywhere;pointer-events:none;box-shadow:0 0 0 2px #241a30}
+.say b{font:inherit;color:#a8432f}
+.say::after{content:"";position:absolute;left:var(--tail,50%);top:100%;width:8px;height:6px;margin-left:-4px;background:#f6f3e2;box-shadow:-2px 0 #241a30,2px 0 #241a30,0 2px #241a30}
+#speak{display:none}
+.shared #speak{display:grid}
+#talk{position:fixed;z-index:2;left:50%;top:max(10px,env(safe-area-inset-top));translate:-50%;width:min(480px,calc(100% - 20px));display:grid;grid-template-columns:1fr auto;gap:6px;padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
+#talk input{height:44px;min-width:0;padding:0 10px;background:#402a38;color:inherit;font:inherit;border:0;border-radius:0;cursor:text}
+#talk input::placeholder{color:#b3a6bd}
+#talk button{width:auto;height:44px;padding:0 12px;font:inherit}
+.shared #note{top:calc(max(10px,env(safe-area-inset-top)) + 60px)}
 #note:empty,#place:empty,#crowd:empty{display:none}
 .shared :is(#dice,#clock,#wind,#hourRow),.waiting :is(.corner,#world){display:none}
 .unseen{display:block;position:fixed;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
@@ -104,7 +114,9 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
     <button id="dice">Neue Welt</button>
     <p>Boden antippen: laufen<br>Bank oder Bett: ausruhen<br>Wasser: angeln</p>
   </div>
+  <button id="speak" class="small" aria-label="Etwas sagen (Eingabetaste)" aria-expanded="false" aria-controls="talk"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path fill-rule="evenodd" d="M2 2h12v1h1v7h-1v1H8v1H7v1H6v1H4v-3H2v-1H1V3h1zM4 5v1h8V5zM4 7v1h5V7z"/></svg></button>
 </div>
+<form id="talk" autocomplete="off" hidden><input id="words" type="text" maxlength="80" enterkeyhint="send" aria-label="Was möchtest du sagen?" placeholder="Sag etwas ..."><button>Sagen</button></form>
 <div class="corner tr">
   <button id="chart" class="small" aria-label="Karte" aria-expanded="false" aria-controls="chartBox"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h4v1h1v1h4V3h1V2h4v11h-4v1h-1v1H6v-1H5v-1H1zM3 4v7h2V4zM7 6v7h2V6zM11 4v7h2V4z"/></svg></button>
   <div id="chartBox" class="box" hidden>
@@ -127,6 +139,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
   <button id="right" class="small" aria-label="Nach rechts drehen (E)"><svg width="20" height="20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M4 2h4v4H4zM8 6h4v4H8zM12 8h4v4h-4zM8 10h4v4H8zM4 14h4v4H4z"/></svg></button>
 </div>
 <p id="view" class="unseen" aria-live="polite"></p>
+<p id="heard" class="unseen" aria-live="polite"></p>
 <dialog id="studio" aria-labelledby="studioTitle">
   <form method="dialog">
     <h1 id="studioTitle">Deine Figur</h1>

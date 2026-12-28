@@ -14,7 +14,7 @@ import { minimap } from './minimap.js';
 import { connect, createIsland } from './net.js';
 import { party } from './party.js';
 import { sound } from './sound.js';
-import { cleanAct, hoursAt, ISLAND, WORLD } from './protocol.js';
+import { cleanAct, cleanText, HEAR, hoursAt, ISLAND, WORLD } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world'), g = new Gpu(canvas);
@@ -136,6 +136,7 @@ function draw(now) {
   if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, state, me, others);
   const placed = [];
   for (const o of [me, ...others]) nameTag(o, placed);
+  for (const o of [me, ...others]) if (o.bubble) speech(o, placed, now);
 }
 
 /** Namensschild über dem Kopf; stehen mehrere beisammen, stapeln sich die Schilder. */
@@ -143,13 +144,43 @@ function nameTag(o, placed) {
   g.project(...o.view);
   const k = scale / (devicePixelRatio || 1), tag = o === me ? $('tag') : o.tag, x = Math.round(g.px) * k, wide = o.look.name.length * 5 + 7;
   let y = (Math.round(g.py) - (sky.rain > 0.3 ? 23 : 20)) * k;
+  o.head = { x, y };
   if (o.look.name) {
     for (const p of placed) if (Math.abs(p.x - x) < p.wide + wide && Math.abs(p.y - y) < 22) y = p.y - 22;
-    placed.push({ x, y, wide });
+    placed.push({ x, y, wide, high: 22 }); o.head.y = y - 22;
     placed.sort((a, b) => b.y - a.y);
   }
   tag.style.translate = `calc(${x}px - 50%) calc(${y}px - 100%)`;
   if (tag.textContent !== o.look.name) tag.textContent = o.look.name;
+}
+
+/** Sprechblase über dem Namensschild. Sie weicht anderen nach oben oder zur Seite aus und bleibt im Bild, solange man die Figur sieht. */
+function speech(o, placed, now) {
+  const b = o.bubble;
+  if (now > b.until) { b.el.remove(); o.bubble = null; return; }
+  const wide = b.el.offsetWidth / 2, high = b.el.offsetHeight + 8, seen = o.head.x > 0 && o.head.x < innerWidth && o.head.y > -30 && o.head.y < innerHeight;
+  const above = (dx) => { // tiefste freie Stelle über dem Kopf, um dx zur Seite gerückt
+    const x = seen ? Math.max(wide + 6, Math.min(innerWidth - wide - 6, o.head.x + dx)) : o.head.x;
+    let y = o.head.y - 6;
+    for (const p of placed) if (Math.abs(p.x - x) < p.wide + wide + 4 && y > p.y - p.high - 4 && y - high < p.y) y = p.y - p.high - 4; // placed ist von unten nach oben sortiert
+    return { x, y };
+  };
+  let { x, y } = above(0);
+  if (seen && y < high) { // oben ist kein Platz mehr
+    ({ x, y } = [-1, 1, -2, 2].map((side) => above(side * wide)).find((q) => q.y >= high) ?? { x, y: high });
+  }
+  placed.push({ x, y, wide, high });
+  placed.sort((a, b) => b.y - a.y);
+  b.el.style.translate = `calc(${Math.round(x)}px - 50%) calc(${Math.round(y)}px - 100%)`;
+  b.el.style.setProperty('--tail', `${Math.round(Math.max(10, Math.min(wide * 2 - 10, o.head.x - x + wide)))}px`);
+}
+function say(o, text) {
+  o.bubble?.el.remove();
+  const el = Object.assign(document.createElement('div'), { className: 'say', textContent: text, ariaHidden: 'true' });
+  if (o.look.name) el.prepend(Object.assign(document.createElement('b'), { textContent: o.look.name }), ' ');
+  $('tag').before(el);
+  o.bubble = { el, until: performance.now() + 3500 + text.length * 70 };
+  $('heard').textContent = `${o === me ? 'Du' : o.look.name || 'Jemand'}: ${text}`; // für Vorleseprogramme
 }
 
 /** Führt den Himmel an die gewählte oder vorhergesagte Lage heran; Sturm frischt den Wind auf. */
@@ -251,7 +282,7 @@ function arrive({ id, look, x, y, act }) {
   $('tag').before(o.tag);
   guests.set(id, o);
 }
-function depart(id) { guests.get(id)?.tag.remove(); guests.delete(id); }
+function depart(id) { const o = guests.get(id); o?.tag.remove(); o?.bubble?.el.remove(); guests.delete(id); }
 /** Wer ist da? */
 function roster() {
   friends.names([state.look.name, ...[...guests.values()].map((o) => o.look.name)]);
@@ -263,16 +294,41 @@ function join(id) {
   shared = { epoch: 0, offset: 0, inside: false, ready: false };
   shared.net = connect(id, {
     insel: welcome,
-    da(msg) { [...guests.keys()].forEach(depart); msg.others.forEach(arrive); shared.inside = true; told = null; note(''); roster(); },
+    da(msg) { [...guests.keys()].forEach(depart); msg.others.forEach(arrive); shared.inside = true; shared.id = msg.id; told = null; note(''); roster(); },
     neu(msg) { arrive(msg); roster(); },
     geh({ id, x, y }) { guests.get(id)?.heard(x, y, performance.now()); },
     tut({ id, act }) { const o = guests.get(id); if (o) perform(o, act); },
+    sag({ id, text }) {
+      const o = id === shared.id ? me : guests.get(id);
+      text = cleanText(text);
+      if (!o || !text) return;
+      say(o, text);
+      if (o !== me) audio?.chirp([o.x, o.y]);
+    },
     weg({ id }) { depart(id); roster(); },
     halt({ x, y }) { me.put(x, y); shared.net.settled(x, y); },
     lost() { shared.inside = false; note('Verbindung weg, neuer Versuch läuft ...'); },
     end(reason) { shared.inside = false; note(''); friends.end(reason); },
   });
 }
+/** Kurzer Hinweis, der von selbst verschwindet. */
+function hint(text) { note(text); setTimeout(() => { if ($('note').textContent === text) note(''); }, 3000); }
+// Sprechen: Knopf oder Eingabetaste öffnet die Zeile, Absenden schließt sie wieder
+function talk(open) {
+  held.clear(); showBox(null);
+  $('talk').hidden = !open; $('speak').setAttribute('aria-expanded', open);
+  if (open) $('words').focus(); else canvas.focus();
+}
+$('speak').onclick = () => talk($('talk').hidden);
+$('talk').onsubmit = (e) => {
+  e.preventDefault();
+  const text = cleanText($('words').value);
+  if (text && !shared.net.say(text)) { hint('Gerade keine Verbindung.'); return; } // der Text bleibt stehen
+  if (text && ![...guests.values()].some((o) => Math.hypot(o.x - me.x, o.y - me.y) <= HEAR)) hint('Hier hört dich gerade niemand.');
+  $('words').value = '';
+  talk(false);
+};
+$('words').onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); talk(false); } };
 $('together').hidden = !!window.claude; // in der Vorschau auf claude.ai gibt es keinen Server
 $('together').onclick = () => { showBox(null); held.clear(); if (shared) friends.here(); else friends.invite(); };
 addEventListener('popstate', () => location.reload());
@@ -340,7 +396,7 @@ addEventListener('resize', resize);
 
 const MOVES = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down' };
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || !me || document.querySelector('dialog[open]')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || !me || document.querySelector('dialog[open]') || e.target.matches?.('input:not([type=range])')) return;
   const key = e.key.toLowerCase(), move = MOVES[key];
   if (move) {
     if (key.startsWith('arrow') && e.target.matches?.('input')) return; // Pfeile gehören dort dem Regler
@@ -349,6 +405,7 @@ addEventListener('keydown', (e) => {
   } else if (e.repeat) return;
   else if (key === 'q') rotate(-1);
   else if (key === 'e') rotate(1);
+  else if (key === 'enter' && shared?.ready && !e.target.closest?.('button, input')) { e.preventDefault(); talk(true); }
   else if (key === 'm') $('sound').click();
   else if (key === '+') zoom(1);
   else if (key === '-') zoom(-1);
@@ -390,6 +447,7 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   fingers.delete(e.pointerId);
   if (!tap || !me || type === 'pointercancel') { tap = null; return; }
   tap = null;
+  if (!$('talk').hidden) { talk(false); return; }
   if (openBox && openBox !== 'chart') { showBox(null); return; } // Antippen daneben schließt nur das Menü
   // Antippen schickt die Figur los
   const k = (devicePixelRatio || 1) / scale;

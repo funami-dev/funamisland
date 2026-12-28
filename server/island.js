@@ -3,11 +3,12 @@
 import { DurableObject } from 'cloudflare:workers';
 import { onBits } from '../src/grid.js';
 import { cleanLook } from '../src/look.js';
-import { cleanAct, CLOSED, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
+import { cleanAct, cleanText, CLOSED, HEAR, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
 const SLACK = 1.25, RESERVE = 6; // Zuschlag aufs Lauftempo und Vorrat in Kacheln, falls Nachrichten gebündelt ankommen
 const RATE = 12, BURST = 40; // Nachrichten pro Sekunde und Vorrat
 const MAX_BYTES = 1000;
+const BREATH = 5; // so viele Sprechblasen am Stück, danach eine pro Sekunde
 
 export class Island extends DurableObject {
   constructor(ctx, env) {
@@ -66,6 +67,13 @@ export class Island extends DurableObject {
     } else if (msg.t === 'tut') {
       p.act = cleanAct(msg.act, p.x, p.y);
       this.tell({ t: 'tut', id: p.id, act: p.act }, ws);
+    } else if (msg.t === 'sag') {
+      const text = cleanText(msg.text);
+      p.breath = Math.min(BREATH, (p.breath ?? BREATH) + (now - (p.spoke ?? now)) / 1000); p.spoke = now;
+      if (text && p.breath >= 1) { // wird nur weitergereicht, nirgends gespeichert
+        p.breath--;
+        for (const [other, q] of this.players()) if (Math.hypot(q.x - p.x, q.y - p.y) <= HEAR) this.send(other, { t: 'sag', id: p.id, text });
+      }
     } else if (msg.t === 'look') {
       const look = cleanLook(msg.look);
       if (look) { p.look = look; this.tell({ t: 'neu', id: p.id, look, x: p.x, y: p.y, act: p.act }, ws); }
