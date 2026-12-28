@@ -29,7 +29,7 @@ export function ducks({ x = 0, y = 0, radius = 3, adults = 2, chicks = 0, seed =
   };
 
   return {
-    x, y, r: radius + 0.6, h: 0.6, kind: 'ducks', at,
+    x, y, r: radius + 0.6, h: 0.6, kind: 'ducks', at, count: birds.length, swim: (i, time) => at(time - birds[i].lag),
     live(g, { time }) {
       for (const b of birds) {
         const t = time - b.lag, p = at(t), q = at(t + 0.2), left = g.sideways(q[0] - p[0], q[1] - p[1]) < 0;

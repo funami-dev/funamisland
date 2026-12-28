@@ -84,7 +84,7 @@ export function boat({ x = 0, y = 0, heading = [0, 1], course, route, speed = 0.
     return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
   };
   return {
-    x, y, r: 3, h: sail ? 4 : 1, low: SEA + 1.5, kind: 'boat', sailing: !!course,
+    x, y, r: 3, h: sail ? 4 : 1, low: SEA + 1.5, kind: 'boat', sailing: !!course, mast: sail,
     /** Rudert dt Sekunden hinaus oder zurück; wahr, wenn es wieder am Liegeplatz ist. */
     row(dt, out) {
       const was = done;

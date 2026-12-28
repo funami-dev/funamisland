@@ -133,6 +133,15 @@ Jede Insel beginnt im Sommer, nach zwei Spieltagen (`DAYS` in `src/season.js`, 1
 
 Die Shader bekommen dieselben Werte als `year`. `snowy()` in `src/shaders.js` entscheidet, wo Schnee liegen bleibt.
 
+## Wer ist das?
+
+Zeigt die Maus auf etwas, erscheint ein Kärtchen; am Handy lange drücken. Bei Bewohnern stehen dort Name, Beruf, was sie gerade tun, wo sie wohnen und wie gut man sich kennt.
+
+- `src/people.js` vergibt Namen und Berufe (`introduce`) und schreibt die Texte. Sie folgen aus dem Startwert, alle sehen also dieselben Leute.
+- `src/inspect.js` findet, was unter dem Zeiger liegt (`under`), und beschreibt es (`describe`).
+- Orte in `src/routine.js` bringen ihre Worte mit: `say: ['auf dem Markt', 'auf dem Weg zum Markt']`.
+- Begegnungen zählt `acquaintances()`, höchstens eine je Spieltag. Sie bleiben im Browser, der Server erfährt davon nichts.
+
 ## Spielfigur
 
 | Datei | Was |

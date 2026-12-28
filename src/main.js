@@ -5,6 +5,8 @@ import { sunDirection } from './env.js';
 import { generate, HALF } from './world.js';
 import { townAt } from './plan.js';
 import { SEA } from './terrain.js';
+import { acquaintances } from './people.js';
+import { describe, under } from './inspect.js';
 import { createSky, forecast, FROZEN, WEATHER } from './weather.js';
 import { approach, seasonAt, seasonOf, SEASONS } from './season.js';
 import { fingerprint, walkable } from './walk.js';
@@ -146,6 +148,41 @@ function ferryNote() {
   return minutes === 0 ? 'Fähre ist da' : minutes < 0.8 ? 'Fähre kommt gleich' : `Fähre in ${Math.round(minutes)} Min.`;
 }
 
+// --- Was ist das? Ein Kärtchen am Mauszeiger oder beim langen Drücken ----------------
+
+const bonds = acquaintances();
+let point = null, asked = 0, counted = 0, shown = ''; // point: Stelle unter Maus oder Finger {x, y, since, touch}
+/** Wem man über den Weg läuft, den kennt man irgendwann. */
+function friendsNear(now) {
+  if (now - counted < 1000 || known === undefined || document.querySelector('dialog[open]')) return;
+  counted = now; bonds.pass(state.seed, me, world.filter((o) => o.kind === 'villager'));
+}
+function inform(now) {
+  if (point && now - asked < 120) return;
+  asked = now;
+  const card = $('info'), off = !point || turnStart >= 0 || (fingers.size && !point.touch) || document.querySelector('dialog[open]');
+  const k = (devicePixelRatio || 1) / scale;
+  let find = null;
+  if (!off) {
+    g.project(state.x, state.y, 0);
+    const [x, y] = g.ground(point.x * k - g.px, point.y * k - g.py);
+    find = under({ g, world, land, map, guests: guests.values(), time }, point.x * k, point.y * k, [state.x + x, state.y + y]);
+    if (find?.plain && !point.touch && now - point.since < 500) find = null;
+  }
+  card.hidden = !find;
+  if (!find) { shown = ''; return; }
+  const { title, sub, lines, bond } = describe(find.o, { world, land, bond: (v) => bonds.bond(state.seed, v) }), text = JSON.stringify([title, sub, lines, bond]);
+  if (text !== shown) {
+    shown = text;
+    const row = (tag, value) => Object.assign(document.createElement(tag), { textContent: value });
+    card.replaceChildren(row('b', title), ...[sub, ...lines].filter(Boolean).map((l) => row('span', l)), ...(bond ? [row('i', bond)] : []));
+  }
+  // Neben dem Zeiger, beim Finger darüber, immer ganz im Bild
+  const w = card.offsetWidth, h = card.offsetHeight, right = point.x + 16 + w > innerWidth - 6;
+  const x = point.touch ? point.x - w / 2 : right ? point.x - w - 12 : point.x + 16, y = point.touch ? (point.y - h - 40 > 6 ? point.y - h - 40 : point.y + 40) : point.y + 18 + h > innerHeight - 6 ? point.y - h - 10 : point.y + 18;
+  card.style.translate = `${Math.round(Math.max(6, Math.min(innerWidth - w - 6, x)))}px ${Math.round(Math.max(6, y))}px`;
+}
+
 /** Verschiebt den Ausschnitt um Bildpixel. */
 function pan(dx, dy) {
   const [x, y] = g.ground(dx, dy);
@@ -183,6 +220,7 @@ function draw(now) {
   here?.sweep();
   g.render(env);
   if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year }, me, others);
+  friendsNear(now); inform(now);
   const placed = [];
   for (const o of [me, ...others]) nameTag(o, placed);
   for (const o of [me, ...others]) if (o.bubble) speech(o, placed, now);
@@ -487,17 +525,23 @@ canvas.addEventListener('wheel', (e) => {
 
 // Ein Finger verschiebt, zwei Finger zoomen in ganzen Stufen
 const fingers = new Map();
-let spread = 0, tap = null; // tap: Finger liegt noch still, das könnte ein Antippen werden
+let spread = 0, press = 0, tap = null; // tap: Finger liegt noch still, das könnte ein Antippen werden
 const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   tap = fingers.size === 1 ? { x: e.clientX, y: e.clientY } : null;
+  clearTimeout(press);
+  if (e.pointerType !== 'mouse') {
+    point = null;
+    if (tap) press = setTimeout(() => { if (tap) { point = { ...tap, since: performance.now(), touch: true }; tap = null; } }, 420); // langes Drücken: Kärtchen statt Loslaufen
+  }
   if (fingers.size === 2) spread = gap();
 });
 canvas.addEventListener('pointermove', (e) => {
   const p = fingers.get(e.pointerId);
-  if (!p) return;
+  if (e.pointerType === 'mouse') point = { x: e.clientX, y: e.clientY, since: performance.now() };
+  if (!p || point?.touch) return; // beim langen Drücken wackelt der Finger, die Karte bleibt
   if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8) return;
   tap = null;
   const dx = e.clientX - p.x, dy = e.clientY - p.y, k = (devicePixelRatio || 1) / scale;
@@ -509,7 +553,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => {
-  fingers.delete(e.pointerId);
+  fingers.delete(e.pointerId); clearTimeout(press);
   if (!tap || !me || type === 'pointercancel') { tap = null; return; }
   tap = null;
   if (!$('talk').hidden) { talk(false); return; }
@@ -531,6 +575,9 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   }
   follow();
 });
+
+canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') point = null; });
+canvas.addEventListener('contextmenu', (e) => { if (point?.touch || fingers.size) e.preventDefault(); });
 
 /** Freier Platz zum Sitzen oder Liegen unter dem Finger. */
 function seatAt(px, py) {

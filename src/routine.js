@@ -1,5 +1,6 @@
 // Tagesablauf: wer auf der Insel wohnt, was er wann tut und wo die Orte dafür liegen.
 import { villager } from './objects/villager.js';
+import { introduce } from './people.js';
 import { VILLAGE } from './plan.js';
 import { forecast, wetness, WEATHER } from './weather.js';
 import { hash, rng } from './noise.js';
@@ -10,6 +11,7 @@ import { seasonAt } from './season.js';
 const STEP = 0.25; // Punktabstand der Wege in Kacheln
 const TICK = 0.25, PER_HOUR = 80; // Schrittweite in Sekunden, Schritte je Spielstunde
 const PACE = 15; // Kacheln je Spielstunde, die auch der Langsamste schafft
+const MARKET = ['auf dem Markt', 'auf dem Weg zum Markt'];
 const TRAVELLERS = 5; // so viele je Dorf sind mit der Fähre unterwegs
 const DAWN = 4; // um diese Stunde schlafen alle, hier beginnt jeder Tag neu
 
@@ -23,37 +25,39 @@ const DAWN = 4; // um diese Stunde schlafen alle, hier beginnt jeder Tag neu
  * @property {number[]} face    Blickrichtung
  * @property {number[][]} spots zwischen diesen Punkten geht man hin und her
  * @property {object} vessel    Boot, das man hier besteigt
+ * @property {string[]} say    Worte dafür: wenn man dort ist, wenn man dorthin geht
+ * @property {object} of       das Gebäude, in dem der Ort liegt
  * @property {number} shore     Dorf, zu dem der Ort gehört; Reisende nehmen zwischen zwei Dörfern die Fähre
  */
 
 /** Bevölkert die Insel. stand stellt einen Punkt auf Boden, Brücke oder Steg. */
 export function populate(plan, land, stand, seed) {
-  const rand = rng(seed * 13 + 5), { buildings, posts, harbor } = plan, people = [], ways = new Map();
+  const rand = rng(seed * 13 + 5), { buildings, posts, harbor } = plan, people = [], cards = [], ways = new Map();
   const off = (p, dir, s) => [p[0] + dir[0] * s, p[1] + dir[1] * s];
   const beat = { lag: 0, dt: 0, jump: true, sail: 0, shift: 0 }; // sail: Uhr der Fähren, shift: so weit geht sie der Tageszeit voraus
   let count = 0;
   const place = (o) => ({ leg: [], id: count++, ...o });
 
   const shoreOf = (b) => land.towns.reduce((a, t, i) => (hypot(t.x - b.x, t.y - b.y) < hypot(land.towns[a].x - b.x, land.towns[a].y - b.y) ? i : a), 0);
-  const indoors = new Map(buildings.map((b) => [b, place({ node: b.door, inside: true, room: b.room, shore: shoreOf(b) })]));
-  const doorsteps = new Map(buildings.map((b) => [b, place({ node: b.door, leg: [off(b.door, b.out, 1.1)], face: b.out })]));
+  const indoors = new Map(buildings.map((b) => [b, place({ node: b.door, inside: true, room: b.room, shore: shoreOf(b), of: b })]));
+  const doorsteps = new Map(buildings.map((b) => [b, place({ node: b.door, leg: [off(b.door, b.out, 1.1)], face: b.out, say: ['auf Nachtwache', 'auf Nachtwache'] })]));
 
   // --- Jedes Dorf hat seinen Markt und sein Gasthaus ---
   const parts = posts.towns.map((post, n) => {
     const town = land.towns[n];
     // Markt: vor und hinter den Ständen, am Brunnen ---
     const ring = (a) => { const i = Math.round(a / (Math.PI / 6) + 12) % 12; return town.ring[i]; }, polar = (a, q) => [town.x + cos(a) * q, town.y + sin(a) * q], look = (a, s) => [cos(a) * s, sin(a) * s];
-    const counters = post.stalls.map((a) => place({ node: ring(a + 0.55), leg: [polar(a + 0.44, 3.2), polar(a + 0.32, 4.05), polar(a, 3.85)], face: look(a, -1) }));
+    const counters = post.stalls.map((a) => place({ node: ring(a + 0.55), leg: [polar(a + 0.44, 3.2), polar(a + 0.32, 4.05), polar(a, 3.85)], face: look(a, -1), say: ['verkauft am Marktstand', 'auf dem Weg zum Marktstand'] }));
     const market = [
-      ...post.stalls.flatMap((a) => [-0.17, 0.17].map((k) => place({ node: ring(a), leg: [polar(a + k, 2.6)], face: look(a, 1), shore: n }))),
-      ...[0.2, 1.6, 3.6, 4.7].map((a) => place({ node: ring(a), leg: [polar(a, 1.2)], face: look(a, -1), shore: n })),
+      ...post.stalls.flatMap((a) => [-0.17, 0.17].map((k) => place({ node: ring(a), leg: [polar(a + k, 2.6)], face: look(a, 1), shore: n, say: MARKET }))),
+      ...[0.2, 1.6, 3.6, 4.7].map((a) => place({ node: ring(a), leg: [polar(a, 1.2)], face: look(a, -1), shore: n, say: MARKET })),
     ];
     // --- Gasthaus: Bänke vor der Tür, sonst die Stube ---
     const { inn } = post, across = [inn.out[1], -inn.out[0]], front = (s, t) => off(off(inn.door, across, s), inn.out, t);
     const seats = [];
     for (const k of [0.35, -0.35]) for (const s of [1.75, -1.75]) for (const t of [1.25, 0.35]) {
       const way = t > 1 ? [front(0, 1.1), front(s + k, 1.75)] : [front(0, 1.1), front(Math.sign(s) * 0.85, 0.4)];
-      seats.push(place({ node: inn.door, leg: [...way, front(s + k, t)], act: 'sit', face: inn.out.map((v) => (t > 1 ? -v : v)), shore: n }));
+      seats.push(place({ node: inn.door, leg: [...way, front(s + k, t)], act: 'sit', face: inn.out.map((v) => (t > 1 ? -v : v)), shore: n, say: ['sitzt vor dem Gasthaus', 'auf dem Weg ins Gasthaus'] }));
     }
     const nearby = buildings.filter((b) => hypot(b.x - town.x, b.y - town.y) < VILLAGE + 2);
     seats.spare = indoors.get(inn); // sind alle Bänke besetzt, geht man hinein
@@ -64,10 +68,10 @@ export function populate(plan, land, stand, seed) {
 
   // --- Steg: Angeln ---
   const deck = (s, t) => off(off(harbor.from, [harbor.out[1], -harbor.out[0]], s), harbor.out, t), L = harbor.length;
-  const anglers = [[-1, 8.9], [1, 8.9], [1, 7.7]].map(([k, t]) => place({ node: plan.gate.door, leg: [deck(0, L * 0.5), deck(0, t), deck(k * 0.45, t)], act: 'fish', face: [harbor.out[1] * k, -harbor.out[0] * k] })); // zur Seite, vorn legt die Fähre an
+  const anglers = [[-1, 8.9], [1, 8.9], [1, 7.7]].map(([k, t]) => place({ node: plan.gate.door, leg: [deck(0, L * 0.5), deck(0, t), deck(k * 0.45, t)], act: 'fish', face: [harbor.out[1] * k, -harbor.out[0] * k], say: ['angelt am Steg', 'geht angeln'] })); // zur Seite, vorn legt die Fähre an
 
   // --- Ruine: Abende am Lagerfeuer ---
-  const camp = posts.camp ? posts.camp.seats.map(({ way, face }) => place({ node: posts.camp.door, leg: way, act: 'sit', face })) : [];
+  const camp = posts.camp ? posts.camp.seats.map(({ way, face }) => place({ node: posts.camp.door, leg: way, act: 'sit', face, say: ['sitzt am Lagerfeuer', 'auf dem Weg zum Lagerfeuer'] })) : [];
 
   parts.forEach((p, n) => {
     const { market, pub } = parts[1 - n] ?? p;
@@ -104,6 +108,7 @@ export function populate(plan, land, stand, seed) {
     const { market, pub, groups } = partOf(home);
     if (!way(inside, market[0])) return;
     people.push(villager({ home: inside, tap: pub.spare, groups, way, line, step: STEP, beat, seed: Math.floor(rand() * 1e6), day: day(inside), ...more }));
+    cards.push({ person: people.at(-1), house: home, job: more?.job });
   }
 
   const span = (a, b) => a + rand() * (b - a), wake = () => span(5.6, 7), sleep = () => span(20.6, 23.4);
@@ -159,7 +164,7 @@ export function populate(plan, land, stand, seed) {
       if (h < start) return wet || start - up < 2 || h > start - 0.8 ? bed(d) : away ? 'away' : 'market';
       return h > 22 || wet || cold ? to : away ? 'pub' : 'awayPub';
     };
-    settle(house, day, { crossing, bed });
+    settle(house, day, { crossing, bed, job: 'traveller' });
   };
   /** Der Nachtwächter dreht mit der Laterne seine Runden. */
   const watchman = (home, nearby) => (hour, date) => (hour > 20.5 || hour < 0.3 ? doorsteps.get(nearby[Math.floor(hash(Math.floor(hour * 1.3), date, seed) * nearby.length)]) : hour > 14 && hour < 17 ? 'market' : home);
@@ -168,8 +173,8 @@ export function populate(plan, land, stand, seed) {
     const own = houses.filter((b) => partOf(b) === part), dock = crossing && crossing.quays[parts.indexOf(part)][0];
     const near = crossing ? own.filter((_, i) => i !== part.counters.length).map((b) => [way(indoors.get(b), dock)?.length ?? Infinity, b]).sort((a, b) => a[0] - b[0]).slice(0, TRAVELLERS).map(([, b]) => b) : [];
     own.forEach((house, i) => {
-      settle(house, i < part.counters.length ? trader(part.counters[i]) : townsfolk(house));
-      if (i === part.counters.length) settle(house, () => watchman(indoors.get(house), part.nearby), { lantern: true });
+      settle(house, i < part.counters.length ? trader(part.counters[i]) : townsfolk(house), i < part.counters.length ? { job: 'trader' } : undefined);
+      if (i === part.counters.length) settle(house, () => watchman(indoors.get(house), part.nearby), { lantern: true, job: 'watch' });
       else if (near.includes(house)) traveller(house);
       else if (rand() < 0.6) settle(house, townsfolk(house));
     });
@@ -182,18 +187,19 @@ export function populate(plan, land, stand, seed) {
       const u = span(-0.42, 0.42), v = rim ? (i % 4 < 2 ? 0.5 : -0.5) : span(-0.4, 0.4), k = rim ? Math.sign(v) * 0.25 : 0;
       return i % 2 ? [f.x + u * f.w, f.y + v * f.d + k] : [f.x + v * f.w + k, f.y + u * f.d];
     });
-    settle(house, farmer(place({ node: house.door, leg: [off(house.door, house.out, 1.1), [px, py]], act: 'hoe', spots, face: [1, 0] }), shelter, true), { straw: true });
+    settle(house, farmer(place({ node: house.door, leg: [off(house.door, house.out, 1.1), [px, py]], act: 'hoe', spots, face: [1, 0], say: ['arbeitet auf dem Feld', 'auf dem Weg aufs Feld'] }), shelter, true), { straw: true, job: 'farmer' });
   }
   buildings.filter((b) => b.type === 'hut').forEach((hut, i) => {
     const boat = posts.boats[i];
-    if (boat) settle(hut, fisher(place({ node: plan.gate.door, leg: [deck(0, boat.berth[1]), deck(Math.sign(boat.berth[0]) * 0.5, boat.berth[1])], inside: true, vessel: boat, face: harbor.out })));
+    if (boat) settle(hut, fisher(place({ node: plan.gate.door, leg: [deck(0, boat.berth[1]), deck(Math.sign(boat.berth[0]) * 0.5, boat.berth[1])], inside: true, vessel: boat, face: harbor.out, say: ['fischt vor der Küste', 'auf dem Weg zum Boot'] })), { job: 'fisher' });
   });
   for (const b of buildings) {
-    if (b.work) settle(b, farmer(place({ node: b.door, leg: b.work.way, act: 'hoe', face: b.work.face }))); // Schmied, Holzfäller
-    else if (['lighthouse', 'mill'].includes(b.type)) settle(b, townsfolk(b));
-    else if (['watermill', 'bakery', 'shop', 'townhall', 'church'].includes(b.type)) settle(b, keeper(rand() < 0.6));
-    else if (b.type === 'inn') settle(b, (home) => () => home);
+    if (b.work) settle(b, farmer(place({ node: b.door, leg: b.work.way, act: 'hoe', face: b.work.face, of: b, say: ['bei der Arbeit', 'geht an die Arbeit'] })), { job: b.type }); // Schmied, Holzfäller
+    else if (['lighthouse', 'mill'].includes(b.type)) settle(b, townsfolk(b), { job: b.type });
+    else if (['watermill', 'bakery', 'shop', 'townhall', 'church'].includes(b.type)) settle(b, keeper(rand() < 0.6), { job: b.type });
+    else if (b.type === 'inn') settle(b, (home) => () => home, { job: 'inn' });
   }
+  introduce(cards, seed);
   return [clockwork(people, beat, seed), ...people];
 }
 
@@ -202,7 +208,7 @@ function ferries({ ferry, piers, things, gates }, place, beat) {
   const table = timetable(ferry), boats = things.filter((o) => o.type === 'ferry'), cabins = boats.map(() => []);
   const quays = piers.map(({ from, out, length }, n) => [[0, 1], [0.55, 1.05], [-0.55, 1.05], [1.05, 0.95], [0.3, 0.55], [-0.3, 0.5], [0.8, 0.45], [-0.85, 0.5]].map(([s, t], order) => {
     const at = (a, b) => [from[0] + out[1] * a + out[0] * b, from[1] - out[0] * a + out[1] * b];
-    return place({ node: gates[n].door, leg: [at(0, length * 0.5), at(0, length - 0.2), at(s, length + t)], face: out, shore: n, shared: true, order });
+    return place({ node: gates[n].door, leg: [at(0, length * 0.5), at(0, length - 0.2), at(s, length + t)], face: out, shore: n, shared: true, order, say: ['wartet auf die Fähre', 'auf dem Weg zur Fähre'] });
   }));
   /**
    * Wann muss man los, um mit der Fähre von Steg n vor Tagesende im anderen Dorf zu sein?

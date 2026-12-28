@@ -151,6 +151,9 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
 
   return {
     x: home.node[0], y: home.node[1], r: 0.5, h: 0.9, kind: 'villager',
+    who: null, woman: dress, // Name und Beruf vergibt people.js
+    spot: null, // hier war er im letzten Bild zu sehen
+    shore: home.shore, get target() { return target; }, get bound() { return bound; },
     get place() { return place; }, get busy() { return !!path && !local; },
     /** Platz auf der Fähre: {k, seat}, null an Land. */
     get ride() { return ride; },
@@ -158,6 +161,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
     reset, advance,
 
     update({ hour }) {
+      this.spot = null;
       const { lag, dt, jump } = beat;
       dark = hour > 19 || hour < 6;
       shown = !!ride || !!path || !place.inside;
@@ -195,16 +199,20 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
         const walking = Math.abs(ride.slip?.[0]) + Math.abs(ride.slip?.[1]) > 0.05, full = env.seats?.has(`${ride.k}:${ride.seat}`);
         // Sitzt dort ein Spieler, steht er daneben im Gang
         const at = full ? [this.x - heading[0] * 0.35, this.y - heading[1] * 0.35, z - 0.2] : [this.x, this.y, z];
+        this.spot = at;
         return pose(g, env, ...at, heading, walking, full ? '' : 'sit');
       }
       if (shown) {
         const walking = !!path && at < path.length - 1, full = !walking && place.act === 'sit' && env.guests.some((q) => hypot(q[0] - this.x, q[1] - this.y) < 0.3);
         // Sitzt dort schon ein Spieler, bleibt er dahinter stehen
-        return full ? pose(g, env, this.x - heading[0] * 0.5, this.y - heading[1] * 0.5, z, heading, false, '') : pose(g, env, this.x, this.y, z, heading, walking, place.act);
+        this.spot = full ? [this.x - heading[0] * 0.5, this.y - heading[1] * 0.5, z] : [this.x, this.y, z];
+        return pose(g, env, ...this.spot, heading, walking, full ? '' : place.act);
       }
       if (!room || place.room !== room) return;
       const s = room.seat(this, place === home, place === home && (env.hour > room.bedtime || env.hour < 5.8), room.fresh ? null : beat.dt);
-      if (s) pose(g, env, s.x, s.y, s.z, s.face, s.walking, s.act, true);
+      if (!s) return;
+      this.spot = [s.x, s.y, s.z];
+      pose(g, env, ...this.spot, s.face, s.walking, s.act, true);
     },
 
     lampsLive() { return shown && dark && (path || lantern) ? [{ p: [this.x, this.y, z + 0.3], n: [0, 0, 1], r: lantern ? 2.4 : 1.7 }] : []; },

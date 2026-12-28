@@ -92,7 +92,7 @@ export function windmill({ x = 0, y = 0, front = 'south', seed = 1 } = {}) {
 /** Acker mit Furchen. crop: 'wheat', 'cabbage' oder 'pumpkin'. */
 export function acre({ x = 0, y = 0, w = 6, d = 5, crop = 'wheat', seed = 1 } = {}) {
   return {
-    x, y, w, d, r: hypot(w, d) / 2, h: 0.7, kind: 'acre',
+    x, y, w, d, r: hypot(w, d) / 2, h: 0.7, kind: 'acre', crop,
     build(b) {
       const long = w >= d, rand = rng(seed), gap = crop === 'wheat' ? 0.34 : 0.62;
       quad(b, frame(x, y), [-w / 2, -d / 2, 0.012], [w, 0, 0], [0, d, 0], [0, 0, 1], (u, v, out) => {
@@ -167,7 +167,7 @@ export function herd({ x = 0, y = 0, w = 5, d = 4, count = 3, kind = 'cow', seed
     return { p: [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], to: [q[0] - p[0], q[1] - p[1]], walking: t < 1 };
   };
   return {
-    x, y, r: hypot(w, d) / 2, h: 1, kind: 'herd', type: kind, at: (i, time) => place(animals[i], i, time).p,
+    x, y, r: hypot(w, d) / 2, h: 1, kind: 'herd', type: kind, count, at: (i, time) => place(animals[i], i, time).p,
     shadow(g, { time }) { animals.forEach((a, i) => { const { p } = place(a, i, time); for (const k of [-0.18, 0, 0.18]) g.cast(p[0] + k, p[1], 0.42, cow ? 0.2 : 0.15); }); },
     live(g, { time }) {
       animals.forEach((a, i) => {
