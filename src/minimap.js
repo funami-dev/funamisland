@@ -53,6 +53,10 @@ export function minimap(canvas, onPick) {
     if (version !== g.angle || world !== objects) { paint(g, objects, land); version = g.angle; world = objects; }
     ctx.putImageData(base, 0, 0);
     const s = k / g.S, fx = w / 2 + k * (g.R[0] * focus.x + g.R[1] * focus.y), fy = h / 2 - k * (g.U[0] * focus.x + g.U[1] * focus.y);
+    for (const o of objects) if (o.type === 'ferry') {
+      ctx.fillStyle = '#f6f3e2';
+      ctx.fillRect(Math.round(w / 2 + k * (g.R[0] * o.x + g.R[1] * o.y)) - 1, Math.round(h / 2 - k * (g.U[0] * o.x + g.U[1] * o.y)), 3, 2);
+    }
     for (const o of [...others, me]) {
       const px = Math.round(w / 2 + k * (g.R[0] * o.x + g.R[1] * o.y)), py = Math.round(h / 2 - k * (g.U[0] * o.x + g.U[1] * o.y));
       ctx.fillStyle = '#241a30'; ctx.fillRect(px - 2, py - 2, 5, 5);

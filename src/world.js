@@ -52,7 +52,7 @@ export function generate(seed) {
 
   // 1. Dorf, Höfe, Hafen und Leuchtturm, dann Wege von jeder Tür zum Marktplatz
   const plan = settle(dice(seed * 1009 + 7), land), { buildings, harbor } = plan;
-  land.connect([...plan.buildings, plan.gate, ...(plan.posts.camp ? [plan.posts.camp] : [])], plan.taken.filter((t) => t.solid));
+  land.connect([...plan.buildings, ...plan.gates, ...(plan.posts.camp ? [plan.posts.camp] : [])], plan.taken.filter((t) => t.solid));
   for (const b of buildings) b.room = room(b);
   const objects = [...land.bridges.map(bridge), ...buildings, ...plan.things, ...plan.trees.map(tree)];
 
@@ -66,7 +66,7 @@ export function generate(seed) {
   }
 
   // 3. Felsen an Fluss, Quelle und Küste, Seerosen auf dem See
-  const r = dice(seed * 7 + 3);
+  const r = dice(seed * 7 + 3), piers = plan.things.filter((o) => o.kind === 'pier');
   for (const [x, y] of land.river) {
     const px = x + r.span(-2.4, 2.4), py = y + r.span(-2.4, 2.4), w = land.water(px, py), size = r.span(0.2, 0.5);
     const free = land.inland(px, py) > 0.6 && land.path(px, py) > 1.4;
@@ -79,7 +79,7 @@ export function generate(seed) {
   }
   for (let i = 0, set = 0; i < 14000 && set < 150; i++) { // vor Klippen viele und große, am Strand wenige
     const x = r.span(-HALF, HALF), y = r.span(-HALF, HALF), d = land.coast(x, y), steep = land.steep(x, y);
-    if (d < -3.5 || d > 2 || (steep > 0.5 && d > 0) || land.water(x, y) < 1.5 || land.path(x, y) < 1.2 || hypot(x - harbor.x, y - harbor.y) < 9 || r.next() > 0.12 + steep * 0.88) continue;
+    if (d < -3.5 || d > 2 || (steep > 0.5 && d > 0) || land.water(x, y) < 1.5 || land.path(x, y) < 1.2 || piers.some((p) => hypot(x - p.x, y - p.y) < 9) || r.next() > 0.12 + steep * 0.88) continue;
     objects.push(rock({ x, y, z: Math.max(-SEA, land.height(x, y)), size: r.span(0.25, 0.4 + steep * 0.6), seed: r.int(1, 999) }));
     set++;
   }
@@ -102,7 +102,7 @@ export function generate(seed) {
     if (w > 0.3 && land.inland(x, y) > 0.5 && land.path(x, y) > 1 && (w < 3 || (shady && life.next() < 0.45))) objects.push(fireflies({ x, y, count: life.int(5, 8), seed: life.int(1, 1e6) }));
   }
   objects.push(...lookouts(dice(seed * 1021 + 3), land, objects, HALF, 24)); // zuletzt, damit sich sonst nichts verschiebt
-  return { objects, land, fields: group(objects), gate: plan.gate.door, towns: land.towns };
+  return { objects, land, fields: group(objects), gate: plan.gate.door, towns: land.towns, ferry: plan.ferry };
 }
 
 /** Ordnet die Objekte den Feldern zu, damit unsichtbare Felder gar nicht erst gezeichnet werden. */
@@ -130,5 +130,6 @@ function dice(seed) {
     span: (a, b) => a + next() * (b - a),
     int: (a, b) => a + Math.floor(next() * (b - a + 1)),
     pick: (list) => list[Math.floor(next() * list.length)],
+    shuffle: (list) => { for (let i = list.length - 1; i > 0; i--) { const k = Math.floor(next() * (i + 1)); [list[i], list[k]] = [list[k], list[i]]; } return list; },
   };
 }

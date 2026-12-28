@@ -22,8 +22,9 @@ export function player(look, map, [sx, sy]) {
 
   return {
     x: x0, y: y0, z: map.height(x0, y0), r: 1, h: 2, kind: 'player', look, pose: null,
+    ride: null, // {ferry, seat, shore}: Platz auf einer Fähre und die Stelle am Steg, von der aus sie eingestiegen ist
     /** Wo sie zu sehen ist: beim Sitzen und Liegen auf dem Platz. */
-    get view() { const k = seat ? there : 0; return k ? [this.x + (seat.x - this.x) * k, this.y + (seat.y - this.y) * k, this.z + (map.height(this.x, this.y) + seat.z - this.z) * k] : [this.x, this.y, this.z]; },
+    get view() { if (this.ride) return this.ride.ferry.seat(this.ride.seat); const k = seat ? there : 0; return k ? [this.x + (seat.x - this.x) * k, this.y + (seat.y - this.y) * k, this.z + (map.height(this.x, this.y) + seat.z - this.z) * k] : [this.x, this.y, this.z]; },
     get moving() { return moving; },
     get target() { return path.at(-1); },
     dress(next) { this.look = look = next; art = figure(next); },
@@ -32,7 +33,12 @@ export function player(look, map, [sx, sy]) {
     /** then: Pose, die sie am Ziel einnimmt. */
     walkTo(p, then = null) { path = map.find([this.x, this.y], p); retries = 3; this.pose = null; plan = then && path.length ? { pose: then, at: path.at(-1) } : null; },
 
+    board(ferry, seat) { this.ride = { ferry, seat, shore: this.ride?.shore ?? [this.x, this.y] }; path = []; this.pose = plan = null; this.carry(); },
+    /** Auf der Fähre bestimmt die, wo man ist. */
+    carry() { [this.x, this.y, this.z] = this.view; heading = this.ride.ferry.heading; moving = false; gone = there = 0; seat = null; return false; },
+
     step(dt) {
+      if (this.ride) return this.carry();
       const from = [this.x, this.y];
       let left = SPEED * dt;
       while (left > 1e-6) { // in kleinen Schritten, damit nichts übersprungen wird
@@ -62,7 +68,7 @@ export function player(look, map, [sx, sy]) {
       return this.settle(from, dt);
     },
     /** Setzt die Figur an eine Stelle, ohne dass sie dorthin läuft. */
-    put(x, y) { this.x = x; this.y = y; this.z = map.height(x, y); path = []; moving = false; this.pose = plan = seat = null; },
+    put(x, y) { this.x = x; this.y = y; this.z = map.height(x, y); path = []; moving = false; this.pose = this.ride = plan = seat = null; },
     /** Bewegt eine Figur, die woanders gesteuert wird. */
     glide(x, y, dt) { const from = [this.x, this.y]; this.x = x; this.y = y; return this.settle(from, dt); },
 
@@ -85,7 +91,7 @@ export function player(look, map, [sx, sy]) {
     live(g, { time, sky }) {
       const toward = g.F[0] * heading[0] + g.F[1] * heading[1] > -0.05, left = g.sideways(...heading) < 0;
       const phase = moving ? Math.floor(gone * 3.2) & 3 : 0, lift = moving ? phase & 1 : 0, p = this.view;
-      const doing = !this.pose || moving ? '' : this.pose.act === 'fish' ? 'fish' : there === 1 && this.pose === seat ? seat.act : '', rows = art.rows(toward || doing === 'sleep', phase, doing);
+      const doing = this.ride ? 'sit' : !this.pose || moving ? '' : this.pose.act === 'fish' ? 'fish' : there === 1 && this.pose === seat ? seat.act : '', rows = art.rows(toward || doing === 'sleep', phase, doing);
       sprite(g, p, rows, art.colors, left, lift);
       if (doing === 'fish') tackle(g, p, this.pose, time);
       if (doing === 'sleep') for (const s of [0, 0.5]) { const t = (time * 0.35 + s) % 1; sprite(g, [p[0], p[1], p[2] + 0.6 + t * 0.7], DREAM, { z: [RAMP.white, 0.5 - t * 0.3] }, false, 0); }

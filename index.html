@@ -80,6 +80,8 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 #map{position:static;display:block;width:250px;height:134px;cursor:crosshair}
 #note,#place{margin:0;padding:8px 10px;background:#241a30cc}
 #note{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));translate:-50%;width:max-content;max-width:calc(100% - 130px)}
+#ride{padding:0 14px;color:#fff;background:#3f7f45}
+#ride:hover{background:#4a9150}
 #place{color:#f7d65c;height:44px;line-height:28px;pointer-events:none;white-space:nowrap}
 .say{position:fixed;left:0;top:0;width:max-content;max-width:min(270px,72vw);padding:5px 9px 6px;background:#f6f3e2;color:#241a30;font-size:20px;line-height:1;overflow-wrap:anywhere;pointer-events:none;box-shadow:0 0 0 2px #241a30}
 .say b{font:inherit;color:#a8432f}
@@ -101,7 +103,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 </style>
 </head>
 <body class="waiting">
-<canvas id="world" role="img" tabindex="-1" aria-label="Isometrische Pixelwelt mit deiner Figur. Laufen mit den Pfeiltasten oder W, A, S, D, oder ein Ziel antippen. Bänke, Stühle und Betten antippen zum Ausruhen, Wasser zum Angeln."></canvas>
+<canvas id="world" role="img" tabindex="-1" aria-label="Isometrische Pixelwelt mit deiner Figur. Laufen mit den Pfeiltasten oder W, A, S, D, oder ein Ziel antippen. Bänke, Stühle und Betten antippen zum Ausruhen, Wasser zum Angeln, die Fähre am Steg zum Mitfahren (Taste F)."></canvas>
 <div id="tag" aria-hidden="true"></div>
 <p id="note" role="status"></p>
 <p id="nogl" hidden>Dein Browser unterstützt WebGL 2 nicht oder hat es abgeschaltet. Bitte aktualisiere ihn oder schalte die Hardwarebeschleunigung ein.</p>
@@ -112,7 +114,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
     <button id="together">Zusammen spielen</button>
     <button id="sound" aria-pressed="false" title="Taste M"><svg hidden width="18" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 5h3v6H1zM4 4h2v8H4zM6 2h2v12H6zM10 6h2v4h-2zM13 3h2v2h-2zM15 5h2v6h-2zM13 11h2v2h-2z"/></svg><svg width="18" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 5h3v6H1zM4 4h2v8H4zM6 2h2v12H6zM10 5h2v2h-2zM12 7h2v2h-2zM10 9h2v2h-2zM14 5h2v2h-2zM14 9h2v2h-2z"/></svg><span>Ton aus</span></button>
     <button id="dice">Neue Welt</button>
-    <p>Boden antippen: laufen<br>Bank oder Bett: ausruhen<br>Wasser: angeln</p>
+    <p>Boden antippen: laufen<br>Bank oder Bett: ausruhen<br>Wasser: angeln<br>Fähre am Steg: mitfahren</p>
   </div>
   <button id="speak" class="small" aria-label="Etwas sagen (Eingabetaste)" aria-expanded="false" aria-controls="talk"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path fill-rule="evenodd" d="M2 2h12v1h1v7h-1v1H8v1H7v1H6v1H4v-3H2v-1H1V3h1zM4 5v1h8V5zM4 7v1h5V7z"/></svg></button>
 </div>
@@ -132,6 +134,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
     <div class="row"><button id="clock" aria-label="Zeit läuft"><svg width="16" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 1h4v14H2zM10 1h4v14h-4z"/></svg><svg width="16" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 0h3v16H3zM6 2h3v12H6zM9 5h3v6H9zM12 7h2v2h-2z"/></svg></button><button id="weather" title="Wetter wechseln"></button></div>
   </div>
   <p id="place" role="status"></p>
+  <button id="ride" class="small" title="Taste F" hidden></button>
 </div>
 <div class="corner br">
   <button id="me" class="small" hidden>Zu mir</button>

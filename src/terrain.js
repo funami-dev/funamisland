@@ -88,12 +88,14 @@ export function terrain(seed, half) {
   const [c1, c2, c3, c4, c5, s1, s2, s3] = Array.from({ length: 8 }, () => span(0, 6.28));
   const angleTo = ([x, y]) => atan2(y, x), rho = (x, y) => cbrt(Math.abs(x * x * x) + Math.abs(y * y * y));
   const around = (a, b, w) => { const q = atan2(sin(a - b), cos(a - b)) / w; return exp(-(q * q * q * q)); };
-  const mouth = angleTo(turn(down * shore, bend(down * shore))), landing = angleTo([towns[0].x, towns[0].y]);
+  const mouth = angleTo(turn(down * shore, bend(down * shore))), apart = (a, b) => atan2(sin(a - b), cos(a - b));
+  // Vor beiden Dörfern ein Strand für den Steg, mit Abstand zum Wasserfall an der Mündung
+  const landings = towns.map((t) => { const a = angleTo([t.x, t.y]), d = apart(a, mouth); return Math.abs(d) < 0.5 ? mouth + (d < 0 ? -0.5 : 0.5) : a; });
   // Beides hängt nur vom Winkel ab und kommt deshalb aus einer Tabelle
   const bays = angular((a) => shore + 5 * sin(a * 2 + c1) + 4.5 * sin(a * 3 + c2) + 4 * sin(a * 5 + c3) + 2.8 * sin(a * 8 + c4) + 2 * sin(a * 13 + c5));
   const rocks = angular((a) => {
     const rocky = smoothstep(-0.2, 0.25, 0.6 * sin(a * 3 + s1) + 0.5 * sin(a * 5 + s2) + 0.35 * sin(a * 8 + s3));
-    return Math.max(rocky * (1 - around(a, landing, 0.24)), around(a, mouth, 0.16)); // an der Mündung immer ein Wasserfall
+    return Math.max(rocky * (1 - around(a, landings[0], 0.27)) * (1 - around(a, landings[1], 0.27)), around(a, mouth, 0.16)); // an der Mündung immer ein Wasserfall
   });
   for (let j = 0, i = 0; j < coast.n; j++) for (let k = 0; k < coast.n; k++, i++) {
     const x = k / RES - coast.off, y = j / RES - coast.off, a = atan2(y, x), cliff = steep.v[i] = rocks(a);
@@ -103,7 +105,7 @@ export function terrain(seed, half) {
   const isles = [];
   for (let i = 0; i < 1500 && isles.length < 12; i++) {
     const a = span(0, 6.28), q = span(shore - 6, half - 2), x = cos(a) * q, y = sin(a) * q, size = span(1.5, 3), d = coast.at(x, y);
-    if (d > -size - 1.6 || d < -size - 5 || isles.some((o) => hypot(o.x - x, o.y - y) < o.size + size + 3) || Math.abs(atan2(sin(a - mouth), cos(a - mouth))) < 0.1) continue;
+    if (d > -size - 1.6 || d < -size - 5 || isles.some((o) => hypot(o.x - x, o.y - y) < o.size + size + 3) || Math.abs(apart(a, mouth)) < 0.1 || landings.some((b) => Math.abs(apart(a, b)) < 0.3)) continue;
     isles.push({ x, y, size });
   }
   for (const { x: ix, y: iy, size: s } of isles) {
@@ -164,7 +166,8 @@ export function terrain(seed, half) {
     walk({ door: exit, out: [(exit[0] - b.x) / 1.9, (exit[1] - b.y) / 1.9] });
     plazas[1]();
     const nearest = (o) => Math.min(...towns.map((t) => hypot(o.x - t.x, o.y - t.y)));
-    const order = [...houses].sort((p, q) => nearest(p) - nearest(q));
+    const quay = (o) => (o.w < 0 ? 0 : 1); // zuerst die Stege, damit sich die Fischerhütten an deren Weg anschließen
+    const order = [...houses].sort((p, q) => quay(p) - quay(q) || nearest(p) - nearest(q));
     for (const h of order) walk(h);
     crossing();
   }

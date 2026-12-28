@@ -55,9 +55,9 @@ export function populate(plan, land, stand, seed) {
   /** Zu welchem Dorf gehört ein Haus? */
   const partOf = (b) => parts[land.towns.reduce((a, t, i) => (hypot(t.x - b.x, t.y - b.y) < hypot(land.towns[a].x - b.x, land.towns[a].y - b.y) ? i : a), 0)];
 
-  // --- Steg: Angeln am Ende ---
+  // --- Steg: Angeln ---
   const deck = (s, t) => off(off(harbor.from, [harbor.out[1], -harbor.out[0]], s), harbor.out, t), L = harbor.length;
-  const anglers = [-0.7, 0.1, 0.9].map((s) => place({ node: plan.gate.door, leg: [deck(0, L * 0.5), deck(0, L + 0.5), deck(s, L + 1.25)], act: 'fish', face: harbor.out }));
+  const anglers = [[-1, 8.9], [1, 8.9], [1, 7.7]].map(([k, t]) => place({ node: plan.gate.door, leg: [deck(0, L * 0.5), deck(0, t), deck(k * 0.45, t)], act: 'fish', face: [harbor.out[1] * k, -harbor.out[0] * k] })); // zur Seite, vorn legt die Fähre an
 
   // --- Ruine: Abende am Lagerfeuer ---
   const camp = posts.camp ? posts.camp.seats.map(({ way, face }) => place({ node: posts.camp.door, leg: way, act: 'sit', face })) : [];

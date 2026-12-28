@@ -4,9 +4,12 @@ import { grade } from './palette.js';
 import { sunDirection } from './env.js';
 import { generate, HALF } from './world.js';
 import { townAt } from './plan.js';
+import { SEA } from './terrain.js';
 import { createSky, forecast, WEATHER } from './weather.js';
 import { fingerprint, walkable } from './walk.js';
 import { player } from './objects/player.js';
+import { BOARD, timetable } from './ferry.js';
+import { DECK } from './objects/harbor.js';
 import { bite, cast, places } from './objects/rest.js';
 import { guest } from './objects/guest.js';
 import { cleanLook, randomLook } from './look.js';
@@ -31,7 +34,7 @@ const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisla
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
-const state = { turn: 0, hour: 15.5, wind: calm.matches ? 0 : 0.6, zoom: 0, x: 0, y: 0, seed: 0, day: 0, follow: true, look: null, me: null, running: !calm.matches, weather: 'auto' };
+const state = { turn: 0, hour: 15.5, wind: calm.matches ? 0 : 0.6, zoom: 0, x: 0, y: 0, seed: 0, day: 0, follow: true, look: null, me: null, running: !calm.matches, weather: 'auto', sail: 0 }; // sail: Uhr der Fähren beim Alleinspielen, läuft auch bei angehaltener Tageszeit
 const HOURS = 24 / (8 * 60); // Stunden pro Sekunde, ein Tag dauert acht Minuten
 const sky = createSky();
 let kind = 'klar', shone = {}, force = 0; // aktuelle Wetterlage, zuletzt gesetztes Licht, tatsächliche Windstärke
@@ -39,6 +42,7 @@ let angle = 0, from = 0, turnStart = -1; // in Vierteldrehungen
 let scale = 1, midX = 0, midY = 0;
 let world = [], land, scene, lamps = [], relit = true;
 let time = 0, travel = 0, last = 0, moved = 0;
+let ferries = [], line = null, boarding = null; // Fähren, ihre Strecke samt Fahrplan, und auf welche die eigene Figur gerade zugeht
 let me, map, spots = [], drift = [0, 0, 0], rise = 0; // eigene Figur, Lauffläche, Rückstand der Kamera hinter der Figur, Höhe der Bildmitte
 const drawMap = minimap($('map'), (x, y) => { roam(); moveTo(x, y); });
 const studio = builder($('studio'), () => calm.matches, { onChange: (look) => me.dress(look), onDone: (look) => { me.dress(look); state.look = look; remember(LOOK, JSON.stringify(look)); canvas.focus(); if (shared) shared.inside ? shared.net.look(look) : enter(); roster(); } });
@@ -74,6 +78,9 @@ function build(seed, keep = true) {
   me = player(state.look, map, state.me ?? made.gate);
   spots = places(made.objects);
   world = [...made.objects, me];
+  ferries = world.filter((o) => o.type === 'ferry'); boarding = null;
+  line = made.ferry && { ...made.ferry, ...timetable(made.ferry) };
+  sailOn();
   scene = new Scene(made.fields);
   g.load(scene, land);
   audio?.load(world, land, map);
@@ -100,6 +107,42 @@ function moveCamera(dt) {
   drift = drift.map((v) => (Math.abs(v * k) < 0.02 ? 0 : v * k));
   state.x = me.x + drift[0]; state.y = me.y + drift[1]; rise = me.z + drift[2];
 }
+// --- Fähre ---------------------------------------------------------------------
+
+const ferryClock = () => (shared ? state.day * 24 + state.hour : state.sail);
+function sailOn() { for (const f of ferries) f.sail(ferryClock(), time, sky.storm ?? 0); }
+/** Der Steg, auf dem die eigene Figur steht, sonst -1. */
+const pierHere = () => (!line || me.ride || map.height(me.x, me.y) !== DECK ? -1 : line.docks.findIndex(([x, y]) => Math.hypot(x - me.x, y - me.y) < 11));
+/** Die Fähre, in die man von hier aus steigen kann. */
+const ferryHere = () => (me.ride ? null : ferries.find((f) => f.dock !== null && Math.hypot(line.docks[f.dock][0] - me.x, line.docks[f.dock][1] - me.y) < BOARD - 0.3) ?? null);
+/** Ändert die Position der Figur, ohne dass die Kamera springt. */
+function hop(change) { const [x, y, z] = [me.x, me.y, me.z]; change(); if (state.follow) drift = [drift[0] + x - me.x, drift[1] + y - me.y, drift[2] + z - me.z]; }
+const SEATING = [7, 4, 6, 8, 3, 5, 10, 1, 9, 11, 0, 2]; // die mittleren Plätze zuerst
+function board(f) {
+  const used = new Set([...guests.values()].filter((o) => o.ride?.ferry === f).map((o) => o.ride.seat)), seat = SEATING.find((i) => !used.has(i));
+  boarding = null;
+  if (seat === undefined) { hint('Diese Fähre ist voll.'); return; }
+  hop(() => me.board(f, seat)); held.clear(); follow();
+}
+/** Steigt aus, sofern die Fähre an einem Steg liegt. */
+function ashore() {
+  const { dock } = me.ride.ferry;
+  if (dock === null) { hint('Aussteigen geht erst am nächsten Steg.'); return false; }
+  hop(() => me.put(...map.nearest(...line.docks[dock])));
+  return true;
+}
+/** Fährt vor oder auf dem Steg: Text unten links und der Knopf dazu. */
+function ferryNote() {
+  const at = pierHere(), here = ferryHere(), button = $('ride'), dock = me.ride?.ferry.dock;
+  button.hidden = !(here || (me.ride && dock !== null));
+  const word = me.ride ? 'Aussteigen' : 'Einsteigen';
+  if (button.textContent !== word) button.textContent = word;
+  if (me.ride) return dock === null ? `Fähre nach ${land.towns[me.ride.ferry.next].name}` : `Steg ${land.towns[dock].name}`;
+  if (at < 0) return null;
+  const minutes = line.wait(ferryClock(), at) * 20 / 60;
+  return minutes === 0 ? 'Fähre ist da' : minutes < 0.8 ? 'Fähre kommt gleich' : `Fähre in ${Math.round(minutes)} Min.`;
+}
+
 /** Verschiebt den Ausschnitt um Bildpixel. */
 function pan(dx, dy) {
   const [x, y] = g.ground(dx, dy);
@@ -121,7 +164,7 @@ function draw(now) {
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
   if (fresh) { here?.clear(); g.enter(here); }
-  const where = here?.name ?? townAt(land.towns, me.x, me.y)?.name ?? '';
+  const where = ferryNote() ?? here?.name ?? townAt(land.towns, me.x, me.y)?.name ?? '';
   if ($('place').textContent !== where) $('place').textContent = where;
   if (here) Object.assign(here, { fresh, guests: env.guests });
   g.begin();
@@ -198,7 +241,7 @@ const held = new Set();
 let told = null, tugs = false; // zuletzt gemeldete Pose, zieht gerade ein Fisch?
 function loop(now) {
   requestAnimationFrame(loop);
-  const busy = me.moving || [...guests.values()].some((o) => o.moving) || held.size || turnStart >= 0 || now - moved < 300;
+  const busy = me.moving || (me.ride && me.ride.ferry.dock === null) || [...guests.values()].some((o) => o.moving) || held.size || turnStart >= 0 || now - moved < 300;
   if (lost || now - last < (busy ? FRAME : FRAME_IDLE) - 2) return;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -208,21 +251,28 @@ function loop(now) {
     state.hour += dt * HOURS;
     if (state.hour >= 24) { state.hour -= 24; state.day++; }
   }
+  if (!shared) state.sail += dt * HOURS;
   setWeather(dt);
+  sailOn();
   if (!shared) travel += dt * (0.4 + force * 3.2) * (force > 0 ? 1 : 0);
   if (Math.abs(state.hour - shone.hour) > 0.03 || Math.abs(sky.cover - shone.cover) > 0.015) relight();
   if (label() !== shownLabel) showState();
   const x = held.has('right') - held.has('left'), y = held.has('down') - held.has('up');
-  if (x || y) { // Richtung im Bild, schräg entlang der Kachelkanten
+  if ((x || y) && me.ride && !ashore()) held.clear();
+  else if (x || y) { // Richtung im Bild, schräg entlang der Kachelkanten
     const d = g.ground(x, y / 2), len = Math.hypot(...d);
-    me.go([d[0] / len, d[1] / len]); follow();
+    me.go([d[0] / len, d[1] / len]); boarding = null; follow();
   } else me.go(null);
   me.step(dt);
+  if (boarding) { // auf dem Weg zur Fähre: einsteigen, sobald sie erreicht ist
+    const f = ferryHere();
+    if (f === boarding && !me.target) board(f); else if (!me.target) boarding = null;
+  }
   for (const o of guests.values()) o.follow(now, dt);
-  shared?.net.move(me.x, me.y);
-  if (me.pose !== told) {
-    told = me.pose;
-    shared?.net.act(told && (told.act === 'fish' ? { x: told.x, y: told.y } : { s: spots.indexOf(told) }), me.x, me.y);
+  if (!me.ride) shared?.net.move(me.x, me.y);
+  if ((me.ride ?? me.pose) !== told) {
+    told = me.ride ?? me.pose;
+    shared?.net.act(told && (told.ferry ? aboard() : told.act === 'fish' ? { x: told.x, y: told.y } : { s: spots.indexOf(told) }), ...(me.ride?.shore ?? [me.x, me.y]));
     if (told?.act === 'fish') audio?.plop([told.x, told.y]);
   }
   const tug = told?.act === 'fish' && !!bite(told, time).tug;
@@ -267,11 +317,14 @@ function welcome(msg) {
   sharedClock(); setWeather(Infinity); relight();
   if (arrived) open(); else enter();
 }
-function enter() { note('Verbinde ...'); shared.net.enter(state.look, me.x, me.y); }
+const aboard = () => (me.ride ? { f: me.ride.ferry.index, p: me.ride.seat } : undefined);
+function enter() { note('Verbinde ...'); shared.net.enter(state.look, ...(me.ride?.shore ?? [me.x, me.y]), aboard()); }
 /** Ein Mitspieler setzt sich, legt sich hin, angelt oder steht auf. */
 function perform(o, act) {
   const { x, y } = o.last();
   act = cleanAct(act, x, y);
+  if (act?.f !== undefined && ferries[act.f]) { o.pose = null; o.board(ferries[act.f], act.p); return; }
+  if (o.ride) o.put(x, y);
   const spot = !act ? null : act.s === undefined ? cast(land, map, x, y, act.x, act.y) : spots[act.s] ?? null;
   o.pose = spot && Math.hypot(spot.x - x, spot.y - y) < 5 ? spot : null;
 }
@@ -297,7 +350,7 @@ function join(id) {
   shared = { epoch: 0, offset: 0, inside: false, ready: false };
   shared.net = connect(id, {
     insel: welcome,
-    da(msg) { [...guests.keys()].forEach(depart); msg.others.forEach(arrive); shared.inside = true; shared.id = msg.id; told = null; note(''); roster(); },
+    da(msg) { [...guests.keys()].forEach(depart); msg.others.forEach(arrive); shared.inside = true; shared.id = msg.id; told = me.ride; note(''); roster(); },
     neu(msg) { arrive(msg); roster(); },
     geh({ id, x, y }) { guests.get(id)?.heard(x, y, performance.now()); },
     tut({ id, act }) { const o = guests.get(id); if (o) perform(o, act); },
@@ -361,6 +414,8 @@ $('in').onclick = () => zoom(1);
 $('out').onclick = () => zoom(-1);
 $('dice').onclick = () => { showBox(null); state.me = null; build(1 + Math.floor(Math.random() * 999999)); drift = [0, 0, 0]; state.follow = true; showState(); };
 $('me').onclick = follow;
+function rideClick() { if (me.ride) ashore(); else { const f = ferryHere(); if (f) board(f); } }
+$('ride').onclick = () => { rideClick(); canvas.focus(); };
 
 // Ton: aus, bis man ihn einschaltet. Browser erlauben ihn erst nach einer Eingabe.
 let audio = null;
@@ -409,6 +464,7 @@ addEventListener('keydown', (e) => {
   else if (key === 'q') rotate(-1);
   else if (key === 'e') rotate(1);
   else if (key === 'enter' && shared?.ready && !e.target.closest?.('button, input')) { e.preventDefault(); talk(true); }
+  else if (key === 'f') rideClick();
   else if (key === 'm') $('sound').click();
   else if (key === '+') zoom(1);
   else if (key === '-') zoom(-1);
@@ -456,7 +512,12 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   const k = (devicePixelRatio || 1) / scale;
   g.project(state.x, state.y, 0);
   const [x, y] = g.ground(e.clientX * k - g.px, e.clientY * k - g.py);
-  const p = [state.x + x, state.y + y], sit = seatAt(e.clientX * k, e.clientY * k);
+  const p = [state.x + x, state.y + y];
+  if (me.ride && !ashore()) return;
+  const ferry = ferries.find((f) => f.dock !== null && [0.2, 0.6, 1].some((up) => f.covers(...[0, 1].map((i) => p[i] + g.F[i] / g.F[2] * (up - SEA)))));
+  boarding = ferry ?? null;
+  if (ferry) { me.walkTo(map.nearest(...line.docks[ferry.dock])); follow(); return; }
+  const sit = seatAt(e.clientX * k, e.clientY * k);
   if (sit) me.walkTo(map.nearest(sit.x, sit.y), sit);
   else {
     const to = map.pick(p, g.F, g.room), from = map.nearest(...to);
@@ -517,6 +578,6 @@ canvas.addEventListener('webglcontextrestored', () => {
 
 // Auf claude.ai bleibt die Ansicht beim Aktualisieren der Seite erhalten, sonst normaler Start.
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({ ...state, me: me && [me.x, me.y] }));
+hot?.snapshot?.(() => ({ ...state, me: me && (me.ride?.shore ?? [me.x, me.y]) }));
 if (!g.gl) $('nogl').hidden = false;
 else if (hot?.ready) hot.ready(start); else start(hot?.data);

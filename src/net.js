@@ -54,7 +54,7 @@ export function connect(id, on) {
   open();
 
   return {
-    enter(look, x, y) { [sx, sy] = [round(x), round(y)]; send({ t: 'rein', key, look, x: sx, y: sy }); },
+    enter(look, x, y, act) { [sx, sy] = [round(x), round(y)]; send({ t: 'rein', key, look, x: sx, y: sy, act }); },
     /** Meldet die Position, aber nicht öfter als nötig. */
     move(x, y) {
       x = round(x); y = round(y);

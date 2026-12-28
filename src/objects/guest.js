@@ -19,6 +19,7 @@ export function guest(look, map, x, y) {
       if (trail.length > 30) trail = trail.slice(-30);
     },
     follow(now, dt) {
+      if (body.ride) { body.carry(); return; }
       const t = now - LAG;
       while (trail.length > 1 && trail[1].at <= t) trail.shift();
       const [a, b] = trail, k = b ? Math.max(0, Math.min(1, (t - a.at) / (b.at - a.at))) : 0;

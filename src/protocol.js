@@ -5,18 +5,20 @@
 //                   da    {id, x, y, others}           man ist auf der Insel, others: [{id, look, x, y, act}]
 //                   neu   {id, look, x, y, act}        jemand kommt dazu oder ändert sein Aussehen
 //                   geh   {id, x, y}                   jemand ist gelaufen
-//                   tut   {id, act}                    jemand setzt sich, legt sich hin, angelt (act siehe cleanAct) oder steht auf (null)
+//                   tut   {id, act}                    jemand setzt sich, legt sich hin, angelt, fährt Fähre (act siehe cleanAct) oder steht auf (null)
 //                   sag   {id, text}                   jemand in der Nähe sagt etwas, auch man selbst: erst dann erscheint die Sprechblase
 //                   weg   {id}                         jemand geht
 //                   halt  {x, y}                       Schritt abgelehnt, zurück an diese Stelle
-// Spiel -> Server   rein  {key, look, x, y}            Figur betritt die Insel, key ist geheim und je Seite neu
-//                   geh   {x, y}                       höchstens alle SEND_MS
+// Spiel -> Server   rein  {key, look, x, y, act}       Figur betritt die Insel, key ist geheim und je Seite neu; act nur, wenn sie nach einem Funkloch noch auf der Fähre sitzt
+//                   geh   {x, y}                       höchstens alle SEND_MS; von der Fähre aus: aussteigen
 //                   tut   {act}
 //                   sag   {text}
 //                   look  {look}
 
+import { FLEET, SEATS } from './ferry.js';
+
 /** Fassung der Weltgestaltung. Erhöhen, sobald derselbe Startwert eine andere Insel oder andere begehbare Stellen ergibt: Der Server vermisst dann neu. */
-export const WORLD = 5;
+export const WORLD = 6;
 /** Server bei Cloudflare und die einfache Adresse bei Vercel, die nur die Seite durchreicht (vercel.json). */
 export const SERVER = 'https://funamisland.dw-a6b.workers.dev', HOME = 'https://funamisland.vercel.app';
 export const MAX_PLAYERS = 20;
@@ -44,10 +46,12 @@ export function cleanText(text) {
   return [...line.trim()].slice(0, SAY_MAX).join('').trim();
 }
 
-/** Was eine Figur im Stehen tut: {s} ist die Nummer eines Platzes aus places(), {x, y} ein Schwimmer in der Nähe, sonst null. */
+/** Was eine Figur im Stehen tut: {s} ist die Nummer eines Platzes aus places(), {x, y} ein Schwimmer in der Nähe,
+ * {f, p} Platz p auf der Fähre f, sonst null. */
 export function cleanAct(act, x, y) {
   if (!act || typeof act !== 'object') return null;
   if (Number.isInteger(act.s)) return act.s >= 0 && act.s < 2000 ? { s: act.s } : null;
+  if (Number.isInteger(act.f)) return act.f >= 0 && act.f < FLEET && Number.isInteger(act.p) && act.p >= 0 && act.p < SEATS ? { f: act.f, p: act.p } : null;
   const to = { x: round(Number(act.x)), y: round(Number(act.y)) };
   return Math.hypot(to.x - x, to.y - y) < 5 ? to : null;
 }

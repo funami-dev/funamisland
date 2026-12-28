@@ -150,6 +150,17 @@ Die einfache Adresse `funamisland.vercel.app` ist ein Vercel-Projekt ohne eigene
 (`market`, `pub`, `pier`), von denen ein freier gewählt wird. `villager` geht dann zu Fuß dorthin.
 Springt die Uhr, spielt er den Tag ab 4 Uhr nach, damit alle dort sind, wo sie hingehören.
 
+## Fähre
+
+Zwei Fähren fahren auf einem Rundkurs um die Insel, von Dorf zu Dorf. Alle sechs Spielstunden (zwei Minuten) legt an jedem Steg eine an und bleibt 20 Sekunden.
+Fähre antippen oder Taste F: einsteigen. An einem Steg steigt man genauso wieder aus, unterwegs geht das nicht. Zwölf Leute passen auf eine Fähre.
+
+- `src/ferry.js` ist der Fahrplan, reine Rechnung aus Strecke und Uhr. Spiel und Server nutzen dieselbe Datei, deshalb sehen alle dieselbe Fähre, ohne dass ihre Position übertragen wird.
+- `src/plan.js` sucht vor beiden Dörfern einen Strand für den Steg und legt die Strecke mit Abstand zur Küste (`survey`, `lane`, `track`). Findet sich keine, hat die Insel nur den Hafen.
+- `ferryboat` in `src/objects/harbor.js` zeichnet das Boot und nennt die Sitzplätze.
+- Der Server prüft beim Ein- und Aussteigen, ob die Fähre gerade an diesem Steg liegt.
+- Wer allein spielt und die Tageszeit anhält, kann trotzdem fahren: Die Fähren haben dann ihre eigene Uhr (`state.sail`).
+
 ## Gebäude und Boote
 
 | Funktion | Datei | Was |
@@ -160,7 +171,7 @@ Springt die Uhr, spielt er den Tag ab 4 Uhr nach, damit alle dort sind, wo sie h
 | `smithy`, `bakery`, `shop`, `townhall` | `trades.js` | Schmiede mit offener Esse, Bäckerei mit Backofen, Laden, Rathaus |
 | `watermill`, `cabin`, `greenhouse`, `ruin` | `outskirts.js` | Wassermühle am Fluss, Blockhaus, Gewächshaus, begehbare Burgruine |
 | `windmill`, `acre`, `fence`, `hay`, `herd` | `farm.js` | Mühle, Acker, Koppel, Stroh, Vieh |
-| `pier`, `boat`, `lighthouse`, `gulls`, `driftwood` | `harbor.js` | Steg, Ruder- und Segelboote, Leuchtturm, Möwen, Treibholz |
+| `pier`, `boat`, `ferryboat`, `lighthouse`, `gulls`, `driftwood` | `harbor.js` | Steg, Ruder- und Segelboote, Fähre, Leuchtturm, Möwen, Treibholz |
 
 Neue Gebäude entstehen aus dem Baukasten `src/kit.js`: `box` (Quader), `hall` (Halle mit Satteldach), `round`
 (runder Turm), `spire` (Pyramidendach) und fertige Oberflächen wie `masonry`, `boards`, `shingles`. Gebaut wird

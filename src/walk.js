@@ -19,14 +19,17 @@ export function fingerprint(objects, bits) {
 
 /** start ist ein Punkt, von dem aus alles Begehbare erreichbar sein muss. */
 export function walkable(objects, land, start) {
-  const pier = objects.find((o) => o.kind === 'pier'), bridges = land.bridges, L = pier.length;
+  const piers = objects.filter((o) => o.kind === 'pier'), bridges = land.bridges;
   const buildings = objects.filter((o) => o.kind === 'house'), trees = objects.filter((o) => o.kind === 'tree');
 
   /** Bretter unter den Füßen: Höhe von Brücke oder Steg, sonst null. */
   function boards(x, y, margin = 0.12) {
     for (const b of bridges) { const q = onBridge(b, [x, y]); if (q && hypot(q[0] - x, q[1] - y) < 0.58 - margin) return q[2]; }
-    const dx = x - pier.from[0], dy = y - pier.from[1], t = dx * pier.out[0] + dy * pier.out[1], s = Math.abs(dx * pier.out[1] - dy * pier.out[0]);
-    return t > -0.1 && t < L + 1.5 - margin && s < (t < L + margin ? 0.65 : pier.head / 2) - margin ? DECK : null;
+    for (const pier of piers) {
+      const dx = x - pier.from[0], dy = y - pier.from[1], t = dx * pier.out[0] + dy * pier.out[1], s = Math.abs(dx * pier.out[1] - dy * pier.out[0]), L = pier.length;
+      if (t > -0.1 && t < L + 1.5 - margin && s < (t < L + margin ? 0.65 : pier.head / 2) - margin) return DECK;
+    }
+    return null;
   }
   const height = (x, y) => boards(x, y, 0) ?? land.height(x, y);
 
@@ -44,7 +47,7 @@ export function walkable(objects, land, start) {
     const i0 = Math.floor((x - r + HALF) / CELL), i1 = Math.ceil((x + r + HALF) / CELL), j0 = Math.floor((y - r + HALF) / CELL), j1 = Math.ceil((y + r + HALF) / CELL);
     for (let j = Math.max(0, j0); j < Math.min(N, j1); j++) for (let i = Math.max(0, i0); i < Math.min(N, i1); i++) f(j * N + i, ...center(j * N + i));
   };
-  for (const b of [pier, ...bridges.map((b) => ({ x: (b.a[0] + b.b[0]) / 2, y: (b.a[1] + b.b[1]) / 2, r: hypot(b.a[0] - b.b[0], b.a[1] - b.b[1]) / 2 + 1 }))]) {
+  for (const b of [...piers, ...bridges.map((b) => ({ x: (b.a[0] + b.b[0]) / 2, y: (b.a[1] + b.b[1]) / 2, r: hypot(b.a[0] - b.b[0], b.a[1] - b.b[1]) / 2 + 1 }))]) {
     near(b.x, b.y, b.r + 1, (c, x, y) => { const z = boards(x, y); if (z !== null) { open[c] = 1; level[c] = z; } });
   }
   const block = (x, y, r) => near(x, y, r, (c, px, py) => { if (hypot(px - x, py - y) < r) open[c] = 0; });
@@ -56,8 +59,7 @@ export function walkable(objects, land, start) {
     else if (o.kind === 'house') near(o.x, o.y, o.r + 0.5, (c, x, y) => { if (Math.abs(x - o.x) < o.w / 2 + 0.22 && Math.abs(y - o.y) < o.d / 2 + 0.22 && !o.room?.free(x, y)) open[c] = 0; });
     else if (o.rails) for (const [ax, ay, bx, by] of o.rails) for (let t = 0; t <= 1; t += 0.1) block(ax + (bx - ax) * t, ay + (by - ay) * t, o.thick ?? 0.2);
   }
-  const deck = (s, t) => [pier.from[0] + pier.out[1] * s + pier.out[0] * t, pier.from[1] - pier.out[0] * s + pier.out[1] * t];
-  for (const [s, t, r] of [[-1.7, L + 1, 0.4], [-1.25, L + 1.1, 0.4], [1.55, L + 0.32, 0.35]]) block(...deck(s, t), r); // Fracht
+  for (const { from, out, length: L } of piers) for (const [s, t, r] of [[-1.7, L + 1, 0.4], [-1.25, L + 1.1, 0.4], [1.55, L + 0.32, 0.35]]) block(from[0] + out[1] * s + out[0] * t, from[1] - out[0] * s + out[1] * t, r); // Fracht
 
   const SIDES = [-1, 1, -N, N], ALL = [...SIDES, -N - 1, -N + 1, N - 1, N + 1];
   /** Sucht rundum die nächste Zelle, für die test gilt. */

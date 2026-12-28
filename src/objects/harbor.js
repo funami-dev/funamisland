@@ -5,6 +5,7 @@ import { box, DIRS, frame, masonry, quad, recorder, round, shingles } from '../k
 import { sprite } from '../sprite.js';
 import { SEA } from '../terrain.js';
 import { cos, hypot, sin } from '../exact.js';
+import { SEATS } from '../ferry.js';
 
 export const DECK = -SEA + 0.8; // Höhe des Stegs
 const isNight = (hour) => hour > 18.4 || hour < 6;
@@ -43,7 +44,7 @@ export function pier({ x, y, out, length = 9.5, seed = 1 }) {
 }
 
 /** Rumpf aus einem Umriss: außen und innen Planken, Boden, Sitzbänke. */
-function hull(b, f, long, wide, high, ramp) {
+function hull(b, f, long, wide, high, ramp, benches = [[-0.28 * long, wide * 0.44], [0.1 * long, wide * 0.44]], lift = high * 0.45) {
   const half = [[-0.5, 0.72], [-0.25, 1], [0.05, 1], [0.28, 0.74], [0.42, 0.38], [0.5, 0]].map(([t, w]) => [w * wide / 2, t * long]);
   const line = [...half, ...half.slice(0, -1).reverse().map(([a, t]) => [-a, t])];
   line.forEach((p, i) => {
@@ -57,7 +58,7 @@ function hull(b, f, long, wide, high, ramp) {
     if (!inside((u - 0.5) * wide, (v - 0.5) * long)) return false;
     c.ramp = RAMP.bark; c.amb = Math.floor(u * wide * 16) % 3 === 0 ? 0.18 : 0.28;
   }, [wide * 16, long * 16]);
-  for (const t of [-0.28, 0.1]) box(b, f, [-wide * 0.44, t * long, high * 0.45], [wide * 0.88, 0.2, 0.06], [RAMP.bark, 0.36]);
+  for (const [t, half] of benches) box(b, f, [-half, t, lift], [half * 2, 0.2, 0.06], [RAMP.bark, 0.36]); // Mitte und halbe Breite
 }
 
 const ROWER = ['..YYY..', '.YYYYY.', 'yyyyyyy', '.ssss..', '..sss..', '.TTTTT.', 'TTTTTTT', 'sTTTTTs'];
@@ -138,6 +139,58 @@ export function boat({ x = 0, y = 0, heading = [0, 1], course, route, speed = 0.
       }
     },
     lampsLive() { return sail ? [{ p: [...spot, -SEA + 0.9], n: [0, 0, 1], r: 3 }] : []; },
+  };
+}
+
+const BENCHES = [[-0.95, 0.96], [-0.1, 0.96], [0.75, 0.94], [1.55, 0.78]]; // Bänke der Fähre von hinten nach vorn
+/**
+ * Fähre auf dem Rundkurs. sail() setzt sie nach der Uhr auf ihre Stelle.
+ * @param {object} o.table  Fahrplan aus ferry.js
+ * @param {number} o.index  die wievielte Fähre
+ */
+export function ferryboat({ table, index }) {
+  const long = 6.4, wide = 2.2, [x, y] = table.at(0, index), paint = index ? RAMP.leaf : RAMP.paint;
+  let parts, f = frame(x, y), pace = 0;
+  return {
+    x, y, r: 4.5, h: 4, low: SEA + 1.5, kind: 'boat', type: 'ferry', index, dock: null, next: 0, heading: [0, 1],
+    sail(hours, time, storm) {
+      const { s, dock, next } = table.where(hours, index), p = table.along(s), a = table.along(s - 1.5), b = table.along(s + 1.5), len = hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      pace = dock === null ? Math.min(1, Math.abs(s - this.s) * 25 || pace) : 0;
+      Object.assign(this, { x: p[0], y: p[1], s, dock, next, heading: [(b[0] - a[0]) / len, (b[1] - a[1]) / len] });
+      f = frame(...p, this.heading, -SEA + sin(time * 1.1 + index * 2) * (0.03 + storm * 0.08));
+    },
+    /** Sitzplatz p in der Welt, drei auf jeder Bank. */
+    seat(p) { const [t, half] = BENCHES[Math.floor(p % SEATS / 3)]; return f.at([(p % 3 - 1) * half * 0.66, t + 0.12, 0.5]); },
+    /** Liegt ein Punkt im Umriss? */
+    covers(px, py) { const dx = px - this.x, dy = py - this.y, [hx, hy] = this.heading; return Math.abs(dx * hx + dy * hy) < long / 2 && Math.abs(dx * hy - dy * hx) < wide / 2; },
+    build(scene) {
+      const b = (parts = recorder(scene)), o = frame(0, 0);
+      hull(b, o, long, wide, 0.62, paint, BENCHES, 0.44);
+      // Steuerhaus am Heck, Schornstein und Fahnenmast
+      box(b, o, [-0.6, -2.75, 0.06], [1.2, 1.15, 1.25], (U, V, c) => {
+        const pane = V > 10 && V < 20 && U % 9 > 1;
+        c.ramp = pane ? RAMP.glass : V < 5 ? paint : RAMP.white; c.amb = pane ? 0.3 : U % 5 === 0 ? 0.34 : 0.42;
+        if (pane) { c.on = 0; c.glow = 0.8; }
+      }, [RAMP.white, 0.4]);
+      box(b, o, [-0.72, -2.87, 1.31], [1.44, 1.39, 0.1], [paint, 0.3], [paint, 0.42]);
+      round(b, o, [0.25, -2.45], 1.41, 2.05, () => 0.15, (a, z, c) => { c.ramp = z > 1.85 ? RAMP.bark : RAMP.yellow; c.amb = z > 1.85 ? 0.12 : 0.36; }, { sides: 8, step: 0.6, cap: [RAMP.bark, 0.05] });
+      box(b, o, [-0.04, 2.35, 0.2], [0.08, 0.08, 1.7], [RAMP.bark, 0.26]);
+      for (const k of [1, -1]) quad(b, o, [0, 2.35, 1.55], [0, -0.7, 0], [0, 0, 0.32], [k, 0, 0], (u, v, c) => { c.ramp = Math.floor(v * 3) === 1 ? RAMP.white : paint; c.amb = 0.42; }, [11, 6]);
+    },
+    live(g, { time }) {
+      parts.play(g, f);
+      sprite(g, f.at([0.3, -1.35, 0.3]), ROWER, SAILOR); // Fährmann
+      if (pace > 0) for (let i = 0; i < 6; i++) { // Rauchwölkchen
+        const t = (time * 0.5 + i / 6) % 1, p = f.at([0.25, -2.45 - t * 2.2 * pace, 2.15 + t * 0.9]);
+        g.ball(...p, 0.1 + t * 0.16, RAMP.white, 0.42 - t * 0.12);
+      }
+      if (pace > 0) for (let k = 0; k < 70; k++) { // Bugwelle und Kielwasser
+        const t = (k / 70 + time * 0.6) % 1, a = 0.2 + t * 2.2;
+        if (hash(k, 4) < t * 0.8) continue;
+        for (const s of [-1, 1]) { g.project(...f.at([s * a, long * 0.48 - t * 8.5, 0.03])); g.put(Math.round(g.px), Math.round(g.py), g.pc, RAMP.white, 0.5, g.sun[2] * 0.6); }
+      }
+    },
+    lampsLive: () => [{ p: f.at([0, 2.3, 1.9]), n: [0, 0, 1], r: 3.2 }, { p: f.at([0, -1.4, 1]), n: [0, 0, 1], r: 2.6 }],
   };
 }
 

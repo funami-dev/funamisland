@@ -3,18 +3,20 @@
 import { DurableObject } from 'cloudflare:workers';
 import { HALF, onBits } from '../src/grid.js';
 import { cleanLook } from '../src/look.js';
-import { cleanAct, cleanText, CLOSED, HEAR, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
+import { BOARD, timetable } from '../src/ferry.js';
+import { cleanAct, cleanText, CLOSED, HEAR, hoursAt, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
 const SLACK = 1.25, RESERVE = 6; // Zuschlag aufs Lauftempo und Vorrat in Kacheln, falls Nachrichten gebündelt ankommen
 const RATE = 12, BURST = 40; // Nachrichten pro Sekunde und Vorrat
 const MAX_BYTES = 1000;
+const LATE = 0.1; // Spielstunden Nachsicht beim Ein- und Aussteigen, zwei Sekunden
 const BREATH = 5; // so viele Sprechblasen am Stück, danach eine pro Sekunde
 
 export class Island extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.island = ctx.storage.kv.get('island'); // {seed, epoch}
-    const survey = ctx.storage.kv.get('survey'); // {sum, bits, world}, entsteht kurz nach dem Anlegen
+    const survey = ctx.storage.kv.get('survey'); // {sum, bits, world, ferry}, entsteht kurz nach dem Anlegen
     this.survey = survey?.world === WORLD ? survey : undefined;
     // Lebenszeichen beantwortet Cloudflare, ohne die Insel aufzuwecken
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
@@ -32,8 +34,8 @@ export class Island extends DurableObject {
   async alarm() {
     if (!this.island || this.survey) return;
     const [{ generate }, { fingerprint, walkable }] = await Promise.all([import('../src/world.js'), import('../src/walk.js')]);
-    const { objects, land, gate } = generate(this.island.seed), bits = walkable(objects, land, gate).bits();
-    const survey = { sum: fingerprint(objects, bits), bits, world: WORLD };
+    const { objects, land, gate, ferry } = generate(this.island.seed), bits = walkable(objects, land, gate).bits();
+    const survey = { sum: fingerprint(objects, bits), bits, world: WORLD, ferry };
     this.ctx.storage.kv.put('survey', survey);
     this.survey = survey;
   }
@@ -57,7 +59,14 @@ export class Island extends DurableObject {
 
     if (msg.t === 'rein' && !p.id) return this.enter(ws, p, msg);
     if (!p.id) { ws.serializeAttachment(p); return; }
-    if (msg.t === 'geh') {
+    if (msg.t === 'geh' && p.act?.f !== undefined) { // aussteigen
+      const x = round(Number(msg.x)), y = round(Number(msg.y));
+      const ok = this.allowed(x, y) && this.atFerry(p.act.f, x, y, now);
+      p.act = null; p.reach = RESERVE;
+      if (ok) { p.x = x; p.y = y; } else this.send(ws, { t: 'halt', x: p.x, y: p.y });
+      this.tell({ t: 'geh', id: p.id, x: p.x, y: p.y }, ws);
+      this.tell({ t: 'tut', id: p.id, act: null }, ws);
+    } else if (msg.t === 'geh') {
       p.reach = Math.min(RESERVE, p.reach + gone * SPEED * SLACK);
       const x = round(Number(msg.x)), y = round(Number(msg.y)), far = Math.hypot(x - p.x, y - p.y);
       if (this.allowed(x, y) && far <= p.reach) {
@@ -65,14 +74,20 @@ export class Island extends DurableObject {
         this.tell({ t: 'geh', id: p.id, x, y }, ws);
       } else this.send(ws, { t: 'halt', x: p.x, y: p.y });
     } else if (msg.t === 'tut') {
-      p.act = cleanAct(msg.act, p.x, p.y);
-      this.tell({ t: 'tut', id: p.id, act: p.act }, ws);
+      const act = cleanAct(msg.act, p.x, p.y), riding = p.act?.f;
+      if (riding === undefined || act?.f === riding) { // wer auf der Fähre sitzt, kann dort nur den Platz wechseln
+        const ok = act?.f === undefined || act.f === riding || this.atFerry(act.f, p.x, p.y, now);
+        p.act = ok ? act : null;
+        if (!ok) this.send(ws, { t: 'halt', x: p.x, y: p.y });
+        this.tell({ t: 'tut', id: p.id, act: p.act }, ws);
+      }
     } else if (msg.t === 'sag') {
       const text = cleanText(msg.text);
       p.breath = Math.min(BREATH, (p.breath ?? BREATH) + (now - (p.spoke ?? now)) / 1000); p.spoke = now;
       if (text && p.breath >= 1) { // wird nur weitergereicht, nirgends gespeichert
         p.breath--;
-        for (const [other, q] of this.players()) if (Math.hypot(q.x - p.x, q.y - p.y) <= HEAR) this.send(other, { t: 'sag', id: p.id, text });
+        const [x, y] = this.where(p, now);
+        for (const [other, q] of this.players()) if (Math.hypot(this.where(q, now)[0] - x, this.where(q, now)[1] - y) <= HEAR) this.send(other, { t: 'sag', id: p.id, text });
       }
     } else if (msg.t === 'look') {
       const look = cleanLook(msg.look);
@@ -90,15 +105,26 @@ export class Island extends DurableObject {
     if (others.length >= MAX_PLAYERS) return this.dismiss(ws, CLOSED.full, 'voll');
     let id = 1;
     while (others.some((o) => o.id === id)) id++;
-    ws.serializeAttachment({ ...p, id, key, look, x, y, reach: RESERVE });
+    const act = msg.act?.f === undefined ? null : cleanAct(msg.act, x, y);
+    ws.serializeAttachment({ ...p, id, key, look, x, y, act, reach: RESERVE });
     this.send(ws, { t: 'da', id, x, y, others });
-    this.tell({ t: 'neu', id, look, x, y }, ws);
+    this.tell({ t: 'neu', id, look, x, y, act }, ws);
   }
 
   webSocketClose(ws) { this.leave(ws); }
   webSocketError(ws) { this.leave(ws); }
 
   allowed(x, y) { return Math.abs(x) < HALF && Math.abs(y) < HALF && (!this.survey || onBits(this.survey.bits, x, y)); }
+  /** Fahrplan der Fähren, null solange die Insel nicht vermessen ist oder keine hat. */
+  get table() { return this.ferries ??= this.survey?.ferry ? timetable(this.survey.ferry) : null; }
+  /** Liegt Fähre f gerade an dem Steg, an dem (x, y) ist? Ohne Vermessung gilt es als wahr. */
+  atFerry(f, x, y, now) {
+    if (!this.survey) return true;
+    const dock = this.survey.ferry?.docks[this.table.docked(hoursAt(now, this.island.epoch), f, LATE)];
+    return !!dock && Math.hypot(dock[0] - x, dock[1] - y) < BOARD;
+  }
+  /** Wo jemand gerade ist; auf der Fähre fährt er mit. */
+  where(p, now) { return p.act?.f !== undefined && this.table ? this.table.at(hoursAt(now, this.island.epoch), p.act.f) : [p.x, p.y]; }
   /** Alle, die gerade auf der Insel sind. Die Angaben hängen an der Verbindung und überstehen den Schlaf. */
   players() { return this.ctx.getWebSockets().map((ws) => [ws, ws.deserializeAttachment()]).filter(([, p]) => p?.id); }
   leave(ws) {
