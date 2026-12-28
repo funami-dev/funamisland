@@ -1,5 +1,6 @@
 // Was liegt unter dem Zeiger? Bewohner werden im Bild gesucht, alles andere entlang des Blickstrahls.
 import { onBridge } from './objects/bridge.js';
+import { aboutPet } from './pets.js';
 import { aboutHouse, aboutPerson } from './people.js';
 import { DECK } from './objects/harbor.js';
 import { townAt } from './plan.js';
@@ -61,6 +62,7 @@ export function under({ g, world, land, map, guests, time }, px, py, ground, mar
   };
   for (const o of world) {
     if (o.kind === 'villager') { if (o.spot) figure(o, o.spot); }
+    else if (o.kind === 'pet') { if (o.spot) figure(o, o.spot, 7, 10); }
     else if (near.includes(o) && (o.kind === 'herd' || o.kind === 'ducks')) for (let i = 0; i < (o.count ?? 0); i++) figure(o, [...(o.kind === 'herd' ? o.at(i, time) : o.swim(i, time)), 0], o.kind === 'herd' ? 13 : 7, o.kind === 'herd' ? 18 : 9);
   }
   for (const o of guests) if (o.view) figure(o, o.view);
@@ -69,11 +71,12 @@ export function under({ g, world, land, map, guests, time }, px, py, ground, mar
 }
 
 /** Text zu einem Fund: {title, sub, lines, bond}. */
-export function describe(o, { world, land, bond, hours }) {
+export function describe(o, { world, land, bond, level }) {
   const people = world.filter((p) => p.kind === 'villager'), town = townAt(land.towns, o.x, o.y)?.name;
   if (o.look) return { title: o.look.name || 'Jemand', sub: 'spielt auch gerade hier', lines: [] };
   switch (o.kind) {
     case 'villager': return aboutPerson(o, land.towns, bond(o));
+    case 'pet': return aboutPet(o, level?.(o) ?? 0);
     case 'house': return aboutHouse(o, people, town);
     case 'boat': {
       if (o.type === 'ferry') {

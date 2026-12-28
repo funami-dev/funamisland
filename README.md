@@ -167,6 +167,12 @@ Jeder Spieltag hat seinen Anlass: Markttag, Musikabend, Erntefest oder Winterfes
 `src/tracks.js` merkt sich Fußabdrücke von Spielern und Bewohnern in der Nähe. Sie halten zweieinhalb Minuten, bei Schneefall nur etwa eine halbe, und verschwinden bei Tauwetter.
 Jeder sieht nur Spuren, die entstanden sind, seit er zuschaut. Die Formel in `cover` muss zu `snowy()` in `src/shaders.js` passen.
 
+## Hunde und Katzen
+
+In jedem Dorf leben fünf Tiere, auf jedem Hof ein Hund (`src/pets.js`, `src/objects/pet.js`). Sie streifen zwischen Haustüren umher und schlafen nachts im eigenen Haus. Wo sie sind, folgt allein aus der Uhr, alle Mitspieler sehen sie also am selben Ort.
+Antippen heißt streicheln. Ein waches Tier läuft danach eine Weile mit, manche tun das auch von selbst. Das sieht nur, wem es folgt; danach kehrt es an die gemeinsame Stelle zurück (`stroll`).
+Tiere werden mit einem eigenen Würfel verteilt und zählen nicht zum Fingerabdruck der Insel.
+
 ## Spielfigur
 
 | Datei | Was |

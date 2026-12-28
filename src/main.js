@@ -8,6 +8,7 @@ import { SEA } from './terrain.js';
 import { acquaintances } from './people.js';
 import { chatter } from './talk.js';
 import { feastAt } from './feast.js';
+import { purr } from './pets.js';
 import { hello, reply } from './greet.js';
 import { tracks } from './tracks.js';
 import { describe, under } from './inspect.js';
@@ -87,7 +88,7 @@ function build(seed, keep = true) {
   me = player(state.look, map, state.me ?? made.gate);
   spots = places(made.objects);
   world = [...made.objects, me];
-  folk = made.objects.filter((o) => o.kind === 'villager');
+  folk = made.objects.filter((o) => o.kind === 'villager'); beasts = made.objects.filter((o) => o.kind === 'pet');
   ferries = world.filter((o) => o.type === 'ferry'); boarding = null;
   line = made.ferry && { ...made.ferry, ...timetable(made.ferry) };
   sailOn();
@@ -178,7 +179,7 @@ function inform(now) {
   }
   card.hidden = !find;
   if (!find) { shown = ''; return; }
-  const { title, sub, lines, bond } = describe(find.o, { world, land, bond: (v) => bonds.bond(state.seed, v) }), text = JSON.stringify([title, sub, lines, bond]);
+  const { title, sub, lines, bond } = describe(find.o, { world, land, bond: (v) => bonds.bond(state.seed, v), level: (v) => bonds.level(state.seed, v) }), text = JSON.stringify([title, sub, lines, bond]);
   if (text !== shown) {
     shown = text;
     const row = (tag, value) => Object.assign(document.createElement(tag), { textContent: value });
@@ -205,10 +206,12 @@ function approachTo(v) {
 function greet(v) {
   const now = performance.now(), level = bonds.level(state.seed, v), turn = hailed.get(v) ?? 0;
   visit = null; hailed.set(v, turn + 1);
-  say(me, hello(v, level, state.hour), true);
+  const animal = v.kind === 'pet';
+  say(me, animal ? `Na, ${v.who.first}!` : hello(v, level, state.hour), true);
+  if (animal) { audio?.cry(v.type, [v.x, v.y]); if (!v.asleep) v.invite(now, 25 + level * 10); }
   let at = now + 1100;
   answers.get(v)?.bubble?.el.remove();
-  const lines = reply(v, level, turn, state.look.name, mood()).map((text) => { const from = at; at += 1600 + text.length * 55; return { text, from, until: at }; });
+  const lines = (animal ? purr(v, turn) : reply(v, level, turn, state.look.name, mood())).map((text) => { const from = at; at += 1600 + text.length * 55; return { text, from, until: at }; });
   answers.set(v, { lines, shown: null, bubble: null });
   bonds.greet(state.seed, v);
 }
@@ -259,7 +262,7 @@ function pan(dx, dy) {
 }
 
 const snow = tracks(); // Spuren im Schnee
-let folk = [], trod;
+let folk = [], beasts = [], trod;
 function draw(now) {
   if (turnStart >= 0) {
     const t = Math.min(1, (now - turnStart) / TURN_MS);
@@ -270,6 +273,8 @@ function draw(now) {
   const others = [...guests.values()];
   if (relit) { lamps = world.flatMap((o) => o.lamps?.(env) ?? []); relit = false; }
   neighbourly(now);
+  const dt = Math.min(0.2, (now - (trod ?? now)) / 1000); trod = now;
+  for (const o of beasts) o.stroll(dt, now, me, map, g.sees(o));
   for (const o of world) o.update?.(env);
   const night = state.hour > 19 || state.hour < 6;
   if (g.angle !== angle * Math.PI / 2) g.setAngle(angle * Math.PI / 2);
@@ -293,8 +298,7 @@ function draw(now) {
     if (night) o.lampsLive?.(env).forEach((l) => g.lamp(l));
   }
   here?.sweep();
-  const dt = Math.min(0.2, (now - (trod ?? now)) / 1000); trod = now;
-  snow.step(dt, [me, ...others, ...folk], { snow: year.snow, rain: sky.rain, land, map, eye: [state.x, state.y] });
+  snow.step(dt, [me, ...others, ...folk, ...beasts], { snow: year.snow, rain: sky.rain, land, map, eye: [state.x, state.y] });
   if (year.snow > 0) snow.draw(g, year.snow);
   g.render(env);
   if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year }, me, others);
@@ -667,7 +671,7 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   const p = [state.x + x, state.y + y];
   visit = null;
   const person = under({ g, world, land, map, guests: guests.values(), time }, e.clientX * k, e.clientY * k, p, e.pointerType === 'mouse' ? 1 : 4)?.o;
-  if (person?.kind === 'villager') { approachTo(person); return; }
+  if (person?.kind === 'villager' || person?.kind === 'pet') { approachTo(person); return; }
   if (me.ride && !ashore()) return;
   const ferry = ferries.find((f) => f.dock !== null && [0.2, 0.6, 1].some((up) => f.covers(...[0, 1].map((i) => p[i] + g.F[i] / g.F[2] * (up - SEA)))));
   boarding = ferry ?? null;

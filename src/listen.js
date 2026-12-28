@@ -12,7 +12,7 @@ const night = (hour) => hour > 20.5 || hour < 4.8;
  */
 export function listen(objects, land, map) {
   const of = (...kinds) => objects.filter((o) => kinds.includes(o.kind)), type = (t) => objects.filter((o) => o.type === t);
-  const trees = of('tree'), people = of('villager'), gulls = of('gulls'), ducks = of('ducks'), herds = of('herd');
+  const trees = of('tree'), people = of('villager'), gulls = of('gulls'), animals = of('pet'), ducks = of('ducks'), herds = of('herd');
   const all = Object.fromEntries(['inn', 'church', 'smithy', 'cabin', 'ruin', 'watermill'].map((t) => [t, type(t)]));
 
   return function hear({ ear: [x, y], room, hour, sky, force, season }) {
@@ -56,6 +56,8 @@ export function listen(objects, land, map) {
         duck: !dark ? closest(ducks, 13) : null,
         cow: !dark ? closest(herds.filter((h) => h.type === 'cow'), 16) : null,
         sheep: !dark ? closest(herds.filter((h) => h.type === 'sheep'), 16) : null,
+        cat: closest(animals.filter((p) => p.type === 'cat' && p.spot && !p.asleep), 9),
+        dog: closest(animals.filter((p) => p.type === 'dog' && p.spot && !p.asleep), 18),
         hammer: smithy && at(smithy, 'hoe') ? spot(smithy, 18) : null,
         axe: cabin && at(cabin, 'hoe') ? spot(cabin, 16) : null,
         bell: spot(church, 60),

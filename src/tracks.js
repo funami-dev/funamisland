@@ -28,13 +28,14 @@ export function tracks() {
         if (!w || far > 1.5) { walkers.set(o, { x: o.x, y: o.y, gone: 0, side: 1 }); continue; } // neu hier oder gesprungen
         if (far < 0.004) continue;
         w.x = o.x; w.y = o.y; w.gone += far;
-        if (w.gone < STRIDE) continue;
-        w.gone %= STRIDE; w.side = -w.side;
-        const x = o.x - dy / far * FOOT * w.side, y = o.y + dx / far * FOOT * w.side;
+        const stride = o.small ? 0.24 : STRIDE, foot = o.small ? 0.06 : FOOT;
+        if (w.gone < stride) continue;
+        w.gone %= stride; w.side = -w.side;
+        const x = o.x - dy / far * foot * w.side, y = o.y + dx / far * foot * w.side;
         if (map.roomAt(x, y) || map.height(x, y) > land.height(x, y) + 0.02) continue; // Haus, Brücke, Steg
         const from = cover(land, x, y);
         if (from > 1) continue;
-        prints[next] = { x, y, z: land.height(x, y) + 0.02, born: clock, from, along: [dx / far * 0.05, dy / far * 0.05] };
+        prints[next] = { x, y, z: land.height(x, y) + 0.02, born: clock, from, small: !!o.small, along: [dx / far * 0.05, dy / far * 0.05] };
         next = (next + 1) % MOST;
       }
     },
@@ -49,7 +50,9 @@ export function tracks() {
         g.project(p.x + p.along[0], p.y + p.along[1], p.z);
         const i = Math.sign(Math.round(g.px * 2) - x * 2), j = Math.sign(Math.round(g.py * 2) - y * 2);
         const a = i || (j ? 0 : 1), b = a ? 0 : j, sole = (m, n) => g.put(x + m, y + n, c, RAMP.snow, 0.27 - deep, lit * (0.4 + age * 0.6));
-        sole(0, 0); sole(1, 0); sole(0, -1); sole(1, -1); sole(a > 0 ? 2 : a, b > 0 ? 1 : b < 0 ? -2 : 0); // Ballen und Spitze in Laufrichtung
+        sole(0, 0);
+        if (p.small) continue; // Pfoten
+        sole(1, 0); sole(0, -1); sole(1, -1); sole(a > 0 ? 2 : a, b > 0 ? 1 : b < 0 ? -2 : 0); // Ballen und Spitze in Laufrichtung
         if (age < 0.6) for (const m of [0, 1]) g.put(x + m, y + (b > 0 ? 2 : 1), c, RAMP.snow, 0.5, lit); // aufgeworfener Rand
       }
     },

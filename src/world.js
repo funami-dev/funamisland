@@ -6,6 +6,7 @@ import { bridge, onBridge } from './objects/bridge.js';
 import { room } from './objects/room.js';
 import { populate } from './routine.js';
 import { festoon } from './objects/feast.js';
+import { pets } from './pets.js';
 import { ducks } from './objects/ducks.js';
 import { fireflies } from './objects/fireflies.js';
 import { lookouts } from './objects/rest.js';
@@ -103,6 +104,7 @@ export function generate(seed) {
     if (w > 0.3 && land.inland(x, y) > 0.5 && land.path(x, y) > 1 && (w < 3 || (shady && life.next() < 0.45))) objects.push(fireflies({ x, y, count: life.int(5, 8), seed: life.int(1, 1e6) }));
   }
   objects.push(...land.towns.map(festoon));
+  objects.push(...pets(plan, land, (p) => stand(p, land, plan.piers), seed));
   objects.push(...lookouts(dice(seed * 1021 + 3), land, objects, HALF, 24)); // zuletzt, damit sich sonst nichts verschiebt
   return { objects, land, fields: group(objects), gate: plan.gate.door, towns: land.towns, ferry: plan.ferry };
 }

@@ -82,6 +82,8 @@ export function sound(pan, ctx = new AudioContext()) {
     gull: { every: 7, call: (t, o) => { for (let i = 0, n = Math.floor(rnd(2, 5)); i < n; i++) { const f = rnd(1150, 1350) * (1 - i * 0.03); tone(t + i * 0.34, [f, f * 1.35, f * 0.8], 0.04, 0.24, 0.075, o, 'triangle'); tone(t + i * 0.34, [f * 2, f * 2.7, f * 1.6], 0.04, 0.2, 0.025, o); } } },
     duck: { every: 8, call: (t, o) => { const f = node('BiquadFilter', { type: 'bandpass', frequency: 1300, Q: 2.5 }, o); for (let i = 0, n = Math.floor(rnd(2, 6)); i < n; i++) tone(t + i * 0.19, [330, 245], 0.015, 0.13, 0.42, f, 'sawtooth'); } },
     cow: { every: 16, call: (t, o) => { const f = node('BiquadFilter', { type: 'lowpass', frequency: 480, Q: 2 }, o), k = rnd(0.9, 1.1); tone(t, [105 * k, 150 * k, 142 * k, 98 * k], 0.25, 1.3, 0.13, f, 'sawtooth'); } },
+    cat: { every: 22, call: (t, o) => { const f = node('BiquadFilter', { type: 'bandpass', frequency: 1500, Q: 1.2 }, o), k = rnd(0.9, 1.15); tone(t, [520 * k, 760 * k, 700 * k, 470 * k], 0.09, 0.42, 0.2, f, 'sawtooth'); } },
+    dog: { every: 26, call: (t, o) => { const f = node('BiquadFilter', { type: 'lowpass', frequency: 1100, Q: 1.5 }, o), k = rnd(0.85, 1.2); for (let i = 0, n = Math.floor(rnd(1, 4)); i < n; i++) { tone(t + i * 0.27, [250 * k, 340 * k, 170 * k], 0.012, 0.12, 0.3, f, 'sawtooth'); puff(t + i * 0.27, 'bandpass', 800, 1, 0.005, 0.07, 0.12, f); } } },
     sheep: { every: 12, call: (t, o) => { const f = node('BiquadFilter', { type: 'bandpass', frequency: 950, Q: 1.4 }, o), k = rnd(0.9, 1.15), v = tone(t, [390 * k, 410 * k, 340 * k], 0.05, 0.75, 0.25, f, 'sawtooth'), wobble = node('Oscillator', { frequency: 11 }, node('Gain', { gain: 28 }, v.frequency)); wobble.start(t); wobble.stop(t + 0.8); } },
   };
   const strike = (t, o) => { for (const [f, a, d] of [[1870, 0.075, 0.5], [2710, 0.05, 0.35], [4130, 0.03, 0.2]]) tone(t, [f, f * 0.998], 0.002, d, a, o); puff(t, 'bandpass', 3000, 1, 0.001, 0.03, 0.08, o); };
@@ -147,6 +149,8 @@ export function sound(pan, ctx = new AudioContext()) {
     },
     /** Jemand sagt etwas. */
     chirp(at) { if (on) { const t = ctx.currentTime + 0.02, o = out(1, at); tone(t, [520, 660], 0.004, 0.06, 0.07, o); tone(t + 0.08, [700, 780], 0.004, 0.07, 0.06, o); } },
+    /** Ein Tier meldet sich: 'cat' oder 'dog'. */
+    cry(type, at) { if (on) CALLS[type].call(ctx.currentTime + 0.02, out(1, at)); },
     /** Schwimmer fällt ins Wasser oder ein Fisch beißt. */
     plop(at) { if (on) plop(ctx.currentTime + 0.02, out(1, at)); },
     /** Je Bild aufrufen: ear und me als [x, y], room ist der betretene Raum, jumped: Uhrzeit von Hand verstellt. */
