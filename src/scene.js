@@ -80,8 +80,18 @@ export class Scene {
     for (const { room } of fields.flatMap((field) => field.objects)) if (room) {
       const start = this.counts();
       room.build(this);
-      room.inner = { start, end: this.counts() };
+      room.inner = room.bare = { start, end: this.counts() }; // bare: so, wie das Haus gebaut wurde
     }
+    const { atlas } = this;
+    this.base = { counts: this.counts(), y: atlas.used, plain: new Map(atlas.plain) }; // dahinter liegt der Raum, der sich ändern kann
+  }
+  /** Baut einen Raum neu, immer an dieselbe Stelle am Ende der Puffer. Deshalb kann das nur einer je Welt sein. */
+  refit(room) {
+    const { atlas, base } = this;
+    for (const name of ['quad', 'ball', 'leaf', 'blade']) this[name].count = base.counts[name];
+    Object.assign(atlas, { x: 0, y: base.y, row: 0, plain: new Map(base.plain) });
+    room.build(this);
+    room.inner = { start: base.counts, end: this.counts() };
   }
   counts() { return { quad: this.quad.count, ball: this.ball.count, leaf: this.leaf.count, blade: this.blade.count }; }
 

@@ -25,6 +25,8 @@ import { builder } from './builder.js';
 import { minimap } from './minimap.js';
 import { connect, createIsland } from './net.js';
 import { party } from './party.js';
+import { cleanHome, STARTER } from './home.js';
+import { decorator } from './decor.js';
 import { sound } from './sound.js';
 import { cleanAct, cleanText, HEAR, hoursAt, ISLAND, WORLD } from './protocol.js';
 
@@ -38,7 +40,7 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton';
+const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
@@ -53,18 +55,18 @@ let time = 0, travel = 0, last = 0, moved = 0;
 let ferries = [], line = null, boarding = null; // Fähren, ihre Strecke samt Fahrplan, und auf welche die eigene Figur gerade zugeht
 let me, map, spots = [], drift = [0, 0, 0], rise = 0; // eigene Figur, Lauffläche, Rückstand der Kamera hinter der Figur, Höhe der Bildmitte
 const drawMap = minimap($('map'), (x, y) => { roam(); moveTo(x, y); });
-const studio = builder($('studio'), () => calm.matches, { onChange: (look) => me.dress(look), onDone: (look) => { me.dress(look); state.look = look; remember(LOOK, JSON.stringify(look)); canvas.focus(); if (shared) shared.inside ? shared.net.look(look) : enter(); roster(); } });
+const studio = builder($('studio'), () => calm.matches, { onChange: (look) => me.dress(look), onDone: (look) => { me.dress(look); state.look = look; remember(LOOK, JSON.stringify(look)); const house = ownHouse(); if (house) house.owned = look.name || 'dir'; canvas.focus(); if (shared) shared.inside ? shared.net.look(look) : enter(); roster(); } });
 
 function resize() {
   const dpr = devicePixelRatio || 1, dw = Math.round(innerWidth * dpr), dh = Math.round(innerHeight * dpr);
   // Nur ganzzahlige Vergrößerung, damit jedes Pixel gleich groß bleibt
   const fit = Math.max(1, Math.floor(Math.min(dw / 386, dh / 300)));
-  const least = Math.max(1, Math.ceil(Math.sqrt(dw * dh / MAX_PIXELS)));
-  scale = Math.max(least, Math.min(fit + 4, fit + state.zoom));
+  const least = Math.max(1, Math.ceil(Math.sqrt(dw * dh / MAX_PIXELS))), most = decor.on ? Math.max(fit, Math.floor(Math.min(dw / 170, dh / 150))) : fit + 4;
+  scale = Math.max(least, Math.min(most, fit + state.zoom));
   $('out').disabled = scale === least; $('in').disabled = scale === fit + 4;
   state.zoom = scale - fit;
   const w = Math.ceil(dw / scale), h = Math.ceil(dh / scale);
-  midX = Math.floor(w / 2); midY = Math.floor(h / 2) + 14;
+  midX = Math.floor(w / 2); midY = decor.on ? Math.floor(h * 0.42) : Math.floor(h / 2) + 14; // unten liegt die Leiste
   canvas.width = w; canvas.height = h;
   canvas.style.width = `${w * scale / dpr}px`; canvas.style.height = `${h * scale / dpr}px`;
   g.resize(w, h);
@@ -96,8 +98,65 @@ function build(seed, keep = true) {
   g.load(scene, land);
   audio?.load(world, land, map);
   relit = true;
+  settleIn();
   if (keep) remember(STORE, seed);
 }
+
+// --- Das eigene Haus: nur beim Alleinspielen, eines für alle Inseln, gemerkt im Browser --------
+
+let nest = null, wide = 0; // {seed, n, items}; Zoomstufe vor dem Einrichten
+try { nest = cleanHome(JSON.parse(recall(HOME))); } catch { /* unlesbar: noch kein Haus */ }
+const decor = decorator($('decor'), {
+  apply: (items) => furnish(ownHouse(), items), hint: (text) => hint(text),
+  save: (items) => { nest.items = items.map((o) => ({ ...o })); remember(HOME, JSON.stringify(nest)); },
+  done: () => { document.body.classList.remove('decor'); state.zoom = wide; resize(); follow(); canvas.focus(); },
+});
+const vacant = () => world.filter((o) => o.type === 'home');
+const ownHouse = () => world.find((o) => o.type === 'home' && o.owned);
+/** Stellt Möbel in ein leeres Haus und misst es neu aus. */
+function furnish(house, items) {
+  if (me.pose?.room === house.room) me.pose = null;
+  house.room.arrange(items); map.refit(house);
+  if (house.owned) { scene.refit(house.room); g.refit(scene, land); } else { house.room.inner = house.room.bare; g.staleShade = true; }
+  spots = places(world);
+  if (!map.free(me.x, me.y)) hop(() => me.put(...map.nearest(me.x, me.y)));
+}
+/** Richtet das eigene Haus ein, wenn es auf dieser Insel steht. */
+function settleIn() {
+  decor.close();
+  const list = vacant(), house = !shared && nest?.seed === state.seed ? list[nest.n % list.length] : null;
+  for (const o of list) if (o.owned && o !== house) { o.owned = null; furnish(o, []); }
+  if (house) { house.owned = state.look.name || 'dir'; furnish(house, nest.items); }
+  relit = true;
+}
+function moveIn(house) {
+  nest = { seed: state.seed, n: vacant().indexOf(house), items: nest?.items ?? STARTER.map((o) => ({ ...o })) };
+  remember(HOME, JSON.stringify(nest));
+  settleIn(); hint('Willkommen zu Hause!');
+}
+/** Knopf unten links, sobald man in einem leeren oder im eigenen Haus steht. */
+function homeNote(here) {
+  const house = here?.owner.type === 'home' && !shared && !decor.on ? here.owner : null, word = !house ? '' : house.owned ? 'Einrichten' : nest ? 'Hierher umziehen' : 'Hier einziehen';
+  $('home').hidden = !house;
+  if (house && $('home').textContent !== word) $('home').textContent = word;
+  if (decor.on && here?.owner !== ownHouse()) decor.close();
+  if ($('homeward').hidden === !!nest) $('homeward').hidden = !nest;
+}
+$('home').onclick = () => {
+  const house = map.roomAt(me.x, me.y)?.owner;
+  if (house?.type !== 'home') return;
+  if (!house.owned) { moveIn(house); return; }
+  showBox(null); held.clear(); me.walkTo([me.x, me.y]);
+  document.body.classList.add('decor'); decor.open(house.room, nest.items);
+  wide = state.zoom; state.follow = false; moveTo(house.x, house.y); state.zoom = 99; resize(); // der Raum füllt das Bild
+};
+$('homeward').onclick = () => {
+  showBox(null);
+  if (state.seed !== nest.seed) { state.me = null; build(nest.seed); }
+  const { door, out } = ownHouse();
+  me.put(...map.nearest(door[0] + out[0] * 0.8, door[1] + out[1] * 0.8)); boarding = visit = null;
+  drift = [0, 0, 0]; state.follow = true; showState(); canvas.focus();
+};
 
 function rotate(step) {
   from = angle;
@@ -281,6 +340,8 @@ function draw(now) {
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
   if (fresh) { here?.clear(); g.enter(here); }
+  homeNote(here);
+  if (fresh && shared && here?.owner.type === 'home') hint('Einziehen kannst du bisher nur, wenn du allein spielst.');
   const { feast, now: party } = feastAt(env), town = townAt(land.towns, me.x, me.y)?.name;
   const where = ferryNote() ?? here?.name ?? (town && party ? `${town}: ${feast.title}` : town) ?? '';
   const news = `Heute ${feast.title}, ${Math.floor(feast.from)}${feast.from % 1 ? ':30' : ''} Uhr`;
@@ -300,6 +361,7 @@ function draw(now) {
   here?.sweep();
   snow.step(dt, [me, ...others, ...folk, ...beasts], { snow: year.snow, rain: sky.rain, land, map, eye: [state.x, state.y] });
   if (year.snow > 0) snow.draw(g, year.snow);
+  decor.draw(g);
   g.render(env);
   if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year }, me, others);
   friendsNear(now); inform(now);
@@ -457,6 +519,7 @@ function welcome(msg) {
   document.body.classList.add('shared');
   Object.assign(state, { weather: 'auto', season: 'auto', wind: calm.matches ? 0 : 0.6, running: true });
   const arrived = !me;
+  if (!arrived) settleIn(); // hier gibt es das eigene Haus noch nicht
   if (arrived || state.seed !== msg.seed) {
     state.me = null; build(msg.seed, false);
     me.put(...map.nearest(me.x + Math.random() * 3 - 1.5, me.y + Math.random() * 3 - 1.5)); // nicht alle auf denselben Fleck
@@ -606,6 +669,10 @@ const MOVES = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', a
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || !me || document.querySelector('dialog[open]') || e.target.matches?.('input:not([type=range])')) return;
   const key = e.key.toLowerCase(), move = MOVES[key];
+  if (decor.on) {
+    const v = key.startsWith('arrow') && { left: [-2, -1], right: [2, 1], up: [2, -1], down: [-2, 1] }[move], d = v && g.ground(...v); // entlang der Wände
+    if (!(e.target.closest?.('button') && key === 'enter') && decor.key(key, d || null)) { e.preventDefault(); return; }
+  }
   if (move) {
     if (key.startsWith('arrow') && e.target.matches?.('input')) return; // Pfeile gehören dort dem Regler
     held.add(move);
@@ -632,10 +699,19 @@ canvas.addEventListener('wheel', (e) => {
 // Ein Finger verschiebt, zwei Finger zoomen in ganzen Stufen
 const fingers = new Map();
 let spread = 0, press = 0, tap = null; // tap: Finger liegt noch still, das könnte ein Antippen werden
+let carrying = null; // Finger, der gerade ein Möbel zieht
+/** Punkt auf Bodenhöhe unter dem Finger. */
+function groundAt(e) {
+  const k = (devicePixelRatio || 1) / scale;
+  g.project(state.x, state.y, 0);
+  const [x, y] = g.ground(e.clientX * k - g.px, e.clientY * k - g.py);
+  return [state.x + x, state.y + y];
+}
 const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (decor.on && fingers.size === 1 && decor.press(groundAt(e), g.F)) { fingers.clear(); carrying = e.pointerId; tap = null; point = null; return; }
   tap = fingers.size === 1 ? { x: e.clientX, y: e.clientY } : null;
   clearTimeout(press);
   if (e.pointerType !== 'mouse') {
@@ -645,6 +721,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (fingers.size === 2) spread = gap();
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId === carrying) { decor.pull(groundAt(e)); return; }
   const p = fingers.get(e.pointerId);
   if (e.pointerType === 'mouse') point = { x: e.clientX, y: e.clientY, since: performance.now() };
   if (!p || point?.touch) return; // beim langen Drücken wackelt der Finger, die Karte bleibt
@@ -659,6 +736,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => {
+  if (e.pointerId === carrying) { carrying = null; decor.drop(); return; }
   fingers.delete(e.pointerId); clearTimeout(press);
   if (!tap || !me || type === 'pointercancel') { tap = null; return; }
   tap = null;
@@ -669,6 +747,7 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   g.project(state.x, state.y, 0);
   const [x, y] = g.ground(e.clientX * k - g.px, e.clientY * k - g.py);
   const p = [state.x + x, state.y + y];
+  if (decor.on) { decor.tap(p); return; }
   visit = null;
   const person = under({ g, world, land, map, guests: guests.values(), time }, e.clientX * k, e.clientY * k, p, e.pointerType === 'mouse' ? 1 : 4)?.o;
   if (person?.kind === 'villager' || person?.kind === 'pet') { approachTo(person); return; }

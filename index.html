@@ -92,6 +92,14 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 #info b{font:inherit;font-size:20px;color:#f7d65c}
 #info span:nth-child(2){color:#f6f3e2}
 #info i{font-style:normal;color:#a9d47c}
+#home{padding:0 14px;color:#fff;background:#3f7f45}
+#home:hover{background:#4a9150}
+#decor{position:fixed;z-index:2;left:50%;bottom:max(10px,env(safe-area-inset-bottom));translate:-50%;width:min(430px,calc(100% - 20px));padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
+#decor p{margin:0;padding:2px 4px 6px;color:#f7d65c;font-size:19px}
+#decor button{width:auto;height:44px;padding:0 4px;font:inherit}
+.tools{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+[data-list]{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;padding-bottom:8px}
+.decor :is(.bl,.br,#tag,.say){display:none}
 #speak{display:none}
 .shared #speak{display:grid}
 #talk{position:fixed;z-index:2;left:50%;top:max(10px,env(safe-area-inset-top));translate:-50%;width:min(480px,calc(100% - 20px));display:grid;grid-template-columns:1fr auto;gap:6px;padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
@@ -100,7 +108,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 #talk button{width:auto;height:44px;padding:0 12px;font:inherit}
 .shared #note{top:calc(max(10px,env(safe-area-inset-top)) + 60px)}
 #note:empty,#place:empty,#crowd:empty{display:none}
-.shared :is(#dice,#clock,#wind,#hourRow),.waiting :is(.corner,#world){display:none}
+.shared :is(#dice,#homeward,#clock,#wind,#hourRow),.waiting :is(.corner,#world){display:none}
 .unseen{display:block;position:fixed;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 .shared .row{grid-template-columns:1fr}
 #weather:disabled,#season:disabled{background:none;color:#f7d65c;cursor:default}
@@ -121,7 +129,8 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
     <button id="together">Zusammen spielen</button>
     <button id="sound" aria-pressed="false" title="Taste M"><svg hidden width="18" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 5h3v6H1zM4 4h2v8H4zM6 2h2v12H6zM10 6h2v4h-2zM13 3h2v2h-2zM15 5h2v6h-2zM13 11h2v2h-2z"/></svg><svg width="18" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 5h3v6H1zM4 4h2v8H4zM6 2h2v12H6zM10 5h2v2h-2zM12 7h2v2h-2zM10 9h2v2h-2zM14 5h2v2h-2zM14 9h2v2h-2z"/></svg><span>Ton aus</span></button>
     <button id="dice">Neue Welt</button>
-    <p>Boden antippen: laufen<br>Bewohner antippen: grüßen<br>Hund oder Katze: streicheln<br>Bank oder Bett: ausruhen<br>Wasser: angeln<br>Fähre am Steg: mitfahren<br>Zeigen oder lange drücken:<br>wer oder was ist das?</p>
+    <button id="homeward" hidden>Nach Hause</button>
+    <p>Boden antippen: laufen<br>Bewohner antippen: grüßen<br>Hund oder Katze: streicheln<br>Bank oder Bett: ausruhen<br>Wasser: angeln<br>Fähre am Steg: mitfahren<br>Haus mit gelbem Schild: einziehen<br>Zeigen oder lange drücken:<br>wer oder was ist das?</p>
   </div>
   <button id="speak" class="small" aria-label="Etwas sagen (Eingabetaste)" aria-expanded="false" aria-controls="talk"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path fill-rule="evenodd" d="M2 2h12v1h1v7h-1v1H8v1H7v1H6v1H4v-3H2v-1H1V3h1zM4 5v1h8V5zM4 7v1h5V7z"/></svg></button>
 </div>
@@ -144,11 +153,17 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
   </div>
   <p id="place" role="status"></p>
   <button id="ride" class="small" title="Taste F" hidden></button>
+  <button id="home" class="small" hidden></button>
 </div>
 <div class="corner br">
   <button id="me" class="small" hidden>Zu mir</button>
   <button id="left" class="small" aria-label="Nach links drehen (Q)"><svg width="20" height="20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M12 2h4v4h-4zM8 6h4v4H8zM4 8h4v4H4zM8 10h4v4H8zM12 14h4v4h-4z"/></svg></button>
   <button id="right" class="small" aria-label="Nach rechts drehen (E)"><svg width="20" height="20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M4 2h4v4H4zM8 6h4v4H8zM12 8h4v4h-4zM8 10h4v4H8zM4 14h4v4H4z"/></svg></button>
+</div>
+<div id="decor" role="group" aria-label="Einrichten" hidden>
+  <div data-list hidden></div>
+  <p data-what role="status"></p>
+  <div class="tools"><button type="button" data-new aria-expanded="false">Neu</button><button type="button" data-turn title="Taste R">Drehen</button><button type="button" data-paint title="Taste C">Farbe</button><button type="button" data-away title="Entf">Weg</button><button type="button" data-done class="quiet" title="Esc">Fertig</button></div>
 </div>
 <p id="view" class="unseen" aria-live="polite"></p>
 <p id="heard" class="unseen" aria-live="polite"></p>

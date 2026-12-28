@@ -2,6 +2,7 @@
 // Gebaut wird von der Tür aus: +y zeigt nach draußen, der Raum reicht von y = 0 bis y = -D, x von L bis R.
 import { RAMP } from '../palette.js';
 import { hash } from '../noise.js';
+import { FURNITURE, COLORS } from './furniture.js';
 import { arched, boards, box, disc, frame, masonry, pane, quad, round } from '../kit.js';
 import { cos, sin } from '../exact.js';
 
@@ -17,6 +18,7 @@ const dark = (hour) => hour > 17.6 || hour < 6;
 /** Name, Wandhöhe, Wand, Boden und Einrichtung je Gebäudeart. */
 const KINDS = {
   house: { name: 'Wohnhaus', fill: home },
+  home: { name: 'Leeres Haus', fill: own },
   cabin: { name: 'Blockhaus', wall: 'logs', fill: home },
   hut: { name: 'Fischerhütte', wall: 'wood', fill: hut },
   inn: { name: 'Gasthaus', late: 23.5, fill: tavern },
@@ -39,13 +41,17 @@ export function room(o) {
   const x0 = h.x - h.w / 2 - doorX, x1 = x0 + h.w, D = h.d, f = frame(...o.door, o.out), high = kind.high ?? 1.35;
   const seed = Math.floor(Math.abs(o.x * 31 + o.y * 57)) + 1;
   const local = (x, y) => [(x - o.door[0]) * oy - (y - o.door[1]) * ox, (x - o.door[0]) * ox + (y - o.door[1]) * oy];
-  const p = plan(x0 + T, x1 - T, T - D, f, seed);
-  kind.fill(p, o);
+  const fresh = (items) => { const q = plan(x0 + T, x1 - T, T - D, f, seed); kind.fill(q, o, items); return q; };
+  let p = fresh([]);
   const a = f.at([x0, 0, 0]), b = f.at([x1, -D, 0]);
   const who = new Map(); // wer sitzt wo: Bewohner -> {i, x, y}
 
   return {
-    owner: o, name: o.type === 'house' && o.farm ? 'Bauernhaus' : kind.name, high,
+    owner: o, get name() { return o.owned ? 'Dein Zuhause' : o.type === 'house' && o.farm ? 'Bauernhaus' : kind.name; }, high,
+    /** Neue Einrichtung für das eigene Haus, siehe home.js. Danach Lauffläche und Grafik erneuern. */
+    arrange(items) { p = fresh(items); who.clear(); },
+    /** Rechnet zwischen Raum und Welt um. */
+    local, world: (x, y) => f.at([x, y, 0]).slice(0, 2),
     /** Innenmaß in der Welt: [x0, y0, x1, y1]. */
     area: [Math.min(a[0], b[0]) + T, Math.min(a[1], b[1]) + T, Math.max(a[0], b[0]) - T, Math.max(a[1], b[1]) - T],
     within(x, y) { const [s, t] = local(x, y); return s > x0 && s < x1 && t < -0.02 && t > -D; },
@@ -57,10 +63,10 @@ export function room(o) {
     },
     /** Stelle gleich hinter der Tür. */
     entry: f.at([0, -0.7, 0]).slice(0, 2),
-    ground: kind.floor ?? 'planks', fire: p.fires.length > 0 || o.type === 'bakery', // was man hört
+    ground: kind.floor ?? 'planks', get fire() { return p.fires.length > 0 || o.type === 'bakery'; }, // was man hört
     /** Wie viele Bewohner sind gerade wach hier? */
     company: () => [...who.values()].filter((s) => !p.spots[s.i].bed).length,
-    spots: p.spots,
+    get spots() { return p.spots; },
     bedtime: kind.late ?? 22,
 
     build(g) {
@@ -248,6 +254,19 @@ function home(p, o) {
   p.rug(-0.55, B + 1.4, 1.1, 0.6, o.type === 'cabin' ? RAMP.umber : cloth);
   p.lights.push([(L + R) / 2, B / 2, 3]);
   if (o.floors > 1) p.put((b) => { const x = X(R - 0.12, 0.05), y = B + 0.62; for (const d of [0, 0.32]) box(b, p.f, [x, y + d, 0], [0.05, 0.05, 1.34], [RAMP.bark, 0.36]); for (let k = 1; k < 7; k++) box(b, p.f, [x, y, k * 0.19], [0.05, 0.36, 0.04], [RAMP.bark, 0.44]); });
+}
+/** Eigenes Haus: nur, was man selbst hineingestellt hat. */
+function own(p, o, items) {
+  p.bare.add('back');
+  p.lights.push([0, p.B / 2, 2.2]);
+  for (const { k, x, y, r, c } of items) {
+    const it = FURNITURE[k], turn = [[0, 1], [1, 0], [0, -1], [-1, 0]][r], q = frame(x, y, turn), [w, d] = r % 2 ? [it.d, it.w] : [it.w, it.d];
+    const here = (list, to) => { for (const [a, b, ...more] of list ?? []) to.push([...q.at([a, b, 0]).slice(0, 2), ...more]); };
+    if (!it.flat && !it.soft) p.block(x - w / 2, y - d / 2, w, d);
+    p.put((b) => it.draw(b, frame(...p.f.at([x, y, 0]).slice(0, 2), p.f.dir([...turn, 0]).slice(0, 2)), COLORS[c][1], 7));
+    if (it.spot) { const { at, ...more } = it.spot; p.spot(...q.at([...at, 0]).slice(0, 2), turn, more); }
+    here(it.lights, p.lights); here(it.candles, p.candles); here(it.fires, p.fires);
+  }
 }
 function hut(p) {
   const { L, R, B } = p;

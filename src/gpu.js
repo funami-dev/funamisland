@@ -9,6 +9,7 @@ import * as SHADERS from './shaders.js';
 
 const TYPES = { f32: ['FLOAT', false], u8: ['UNSIGNED_BYTE', false], i8: ['BYTE', false], u8n: ['UNSIGNED_BYTE', true], i8n: ['BYTE', true] };
 const LIVE = ['dot', 'ball', 'cast', 'lamp', 'quad']; // werden in jedem Bild neu gefüllt
+const SPARE = 1 << 17; // Platz am Ende der Puffer für einen Raum, der sich ändert
 const SHADE_REACH = SHADERS.SHADOW_N / SHADERS.SHADOW_T / 2; // so weit reicht die Schattenkarte um ihre Mitte, in Kacheln
 
 export class Gpu extends Camera {
@@ -101,13 +102,32 @@ export class Gpu extends Camera {
     this.groups = scene.groups;
     for (const name of ['quad', 'ball', 'leaf', 'blade']) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[name]);
-      gl.bufferData(gl.ARRAY_BUFFER, scene[name].data, gl.STATIC_DRAW);
+      const { data } = scene[name];
+      gl.bufferData(gl.ARRAY_BUFFER, data.byteLength + SPARE, gl.STATIC_DRAW);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
     }
-    this.texture('atlasTex', ATLAS_W, scene.atlas.used, 'RGBA8', 'RGBA', 'UNSIGNED_BYTE', scene.atlas.data);
+    this.texture('atlasTex', ATLAS_W, scene.atlas.height, 'RGBA8', 'RGBA', 'UNSIGNED_BYTE', scene.atlas.data);
+    this.loaded = { height: scene.atlas.height, ...Object.fromEntries(['quad', 'ball'].map((name) => [name, scene[name].data.byteLength + SPARE])) };
     this.texture('landTex', land.grid.n, land.grid.n, 'RGBA32F', 'RGBA', 'FLOAT', land.grid.data);
     this.landOff = land.grid.off;
     this.flow = land.flow;
     this.staleShade = true; this.room = null;
+  }
+
+  /** Lädt nur den Raum nach, den scene.refit() gerade erneuert hat. */
+  refit(scene, land) {
+    const { gl } = this, { atlas, base } = scene, { room } = this;
+    if (atlas.height > this.loaded.height || ['quad', 'ball'].some((name) => scene[name].data.byteLength > this.loaded[name])) { this.load(scene, land); this.room = room; return; }
+    for (const name of ['quad', 'ball']) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[name]);
+      const from = base.counts[name] * scene[name].stride;
+      gl.bufferSubData(gl.ARRAY_BUFFER, from, scene[name].data.subarray(from));
+    }
+    if (atlas.used > base.y) {
+      gl.bindTexture(gl.TEXTURE_2D, this.textures.atlasTex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, base.y, ATLAS_W, atlas.used - base.y, gl.RGBA, gl.UNSIGNED_BYTE, atlas.data.subarray(base.y * ATLAS_W * 4, atlas.used * ATLAS_W * 4));
+    }
+    this.staleShade = true;
   }
 
   // --- Von Objekten in live(g, env) und shadow(g, env) benutzt ---------------------

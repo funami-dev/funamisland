@@ -23,6 +23,7 @@ const EAVE = 0.28; // Dachüberstand
  * @param {boolean} o.smoke      raucht der Schornstein?
  */
 export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', front = 'south', ridge = 'x', smoke = true, type = 'house', seed = 1 } = {}) {
+  const vacant = type === 'home'; // steht leer, bis ein Spieler einzieht: dann erst brennt Licht und raucht der Schornstein
   // Gebaut wird um den Nullpunkt mit First in x-Richtung, für 'y' werden die Achsen getauscht.
   const swap = ridge === 'y';
   if (swap) { [w, d] = [d, w]; front = { south: 'east', east: 'south', north: 'west', west: 'north' }[front]; }
@@ -49,9 +50,9 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   const evening = (s, bay, floor) => (type === 'inn' ? 0.01 + 0.08 * hash(s.id + 50, bay, floor) : 0.1 + 0.9 * hash(s.id + 50, bay, floor));
 
   /** Farbe eines Wandpixels: U von links, V vom Boden. */
-  function wall(s, U, V, out) {
+  function wall(s, U, V, out, dark = vacant) {
     const set = (ramp, amb) => { out.ramp = ramp; out.amb = amb; };
-    const lamp = (on, glow) => { out.on = on; out.glow = glow; }; // leuchtet abends mit Helligkeit glow
+    const lamp = (on, glow) => { if (!dark) { out.on = on; out.glow = glow; } }; // leuchtet abends mit Helligkeit glow
     if (V < 5) { // Steinsockel
       const row = V < 2 ? 0 : 1, col = Math.floor((U + row * 4) / 8);
       const joint = V === 2 || (U + row * 4) % 8 === 0;
@@ -135,18 +136,26 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   const stepAt = [0, 1].map((i) => doorAt[i] + entry.n[i] * 0.18 - stepSize[i] / 2);
 
   const [doorX, doorY] = at(doorAt), [outX, outY] = dir(entry.n);
+  const face = (s, dark) => (u, v, out) => {
+    const h = s.gable ? top : H, z = v * h;
+    if (z > H && z > top - Math.abs(u - 0.5) * d * slope) return false; // Giebelschräge
+    wall(s, Math.floor(u * s.W), Math.floor(z * PZ), out, dark);
+  };
+  const lively = [], sign = {}; // bewohnte Wände und Schilder als Bilder, nur beim leeren Haus
+  // Schild neben der Tür: Haus auf gelbem Grund, solange es zu haben ist, sonst ein Herz
+  const board = (rows) => (u, v, out) => { const c = rows[Math.min(rows.length - 1, Math.floor((1 - v) * rows.length))][Math.floor(u * rows[0].length)]; [out.ramp, out.amb] = { '#': [RAMP.bark, 0.2], o: [RAMP.yellow, 0.46], h: [RAMP.tile, 0.36], w: [RAMP.white, 0.44] }[c]; };
+  const post = [doorX + outY * 1.05 + outX * 0.6, doorY - outX * 1.05 + outY * 0.6];
 
   return {
     x, y, w: swap ? d : w, d: swap ? w : d, door: [doorX, doorY], out: [outX, outY], r: hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house', type, floors, farm: roof === 'straw',
 
+    owned: null, // Name des Spielers, der hier wohnt
+
     build(g) {
       for (const s of sides) {
         const h = s.gable ? top : H;
-        quad(g, s.o, s.e, [0, 0, h], s.n, (u, v, out) => {
-          const z = v * h;
-          if (z > H && z > top - Math.abs(u - 0.5) * d * slope) return false; // Giebelschräge
-          wall(s, Math.floor(u * s.W), Math.floor(z * PZ), out);
-        }, [s.W, h * PZ]);
+        quad(g, s.o, s.e, [0, 0, h], s.n, face(s), [s.W, h * PZ]);
+        if (vacant) lively.push({ s, rect: g.image(face(s, false), [s.W, h * PZ]) });
       }
       for (const { k, o, e1, e2, n } of pitches) {
         quad(g, o, e1, e2, n, shingle(k), [rw * PX, rows * 4]);
@@ -156,10 +165,17 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
       }
       box(g, chimney.p, chimney.s, RAMP.tile, (U, V) => (V > 22 ? 0.4 : V % 3 === 0 || (U + (Math.floor(V / 3) % 2) * 2) % 4 === 0 ? 0.12 : 0.26));
       box(g, [...stepAt, 0], stepSize, RAMP.stone, () => 0.22);
+      if (vacant) {
+        g.addBall(...post, 0, 0.05, RAMP.bark, 0.3);
+        for (const [ex, ey, nx, ny] of [[0.06, 0, 0, 1], [0.06, 0, 0, -1], [0, 0.06, 1, 0], [0, 0.06, -1, 0]]) g.addQuad([post[0] - ex / 2 + nx * 0.03, post[1] - ey / 2 + ny * 0.03, 0], [ex, ey, 0], [0, 0, 1], [nx, ny, 0], [RAMP.bark, 0.26]);
+        sign.free = g.image(board(['########', '#ooooooo', '#ooohhoo', '#oohhhho', '#ohhhhhh', '#oowwwwo', '#oow##wo', '########'].map((r) => r.slice(0, 7) + '#')), [8, 8]);
+        sign.taken = g.image(board(['########', '#wwwwww#', '#whwwhw#', '#hhhhhh#', '#whhhhw#', '#wwhhww#', '#wwwwww#', '########']), [8, 8]);
+      }
     },
 
     lamps({ hour }) {
       const list = [];
+      if (vacant && !this.owned) return list;
       if (windowLit(0, hour)) {
         list.push({ p: doorAt.map((v, i) => v + along[i] * 0.4 + entry.n[i] * 0.3 + (i === 2 ? 0.75 : 0)), n: entry.n, r: 2.7 });
       }
@@ -171,6 +187,14 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
       return list.map((l) => ({ p: at(l.p), n: dir(l.n), r: l.r }));
     },
 
-    live(g, env) { if (smoke) puff(g, at(flue), env, seed); },
+    live(g, env) {
+      if (vacant) {
+        const rect = this.owned ? sign.taken : sign.free, side = [outY * 0.72, -outX * 0.72];
+        for (const k of [1, -1]) g.quad([post[0] - side[0] / 2 + outX * 0.035 * k, post[1] - side[1] / 2 + outY * 0.035 * k, 0.42], [...side, 0], [0, 0, 0.6], [outX * k, outY * k, 0], rect);
+        if (!this.owned) return;
+        for (const { s, rect: r } of lively) g.quad(at(s.o.map((v, i) => v + s.n[i] * 0.012)), dir(s.e), [0, 0, s.gable ? top : H], dir(s.n), r);
+      }
+      if (smoke) puff(g, at(flue), env, seed);
+    },
   };
 }

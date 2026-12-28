@@ -23,6 +23,7 @@ const HOUSES = {
   smithy: ['Schmiede', 'in der Schmiede', 'in die Schmiede'], townhall: ['Rathaus', 'im Rathaus', 'ins Rathaus'], church: ['Kirche', 'in der Kirche', 'in die Kirche'],
   watermill: ['Wassermühle', 'in der Wassermühle', 'zur Wassermühle'], mill: ['Windmühle', 'in der Windmühle', 'zur Windmühle'], lighthouse: ['Leuchtturm', 'im Leuchtturm', 'zum Leuchtturm'],
   hut: ['Fischerhütte', 'in der Fischerhütte', 'zur Fischerhütte'], cabin: ['Blockhaus', 'im Blockhaus', 'zum Blockhaus'], barn: ['Scheune', 'in der Scheune', 'in die Scheune'],
+  home: ['Leeres Haus', 'im leeren Haus', 'zum leeren Haus'],
   greenhouse: ['Gewächshaus', 'im Gewächshaus', 'ins Gewächshaus'],
 };
 
@@ -65,6 +66,7 @@ export function aboutPerson(v, towns, bond) {
 
 /** Karteikarte eines Gebäudes. */
 export function aboutHouse(o, people, town) {
+  if (o.type === 'home') return { title: o.owned ? `Haus von ${o.owned}` : 'Leeres Haus', sub: town ?? '', lines: o.owned ? ['Dein Zuhause'] : ['Zu haben'] };
   const own = people.filter((p) => p.who.house === o), inside = people.filter((p) => p.place.of === o && !p.busy && !p.ride), guests = inside.filter((p) => !own.includes(p)).length;
   const title = o.type === 'house' && own.length ? `${o.farm ? 'Hof' : 'Haus'} der Familie ${own[0].who.family}` : HOUSES[o.type]?.[0] ?? 'Gebäude';
   const lines = own.map((p) => `${o.type === 'house' ? p.who.first : full(p.who)}, ${p.who.job}`);

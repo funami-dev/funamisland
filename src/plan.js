@@ -274,6 +274,17 @@ export function settle(r, land) {
     if (d < 1 || d > 3.6 || land.steep(x, y) > 0.1 || quays.some((q) => hypot(x - q[0], y - q[1]) < 4)) continue;
     things.push(driftwood({ x, y, z: land.height(x, y), seed: r.int(1, 999) })); set++;
   }
+  // --- Zwei leere Häuser je Dorf, zuletzt, damit sich sonst wenig verschiebt. Alle sind gleich groß (SPACE in home.js) ---
+  for (const { x: tx, y: ty } of towns) for (let i = 0, set = 0; i < 6000 && set < 2; i++) {
+    const a = r.span(0, 6.28), q = 7.5 + i % 3000 / 3000 * (VILLAGE - 8), x = tx + cos(a) * q, y = ty + sin(a) * q, front = facing(x, y, tx, ty), wide = front === 'south' || front === 'north';
+    if (i < 3000 && (front === 'north' || front === 'west')) continue; // am liebsten mit Tür und Schild zum Betrachter
+    const o = house({ x, y, w: wide ? 4.8 : 3.4, d: wide ? 3.4 : 4.8, ridge: wide ? 'x' : 'y', front, type: 'home', roof: set ? 'slate' : 'tile', seed: r.int(1, 9999) });
+    const [ax, ay] = [o.door[0] + o.out[0], o.door[1] + o.out[1]];
+    if (hypot(ax - tx, ay - ty) < PLAZA || taken.some((t) => t.solid && Math.abs(t.x - ax) < t.w / 2 + 1 && Math.abs(t.y - ay) < t.d / 2 + 1) || !fits(x, y, o.w, o.d, 1.1)) continue;
+    add(o); set++;
+    take(ax + o.out[0] * 1.6, ay + o.out[1] * 1.6, 7, 7, false); // Haus und Schild sollen auffallen
+    take(x + 2, y + 2, 7, 7, false);
+  }
   return { buildings, things, taken, trees, bare, harbor, piers, gate, gates: gate2 ? [gate, gate2] : [gate], ferry, farms, posts };
 }
 

@@ -1,0 +1,58 @@
+// Das eigene Haus: was darin steht, wo etwas hinpasst und wie es gespeichert wird. Ohne Bild und Bedienung, damit es sich testen lässt.
+// Ein Möbel ist {k: Art, x, y: Mitte im Raum, r: Vierteldrehungen, c: Farbe}. Der Raum liegt wie in room.js: y = 0 ist die Türwand, x = 0 die Tür.
+import { COLORS, FURNITURE } from './objects/furniture.js';
+
+export const MOST = 24; // so viele Möbel passen hinein
+export const SPACE = { L: -2.3, R: 2.3, B: -3.3, F: -0.1 }; // Innenmaß; alle leeren Häuser sind gleich groß, so zieht die Einrichtung mit um
+const GRID = 0.125, EPS = 1e-3;
+const DOOR = { x: 0.45, y: -1.05 }; // hier bleibt es frei
+const round = (v) => Math.round(v * 1000) / 1000;
+
+/** Die erste Einrichtung nach dem Einzug. */
+export const STARTER = [{ k: 'bed', x: -1.925, y: -2.65, r: 0, c: 1 }, { k: 'rug', x: 0, y: -1.8, r: 0, c: 0 }, { k: 'table', x: 1.375, y: -2.25, r: 0, c: 6 }, { k: 'chair', x: 1.375, y: -1.7, r: 2, c: 0 }];
+
+/** Stellfläche nach der Drehung. */
+export const size = ({ k, r }) => { const { w, d } = FURNITURE[k]; return r % 2 ? [d, w] : [w, d]; };
+const within = (it) => { const [w, d] = size(it); return it.x - w / 2 > SPACE.L - EPS && it.x + w / 2 < SPACE.R + EPS && it.y - d / 2 > SPACE.B - EPS && it.y + d / 2 < SPACE.F + EPS; };
+const overlap = (a, b) => { const [w, d] = size(a), [v, e] = size(b); return Math.abs(a.x - b.x) < (w + v) / 2 - EPS && Math.abs(a.y - b.y) < (d + e) / 2 - EPS; };
+/** Darf es dort stehen? Teppiche liegen unter allem anderen, aber nicht aufeinander. */
+export function fits(items, it) {
+  if (!within(it)) return false;
+  const flat = !!FURNITURE[it.k].flat, [w, d] = size(it);
+  if (!flat && Math.abs(it.x) - w / 2 < DOOR.x && it.y + d / 2 > DOOR.y) return false;
+  return !items.some((o) => o !== it && !!FURNITURE[o.k].flat === flat && overlap(o, it));
+}
+/** Rückt die Mitte ins Raster, von den Wänden aus gemessen, damit Möbel bündig stehen. */
+export function snap(it, x, y) {
+  const [w, d] = size(it), along = (v, a, b, s) => {
+    const first = a + s / 2, last = b - s / 2, grid = Math.max(first, Math.min(last, first + Math.round((v - first) / GRID) * GRID));
+    return round(Math.abs(v - last) < Math.abs(v - grid) ? last : grid); // an der hinteren Wand geht das Raster nicht auf
+  };
+  return { x: along(x, SPACE.L, SPACE.R, w), y: along(y, SPACE.B, SPACE.F, d) };
+}
+/** Nächste freie Stelle zu (x, y), null wenn alles voll ist. */
+export function nearest(items, it, x, y) {
+  let best = null, least = Infinity;
+  const [w, d] = size(it), rest = items.filter((o) => o !== it);
+  for (let a = SPACE.L + w / 2; a < SPACE.R; a += GRID) for (let b = SPACE.B + d / 2; b < SPACE.F; b += GRID) {
+    const at = snap(it, a, b), far = Math.hypot(at.x - x, at.y - y);
+    if (far < least && fits(rest, { ...it, ...at })) { best = at; least = far; }
+  }
+  return best;
+}
+
+/** Macht aus Gespeichertem eine gültige Einrichtung; was nicht passt, fällt weg. */
+export function cleanItems(list) {
+  const out = [];
+  for (const o of Array.isArray(list) ? list.slice(0, MOST) : []) {
+    if (!o || !Object.hasOwn(FURNITURE, o.k)) continue;
+    const it = { k: o.k, x: round(Number(o.x)), y: round(Number(o.y)), r: ((Math.floor(Number(o.r)) % 4) + 4) % 4 || 0, c: COLORS[o.c] ? Number(o.c) : 0 };
+    if (Number.isFinite(it.x) && Number.isFinite(it.y) && fits(out, it)) out.push(it);
+  }
+  return out;
+}
+/** Gespeichertes Haus: {seed, n: welches der leeren Häuser, items} oder null. */
+export function cleanHome(o) {
+  if (!o || typeof o !== 'object' || !Number.isInteger(o.seed) || o.seed < 1 || !Number.isInteger(o.n) || o.n < 0) return null;
+  return { seed: o.seed, n: o.n, items: cleanItems(o.items) };
+}

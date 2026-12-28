@@ -258,6 +258,19 @@ Lauffläche von selbst, `p.spot` und `p.stool` sind Plätze für Bewohner. Wer z
 dort. Ist die Hülle schmaler als die Grundfläche, nennt das Gebäude sie in `hall`. Leuchtturm und Windmühle haben
 keinen Raum.
 
+## Eigenes Haus
+
+In jedem Dorf stehen zwei leere Häuser (`type: 'home'`, Schild und gelber Punkt auf der Karte). Beim Alleinspielen kann man in eines einziehen
+und es einrichten. Man hat ein Haus für alle Inseln, wer umzieht, nimmt die Möbel mit. Gemerkt wird es im Browser (`funamisland.haus`).
+Auf gemeinsamen Inseln sind alle leer, denn der Server kennt sie nur so.
+
+- `src/objects/furniture.js`: der Katalog. Ein neues Möbel ist ein Eintrag mit Stellfläche, Höhe und `draw`, mehr braucht es nicht. Farben nur ans Ende setzen.
+- `src/home.js`: wo etwas hinpasst, Raster, Prüfen von Gespeichertem. Ohne Bild, deshalb gut zu testen.
+- `src/decor.js`: Leiste, Ziehen, Tasten (Pfeile, R drehen, C Farbe, N nächstes, Entf, Esc).
+
+Nach jeder Änderung bauen `room.arrange`, `map.refit`, `scene.refit` und `gpu.refit` nur diesen Raum neu. Er liegt dafür am Ende der Puffer,
+es kann also nur ein veränderlicher Raum zugleich da sein.
+
 ## Ausruhen und Angeln
 
 Bank, Stuhl oder Bett antippen: Die Figur geht hin und setzt oder legt sich. Wasser antippen: Sie geht ans Ufer oder auf den Steg und wirft die Angel aus. Ab und zu beißt ein Fisch, sie hält ihn kurz hoch und lässt ihn wieder frei; gezählt wird nichts. Jeder Schritt beendet die Pose.

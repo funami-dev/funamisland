@@ -166,6 +166,14 @@ export function walkable(objects, land, start) {
     for (let c = 0; c < N * N; c++) if (reach[c]) out[c >> 3] |= 1 << (c & 7);
     return out;
   }
+  /** Misst ein Haus neu aus, nachdem sich seine Einrichtung geändert hat. */
+  function refit(o) {
+    const cells = [];
+    near(o.x, o.y, o.r + 0.5, (c, x, y) => { if (Math.abs(x - o.x) < o.w / 2 + 0.22 && Math.abs(y - o.y) < o.d / 2 + 0.22) { open[c] = o.room.free(x, y) ? 1 : 0; reach[c] = 0; cells.push(c); } });
+    const wave = cells.filter((c) => open[c] && SIDES.some((d) => reach[c + d] && Math.abs(level[c + d] - level[c]) < STEP_UP));
+    for (const c of wave) reach[c] = 1;
+    for (const c of wave) for (const d of SIDES) { const k = c + d; if (open[k] && !reach[k] && Math.abs(level[k] - level[c]) < STEP_UP) { reach[k] = 1; wave.push(k); } }
+  }
   const middle = (x, y) => center(cellOf(x, y));
-  return { free, middle, roomAt, pass, height, nearest, find, pick, hidden, bits };
+  return { free, middle, roomAt, pass, height, nearest, find, pick, hidden, bits, refit };
 }

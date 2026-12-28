@@ -1,0 +1,107 @@
+// Möbel fürs eigene Haus. Jedes steht um den Nullpunkt seines eigenen Koordinatensystems, die Vorderseite zeigt nach +y.
+import { RAMP } from '../palette.js';
+import { hash } from '../noise.js';
+import { boards, box, quad, round } from '../kit.js';
+import { cos, sin } from '../exact.js';
+
+/** Farben zur Auswahl, gespeichert wird die Nummer: neue nur ans Ende setzen. */
+export const COLORS = [['Rot', RAMP.tile], ['Blau', RAMP.paint], ['Grün', RAMP.leaf], ['Rosa', RAMP.blossom], ['Gelb', RAMP.yellow], ['Grau', RAMP.stone], ['Weiß', RAMP.white]];
+const CUT = 0.5; // so hoch bleiben Möbel an Wänden stehen, die den Blick verdecken (wie in room.js)
+const set = (out, ramp, amb) => { out.ramp = ramp; out.amb = amb; };
+const wood = boards(RAMP.bark, 0.34, 7), dull = [RAMP.bark, 0.42];
+const feet = (b, f, w, d, h) => { for (const x of [-w / 2 + 0.02, w / 2 - 0.09]) for (const y of [-d / 2 + 0.02, d / 2 - 0.09]) box(b, f, [x, y, 0], [0.07, 0.07, h], [RAMP.bark, 0.2]); };
+const lid = (b, f, w, d) => quad(b, f, [-w / 2, -d / 2, CUT - 0.005], [w, 0, 0], [0, d, 0], [0, 0, 1], [RAMP.bark, 0.3]);
+
+/**
+ * w, d: Stellfläche; h: Höhe; flat: man kann darauf stehen und etwas darüberstellen; soft: man kann hindurchgehen.
+ * spot: Platz zum Sitzen oder Liegen; lights, candles, fires: [x, y, ...] wie in room.js.
+ */
+export const FURNITURE = {
+  bed: {
+    name: 'Bett', w: 0.75, d: 1.3, h: 0.48, spot: { at: [0, -0.36], bed: true },
+    draw(b, f, c) {
+      box(b, f, [-0.36, -0.64, 0], [0.72, 1.28, 0.2], wood);
+      box(b, f, [-0.36, -0.64, 0], [0.72, 0.07, 0.48], wood, dull);
+      box(b, f, [-0.32, -0.57, 0.2], [0.64, 1.17, 0.09], [c, 0.34], (u, v, out) => (v < 0.3 ? set(out, RAMP.white, u > 0.15 && u < 0.85 && v > 0.04 && v < 0.24 ? 0.5 : 0.4) : set(out, c, Math.floor(v * 18) % 4 === 0 ? 0.46 : 0.34)));
+    },
+  },
+  table: {
+    name: 'Tisch', w: 0.85, d: 0.6, h: 0.45, candles: [[0, 0, 0.42]], lights: [[0, 0, 2]],
+    draw(b, f, c) {
+      feet(b, f, 0.8, 0.55, 0.36);
+      box(b, f, [-0.41, -0.28, 0.36], [0.82, 0.56, 0.05], wood, (u, v, out) => (u > 0.3 && u < 0.7 ? set(out, c, Math.abs(u - 0.5) > 0.15 ? 0.48 : 0.36) : set(out, RAMP.bark, 0.46)));
+      box(b, f, [-0.32, -0.1, 0.41], [0.09, 0.09, 0.08], [RAMP.white, 0.42]);
+    },
+  },
+  chair: {
+    name: 'Stuhl', w: 0.45, d: 0.45, h: 0.5, soft: true, spot: { at: [0, 0.04], act: 'sit' },
+    draw(b, f, c) {
+      feet(b, f, 0.38, 0.38, 0.13);
+      box(b, f, [-0.18, -0.18, 0.1], [0.36, 0.36, 0.04], wood, (u, v, out) => set(out, c, Math.min(u, v, 1 - u, 1 - v) < 0.15 ? 0.3 : 0.42));
+      box(b, f, [-0.18, -0.21, 0.1], [0.36, 0.05, 0.38], (U, V, out) => (V > 1 && V < 5 && U % 2 ? false : set(out, RAMP.bark, 0.36)), dull);
+    },
+  },
+  armchair: {
+    name: 'Sessel', w: 0.7, d: 0.65, h: 0.55, soft: true, spot: { at: [0, 0.1], act: 'sit' },
+    draw(b, f, c) {
+      box(b, f, [-0.33, -0.3, 0], [0.66, 0.6, 0.12], [c, 0.24], [c, 0.42]);
+      box(b, f, [-0.33, -0.3, 0], [0.66, 0.14, 0.52], (U, V, out) => set(out, c, U % 4 === 2 && V % 4 === 2 ? 0.16 : 0.34), [c, 0.44]);
+      for (const x of [-0.33, 0.22]) box(b, f, [x, -0.3, 0], [0.11, 0.58, 0.27], [c, 0.3], [c, 0.42]);
+    },
+  },
+  shelf: {
+    name: 'Regal', wall: true, w: 1, d: 0.3, h: 1.1,
+    draw(b, f, c, seed) {
+      lid(b, f, 0.98, 0.28);
+      box(b, f, [-0.49, -0.14, 0], [0.98, 0.28, 1.1], (U, V, out, side) => {
+        if (side !== 'front') return wood(U, V, out);
+        const row = Math.floor(V / 7), v = V % 7, i = Math.floor(U / 2);
+        if (v === 0 || U === 0 || U >= 15) return set(out, RAMP.bark, 0.36);
+        if (hash(i, row, seed) < 0.86 && v <= 3 + Math.floor(hash(i, row, 3) * 3)) return set(out, [c, c, RAMP.umber, RAMP.white][Math.floor(hash(i, row, 5) * 4)], 0.26 + (U % 2) * 0.1);
+        set(out, RAMP.bark, 0.1);
+      }, [RAMP.bark, 0.4]);
+    },
+  },
+  chest: {
+    name: 'Truhe', wall: true, w: 0.65, d: 0.42, h: 0.32,
+    draw(b, f, c) { box(b, f, [-0.31, -0.19, 0], [0.62, 0.38, 0.3], (U, V, out) => (V === 3 || U === 1 || U === 8 ? set(out, RAMP.yellow, 0.3) : set(out, c, 0.26)), (u, v, out) => set(out, u < 0.2 && u > 0.1 || u > 0.8 && u < 0.9 ? RAMP.yellow : c, 0.38)); },
+  },
+  rug: {
+    name: 'Teppich', w: 1.5, d: 1, h: 0.03, flat: true,
+    draw(b, f, c) {
+      quad(b, f, [-0.75, -0.5, 0.03], [1.5, 0, 0], [0, 1, 0], [0, 0, 1], (u, v, out) => {
+        const X = Math.floor(u * 24), Y = Math.floor(v * 16), e = Math.min(X, Y, 23 - X, 15 - Y);
+        set(out, e === 1 || (e > 3 && (X + Y) % 6 === 0) ? (c === RAMP.yellow ? RAMP.umber : RAMP.yellow) : c, e === 1 ? 0.4 : 0.32);
+      }, [24, 16]);
+    },
+  },
+  plant: {
+    name: 'Pflanze', wall: true, w: 0.4, d: 0.4, h: 0.75,
+    draw(b, f, c, seed) {
+      round(b, f, [0, 0], 0, 0.2, (z) => 0.11 + z * 0.25, (a, z, out) => set(out, RAMP.tile, z > 0.15 ? 0.4 : 0.28), { sides: 8, cap: [RAMP.soil, 0.2] });
+      for (let i = 0; i < 7; i++) b.addBall(...f.at([cos(i * 2.4) * 0.12, sin(i * 2.4) * 0.12, 0.3 + i * 0.06]), 0.13 - i * 0.008, RAMP.leaf, 0.3 + hash(i, seed) * 0.16);
+      for (let i = 0; i < 5; i++) b.addBall(...f.at([cos(i * 1.3 + 0.5) * 0.2, sin(i * 1.3 + 0.5) * 0.2, 0.36 + i * 0.075]), 0.045, c, 0.46);
+    },
+  },
+  lamp: {
+    name: 'Lampe', wall: true, w: 0.35, d: 0.35, h: 0.95, lights: [[0, 0, 3.4]],
+    draw(b, f, c) {
+      round(b, f, [0, 0], 0, 0.05, () => 0.13, (a, z, out) => set(out, RAMP.slate, 0.3), { sides: 8, cap: [RAMP.slate, 0.4] });
+      box(b, f, [-0.025, -0.025, 0.05], [0.05, 0.05, 0.65], [RAMP.slate, 0.34]);
+      round(b, f, [0, 0], 0.66, 0.92, (z) => 0.19 - (z - 0.66) * 0.35, (a, z, out) => { set(out, c, z < 0.71 ? 0.5 : 0.4); out.on = 0; out.glow = 0.75; }, { sides: 8, cap: [RAMP.glow, 0.6] });
+    },
+  },
+  stove: {
+    name: 'Ofen', wall: true, w: 0.7, d: 0.6, h: 1.15, fires: [[0, 0.3, 0.09]],
+    draw(b, f, c) {
+      lid(b, f, 0.62, 0.42);
+      box(b, f, [-0.33, -0.28, 0], [0.66, 0.52, 0.1], [RAMP.stone, 0.26]);
+      box(b, f, [-0.31, -0.26, 0.1], [0.62, 0.44, 0.75], (U, V, out, side) => {
+        if (side === 'front' && Math.abs(U - 4.5) < 3 && V > 0 && V < 6) return set(out, RAMP.bark, 0.04);
+        set(out, c, U % 5 === 0 || V % 5 === 0 ? 0.2 : 0.38 + hash(Math.floor(U / 5), Math.floor(V / 5), 3) * 0.08);
+      }, [RAMP.stone, 0.4]);
+      box(b, f, [-0.09, -0.2, 0.85], [0.18, 0.18, 0.5], [RAMP.slate, 0.3]);
+    },
+  },
+};
+export const KINDS = Object.keys(FURNITURE);
