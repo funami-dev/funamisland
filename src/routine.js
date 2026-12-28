@@ -89,7 +89,7 @@ export function populate(plan, land, stand, seed) {
   const houses = buildings.filter((b) => b.type === 'house' && !posts.farms.some((f) => f.house === b)), nearby = buildings.filter((b) => hypot(b.x, b.y) < VILLAGE + 2);
   const evening = (home, pub, bed) => {
     const camper = pub && camp.length && rand() < 0.3 && way(home, camp[0])?.length * STEP < 60;
-    bed = Math.min(bed, 26 - (way(home, market[0])?.length ?? 0) * STEP / 25); // wer weit draußen wohnt, bricht früher auf
+    bed = Math.min(bed, 25 - (way(home, market[0])?.length ?? 0) * STEP / 25); // wer weit draußen wohnt, bricht früher auf
     return (hour, wet) => (hour > bed ? home : camper && !wet && hour < 21.5 ? 'camp' : pub && hour > 18 ? (wet || hour > 22 ? 'taproom' : 'pub') : home);
   };
 
