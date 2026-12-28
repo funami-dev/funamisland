@@ -162,6 +162,11 @@ Jeder Spieltag hat seinen Anlass: Markttag, Musikabend, Erntefest oder Winterfes
 - `festive` in `src/routine.js` legt das Fest über den Tagesablauf. Bei Regen geht es ins Gasthaus, im Schnee wird draußen weitergefeiert.
 - `src/objects/feast.js` zeichnet den Schmuck auf dem Marktplatz, die Weisen stehen als Noten in `TUNES` in `src/sound.js`.
 
+## Spuren im Schnee
+
+`src/tracks.js` merkt sich Fußabdrücke von Spielern und Bewohnern in der Nähe. Sie halten zweieinhalb Minuten, bei Schneefall nur etwa eine halbe, und verschwinden bei Tauwetter.
+Jeder sieht nur Spuren, die entstanden sind, seit er zuschaut. Die Formel in `cover` muss zu `snowy()` in `src/shaders.js` passen.
+
 ## Spielfigur
 
 | Datei | Was |

@@ -9,6 +9,7 @@ import { acquaintances } from './people.js';
 import { chatter } from './talk.js';
 import { feastAt } from './feast.js';
 import { hello, reply } from './greet.js';
+import { tracks } from './tracks.js';
 import { describe, under } from './inspect.js';
 import { createSky, forecast, FROZEN, WEATHER } from './weather.js';
 import { approach, seasonAt, seasonOf, SEASONS } from './season.js';
@@ -79,13 +80,14 @@ function relight() {
 function build(seed, keep = true) {
   state.seed = seed;
   for (const v of [...voices.values(), ...answers.values()]) v.bubble?.el.remove();
-  voices.clear(); answers.clear(); hailed.clear(); waved.clear(); visit = null;
+  voices.clear(); answers.clear(); snow.clear(); hailed.clear(); waved.clear(); visit = null;
   const made = generate(seed);
   land = made.land;
   map = walkable(made.objects, land, made.gate);
   me = player(state.look, map, state.me ?? made.gate);
   spots = places(made.objects);
   world = [...made.objects, me];
+  folk = made.objects.filter((o) => o.kind === 'villager');
   ferries = world.filter((o) => o.type === 'ferry'); boarding = null;
   line = made.ferry && { ...made.ferry, ...timetable(made.ferry) };
   sailOn();
@@ -256,6 +258,8 @@ function pan(dx, dy) {
   moveTo(state.x + x, state.y + y);
 }
 
+const snow = tracks(); // Spuren im Schnee
+let folk = [], trod;
 function draw(now) {
   if (turnStart >= 0) {
     const t = Math.min(1, (now - turnStart) / TURN_MS);
@@ -289,6 +293,9 @@ function draw(now) {
     if (night) o.lampsLive?.(env).forEach((l) => g.lamp(l));
   }
   here?.sweep();
+  const dt = Math.min(0.2, (now - (trod ?? now)) / 1000); trod = now;
+  snow.step(dt, [me, ...others, ...folk], { snow: year.snow, rain: sky.rain, land, map, eye: [state.x, state.y] });
+  if (year.snow > 0) snow.draw(g, year.snow);
   g.render(env);
   if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year }, me, others);
   friendsNear(now); inform(now);
