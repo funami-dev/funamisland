@@ -151,6 +151,9 @@ Bewohner sind verheiratet, Geschwister, befreundet oder gehen sich aus dem Weg. 
 - Neue Sätze kommen in die Listen oben in `talk.js`, höchstens 60 Zeichen. Jedes Thema in `topics` braucht eine eigene Nummer.
 - Zu sehen sind höchstens drei Sprechblasen im Umkreis von elf Kacheln (`HEARD`, `VOICES` in `main.js`).
 
+Antippen grüßt einen Bewohner, die Figur geht dafür zu ihm hin. `reply` in `src/greet.js` wählt die Antwort nach Bekanntschaft: fremd, vom Sehen, bekannt, gut bekannt. Gute Bekannte winken, wenn man vorbeikommt.
+Gruß, Antwort und Winken gibt es nur auf dem eigenen Bildschirm. Niemand bleibt dafür stehen, sonst sähen andere ihn woanders.
+
 ## Spielfigur
 
 | Datei | Was |

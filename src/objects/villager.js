@@ -27,6 +27,7 @@ const UMBRELLA = ['....u....', '..UUUUU..', '.UUUUUUU.', 'UuUUuUUuU', '....k....
 const LAP = ['.PPPPP.', '.B...B.'];
 const HOE = [['.....w', '.....w', '....k.', '...k..', '..k...', '.k....'], ['......', '......', '......', '.kkk..', '....kk', '.....w']];
 const ROD = ['......kk', '....kk.w', '..kk...w', 'kk.....w', '.......w', '.......w', '.......w', '.......w'];
+const WAVE = [['..........s', '..........T', '.........T.'], ['.........s.', '.........T.', '.........T.']]; // erhobener Arm neben dem Kopf, zwei Bilder
 const TOOL = { k: [RAMP.bark, 0.36], w: [RAMP.white, 0.4] };
 
 /**
@@ -61,6 +62,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
   let path = null, at = 0, local = false, wait = 0, turn = 0; // Weg, Stelle darauf, Weg innerhalb eines Orts
   let talk = null, rested = 0; // redet gerade mit {other, left}, ab diesem Takt wieder ansprechbar
   let bound = false, ride = null; // will er übers Wasser, sein Platz auf der Fähre {k, seat, order, from, slip}
+  let waving = false; // winkt der Spielerin oder dem Spieler, nur auf diesem Bildschirm
   let shown = false, visible = false, heading = [1, 0], z = 0, dark = false;
 
   const claim = (p) => { if (target.by === seed) target.by = undefined; target = p; if (p.shared) p.by = seed; };
@@ -147,14 +149,16 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
     if (straw) face = [...STRAW, ...face.slice(3)];
     const body = [...face, ...(pack && !toward && act !== 'sit' ? PACK : CHEST), ...(act === 'sit' ? LAP : legs[phase])];
     sprite(g, p, body, colors, left, (phase & 1) + nod);
-    if (act === 'hoe') sprite(g, p, HOE[Math.floor(time * 1.6 + shift) & 1].map((r) => (left ? `${r}.....` : `.....${r}`)), TOOL, left, 1);
-    if (act === 'fish') sprite(g, p, ROD.map((r) => (left ? `${r}........` : `........${r}`)), TOOL, left, 0);
+    if (act === 'hoe') sprite(g, p, HOE[Math.floor(time * 1.6 + shift) & 1].map((r) => `.....${r}`), TOOL, left, 1);
+    if (act === 'fish') sprite(g, p, ROD.map((r) => `........${r}`), TOOL, left, 0);
+    if (waving) sprite(g, p, WAVE[Math.floor(time * 5) & 1], colors, left, 6);
     if (sky.rain > 0.3 && !indoors && act !== 'hoe') sprite(g, p, UMBRELLA, umbrella, false, 11 + (phase & 1));
     if (dark && !indoors && (walking || lantern)) sprite(g, p, left ? ['G......', 'G......'] : ['......G', '......G'], colors, false, 4 + (phase & 1));
   }
 
   const self = {
     x: home.node[0], y: home.node[1], r: 0.5, h: 0.9, kind: 'villager',
+    regard: null, // {x, y, wave}: sieht zu dieser Stelle hin, nur zum Zeichnen
     who: null, woman: dress, // Name und Beruf vergibt people.js
     /** Gespräch im Gehen: {other, left}, sonst null. */
     get talk() { return talk; },
@@ -205,25 +209,27 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
     },
 
     live(g, env) {
-      const { room } = g;
+      const { room } = g, { regard } = this;
+      waving = !!regard?.wave;
+      const facing = (h, x, y) => { const dx = regard ? regard.x - x : 0, dy = regard ? regard.y - y : 0, l = hypot(dx, dy); return l > 0.05 ? [dx / l, dy / l] : h; };
       if (shown && ride) {
         const walking = Math.abs(ride.slip?.[0]) + Math.abs(ride.slip?.[1]) > 0.05, full = env.seats?.has(`${ride.k}:${ride.seat}`);
         // Sitzt dort ein Spieler, steht er daneben im Gang
         const at = full ? [this.x - heading[0] * 0.35, this.y - heading[1] * 0.35, z - 0.2] : [this.x, this.y, z];
         this.spot = at;
-        return pose(g, env, ...at, heading, walking, full ? '' : 'sit');
+        return pose(g, env, ...at, walking ? heading : facing(heading, this.x, this.y), walking, full ? '' : 'sit');
       }
       if (shown) {
         const walking = !!path && !talk && at < path.length - 1, full = !walking && place.act === 'sit' && env.guests.some((q) => hypot(q[0] - this.x, q[1] - this.y) < 0.3);
         // Sitzt dort schon ein Spieler, bleibt er dahinter stehen
         this.spot = full ? [this.x - heading[0] * 0.5, this.y - heading[1] * 0.5, z] : [this.x, this.y, z];
-        return pose(g, env, ...this.spot, heading, walking, full || talk ? '' : place.act);
+        return pose(g, env, ...this.spot, walking ? heading : facing(heading, this.x, this.y), walking, full || talk ? '' : place.act);
       }
       if (!room || place.room !== room) return;
       const s = room.seat(this, place === home, place === home && (env.hour > room.bedtime || env.hour < 5.8), room.fresh ? null : beat.dt);
       if (!s) return;
       this.spot = [s.x, s.y, s.z]; this.asleep = s.act === 'sleep';
-      pose(g, env, ...this.spot, s.face, s.walking, s.act, true);
+      pose(g, env, ...this.spot, s.walking || this.asleep ? s.face : facing(s.face, s.x, s.y), s.walking, s.act, true);
     },
 
     lampsLive() { return shown && dark && (path || lantern) ? [{ p: [this.x, this.y, z + 0.3], n: [0, 0, 1], r: lantern ? 2.4 : 1.7 }] : []; },

@@ -92,17 +92,27 @@ export function acquaintances() {
         if (!v.spot || Math.hypot(v.spot[0] - me.x, v.spot[1] - me.y) > NEAR) continue;
         const known = (all[seed] ??= {}), [met, last] = known[id(v)] ?? [0, -Infinity];
         if (now - last < PAUSE) continue;
-        known[id(v)] = [met + 1, now]; news = true;
+        known[id(v)] = [met + 1, now, known[id(v)]?.[2] ?? 0]; news = true;
       }
-      if (!news) return;
-      const own = all[seed]; delete all[seed]; all[seed] = own;
+      if (news) this.save();
+    },
+    /** Ein Gruß zählt mehr als bloßes Vorbeigehen, aber auch nur einmal je Spieltag. */
+    greet(seed, v, now = Date.now()) {
+      const known = (all[seed] ??= {}), [met, last, hailed = 0] = known[id(v)] ?? [0, 0];
+      if (now - hailed < PAUSE) return;
+      known[id(v)] = [met + 2, last, now];
+      this.save();
+    },
+    save() {
       all = Object.fromEntries(Object.entries(all).sort((a, b) => latest(a[1]) - latest(b[1])).slice(-20)); // nur die letzten Inseln behalten
       try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* dann eben nicht */ }
     },
+    /** 0 fremd, 1 vom Sehen, 2 bekannt, 3 gut bekannt. */
+    level(seed, v) { const met = all[seed]?.[id(v)]?.[0] ?? 0; return met === 0 ? 0 : met < 4 ? 1 : met < 10 ? 2 : 3; },
     bond(seed, v) {
-      const met = all[seed]?.[id(v)]?.[0] ?? 0, them = v.who.woman ? 'sie' : 'ihn';
-      return met === 0 ? 'Ihr kennt euch noch nicht' : met < 4 ? `Du kennst ${them} vom Sehen` : met < 10 ? 'Ihr kennt euch' : 'Ihr seid gute Bekannte';
+      const them = v.who.woman ? 'sie' : 'ihn';
+      return ['Ihr kennt euch noch nicht', `Du kennst ${them} vom Sehen`, 'Ihr kennt euch', 'Ihr seid gute Bekannte'][this.level(seed, v)];
     },
   };
 }
-const latest = (known) => Math.max(0, ...Object.values(known).map(([, last]) => last));
+const latest = (known) => Math.max(0, ...Object.values(known).map(([, last, hailed = 0]) => Math.max(last, hailed)));

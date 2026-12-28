@@ -19,9 +19,9 @@ function walls(o, x, y, z) {
 
 /**
  * Sucht das Vorderste am Bildpixel (px, py). ground ist der Punkt auf Höhe 0 darunter.
- * Liefert {o, plain} oder null.
+ * margin macht Figuren für den Finger größer. Liefert {o, plain} oder null.
  */
-export function under({ g, world, land, map, guests, time }, px, py, ground) {
+export function under({ g, world, land, map, guests, time }, px, py, ground, margin = 0) {
   const { F } = g, at = (z) => [ground[0] + F[0] / F[2] * z, ground[1] + F[1] / F[2] * z], room = g.room;
   const near = world.filter((o) => { // Abstand vom Blickstrahl, von oben gesehen
     if (o.kind === 'house' ? o === room?.owner : !(o.kind in THINGS || o.kind === 'boat' || o.kind === 'herd' || o.kind === 'ducks' || o.kind === 'acre')) return false;
@@ -56,7 +56,7 @@ export function under({ g, world, land, map, guests, time }, px, py, ground) {
   let best = null, front = depth - 0.8;
   const figure = (o, p, wide = 6, high = 17) => {
     g.project(...p);
-    if (Math.abs(g.px - px) > wide || py > g.py + 2 || py < g.py - high || g.pc < front) return;
+    if (Math.abs(g.px - px) > wide + margin || py > g.py + 2 + margin || py < g.py - high || g.pc < front) return;
     front = g.pc; best = o;
   };
   for (const o of world) {

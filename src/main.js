@@ -7,6 +7,7 @@ import { townAt } from './plan.js';
 import { SEA } from './terrain.js';
 import { acquaintances } from './people.js';
 import { chatter } from './talk.js';
+import { hello, reply } from './greet.js';
 import { describe, under } from './inspect.js';
 import { createSky, forecast, FROZEN, WEATHER } from './weather.js';
 import { approach, seasonAt, seasonOf, SEASONS } from './season.js';
@@ -76,8 +77,8 @@ function relight() {
 /** keep: diese Welt beim nächsten Besuch wieder zeigen. */
 function build(seed, keep = true) {
   state.seed = seed;
-  for (const v of voices.values()) v.bubble.el.remove();
-  voices.clear();
+  for (const v of [...voices.values(), ...answers.values()]) v.bubble?.el.remove();
+  voices.clear(); answers.clear(); hailed.clear(); waved.clear(); visit = null;
   const made = generate(seed);
   land = made.land;
   map = walkable(made.objects, land, made.gate);
@@ -186,6 +187,68 @@ function inform(now) {
   card.style.translate = `${Math.round(Math.max(6, Math.min(innerWidth - w - 6, x)))}px ${Math.round(Math.max(6, y))}px`;
 }
 
+// --- Grüßen: Bewohner antippen. Das sieht nur, wer grüßt; ihr Tagesablauf bleibt für alle gleich ----
+
+const TALKING = 2.4, WAVING = 6; // so nah muss man zum Reden, so weit winken gute Bekannte (Kacheln)
+let visit = null; // auf dem Weg zu {v, until, next}
+const answers = new Map(), hailed = new Map(), waved = new Map(); // Bewohner -> laufende Antwort, wie oft gegrüßt, wann gewinkt
+const reachable = (v) => v.spot && Math.hypot(v.spot[0] - me.x, v.spot[1] - me.y) < TALKING;
+const mood = () => ({ people: world.filter((o) => o.kind === 'villager'), kind, season: year, total: state.day * 24 + state.hour, seed: state.seed, towns: land.towns, ferry: ferries.length > 0 });
+function approachTo(v) {
+  if (reachable(v)) { greet(v); return; }
+  if (me.ride && !ashore()) return;
+  boarding = null; visit = { v, until: performance.now() + 25000, next: 0 }; follow();
+}
+function greet(v) {
+  const now = performance.now(), level = bonds.level(state.seed, v), turn = hailed.get(v) ?? 0;
+  visit = null; hailed.set(v, turn + 1);
+  say(me, hello(v, level, state.hour), true);
+  let at = now + 1100;
+  answers.get(v)?.bubble?.el.remove();
+  const lines = reply(v, level, turn, state.look.name, mood()).map((text) => { const from = at; at += 1600 + text.length * 55; return { text, from, until: at }; });
+  answers.set(v, { lines, shown: null, bubble: null });
+  bonds.greet(state.seed, v);
+}
+/** Führt Besuche, Antworten und Winken weiter, einmal je Bild vor dem Zeichnen. */
+function neighbourly(now) {
+  if (visit) {
+    const { v } = visit;
+    if (reachable(v)) { me.walkTo([me.x, me.y]); greet(v); }
+    else if (now > visit.until || (v.place.inside && !v.busy && v.place.room !== map.roomAt(me.x, me.y))) { hint(`${v.who.first} ist schon weg.`); visit = null; }
+    else if (now > visit.next) { visit.next = now + 500; me.walkTo(map.nearest(v.x, v.y)); }
+  }
+  for (const [v, a] of answers) {
+    const line = a.lines.find((l) => now < l.until);
+    if (!line) { a.bubble?.el.remove(); answers.delete(v); v.regard = null; continue; }
+    v.regard = { x: me.x, y: me.y };
+    if (now < line.from || a.shown === line) continue;
+    a.shown = line; a.bubble?.el.remove();
+    const el = Object.assign(document.createElement('div'), { className: 'say folk', textContent: line.text, ariaHidden: 'true' });
+    $('tag').before(el); a.bubble = { el, until: line.until };
+    $('heard').textContent = `${v.who.first}: ${line.text}`;
+  }
+  for (const v of world) if (v.kind === 'villager' && !answers.has(v)) {
+    const last = waved.get(v) ?? -Infinity;
+    if (now - last > 180e3 && v.spot && !v.asleep && !v.talk && Math.hypot(v.x - me.x, v.y - me.y) < WAVING && bonds.level(state.seed, v) === 3 && map.roomAt(me.x, me.y) === (v.place.inside && !v.busy ? v.place.room : null)) waved.set(v, now);
+    v.regard = now - (waved.get(v) ?? -Infinity) < 2600 ? { x: me.x, y: me.y, wave: true } : null;
+  }
+}
+/** Sprechblasen der Antworten. */
+function answer(placed, now) {
+  for (const [v, a] of answers) {
+    if (!a.bubble) continue;
+    a.bubble.el.hidden = !v.spot;
+    if (!v.spot) continue;
+    a.head = headOf(v); speech(a, placed, now);
+  }
+}
+/** Bildstelle über dem Kopf eines Bewohners. */
+function headOf(v) {
+  g.project(...v.spot);
+  const k = scale / (devicePixelRatio || 1);
+  return { x: Math.round(g.px) * k, y: (Math.round(g.py) - (sky.rain > 0.3 && !v.place.inside ? 21 : 16)) * k };
+}
+
 /** Verschiebt den Ausschnitt um Bildpixel. */
 function pan(dx, dy) {
   const [x, y] = g.ground(dx, dy);
@@ -201,6 +264,7 @@ function draw(now) {
   const env = { time, travel, wind: force, hour: state.hour, day: state.day, calm: calm.matches, sky, season: year, sail: ferryClock(), shared: !!shared, seats: new Set([me, ...guests.values()].filter((o) => o.ride).map((o) => `${o.ride.ferry.index}:${o.ride.seat}`)), guests: [me, ...guests.values()].filter((o) => o.pose && o.pose.act !== 'fish').map((o) => [o.pose.x, o.pose.y]) };
   const others = [...guests.values()];
   if (relit) { lamps = world.flatMap((o) => o.lamps?.(env) ?? []); relit = false; }
+  neighbourly(now);
   for (const o of world) o.update?.(env);
   const night = state.hour > 19 || state.hour < 6;
   if (g.angle !== angle * Math.PI / 2) g.setAngle(angle * Math.PI / 2);
@@ -227,6 +291,7 @@ function draw(now) {
   const placed = [];
   for (const o of [me, ...others]) nameTag(o, placed);
   for (const o of [me, ...others]) if (o.bubble) speech(o, placed, now);
+  answer(placed, now);
   overhear(placed, now);
 }
 
@@ -265,22 +330,22 @@ function speech(o, placed, now) {
   b.el.style.translate = `calc(${Math.round(x)}px - 50%) calc(${Math.round(y)}px - 100%)`;
   b.el.style.setProperty('--tail', `${Math.round(Math.max(10, Math.min(wide * 2 - 10, o.head.x - x + wide)))}px`);
 }
-function say(o, text) {
+function say(o, text, quiet = false) {
   o.bubble?.el.remove();
   const el = Object.assign(document.createElement('div'), { className: 'say', textContent: text, ariaHidden: 'true' });
   if (o.look.name) el.prepend(Object.assign(document.createElement('b'), { textContent: o.look.name }), ' ');
   $('tag').before(el);
   o.bubble = { el, until: performance.now() + 3500 + text.length * 70 };
-  $('heard').textContent = `${o === me ? 'Du' : o.look.name || 'Jemand'}: ${text}`; // für Vorleseprogramme
+  if (!quiet) $('heard').textContent = `${o === me ? 'Du' : o.look.name || 'Jemand'}: ${text}`; // für Vorleseprogramme
 }
 
 const HEARD = 11, VOICES = 3; // so weit hört man Bewohner (Kacheln von der Bildmitte), so viele zugleich
 const voices = new Map(); // Bewohner -> {bubble, head, key}
 /** Sprechblasen der Bewohner in der Nähe. */
 function overhear(placed, now) {
-  const people = world.filter((o) => o.kind === 'villager'), total = state.day * 24 + state.hour, far = (o) => Math.hypot(o.x - state.x, o.y - state.y);
-  const lines = chatter({ people, room: g.room, kind, season: year, total, seed: state.seed, towns: land.towns, ferry: ferries.length > 0 }, shared ? total * 20 : time)
-    .filter(({ who }) => who.spot && far(who) < HEARD).sort((a, b) => far(a.who) - far(b.who)).slice(0, VOICES);
+  const total = state.day * 24 + state.hour, far = (o) => Math.hypot(o.x - state.x, o.y - state.y);
+  const lines = chatter({ ...mood(), room: g.room }, shared ? total * 20 : time)
+    .filter(({ who }) => who.spot && !answers.has(who) && far(who) < HEARD).sort((a, b) => far(a.who) - far(b.who)).slice(0, VOICES);
   for (const [who, v] of voices) if (!lines.some((l) => l.who === who && l.key === v.key)) { v.bubble?.el.remove(); voices.delete(who); }
   for (const { who, text, key } of lines) {
     let v = voices.get(who);
@@ -289,9 +354,7 @@ function overhear(placed, now) {
       $('tag').before(el);
       voices.set(who, v = { key, bubble: { el } });
     }
-    g.project(...who.spot);
-    const k = scale / (devicePixelRatio || 1);
-    v.head = { x: Math.round(g.px) * k, y: (Math.round(g.py) - (sky.rain > 0.3 && !who.place.inside ? 21 : 16)) * k };
+    v.head = headOf(who);
     v.bubble.until = now + 1000;
     speech(v, placed, now);
   }
@@ -330,7 +393,7 @@ function loop(now) {
   if ((x || y) && me.ride && !ashore()) held.clear();
   else if (x || y) { // Richtung im Bild, schräg entlang der Kachelkanten
     const d = g.ground(x, y / 2), len = Math.hypot(...d);
-    me.go([d[0] / len, d[1] / len]); boarding = null; follow();
+    me.go([d[0] / len, d[1] / len]); boarding = visit = null; follow();
   } else me.go(null);
   me.step(dt);
   if (boarding) { // auf dem Weg zur Fähre: einsteigen, sobald sie erreicht ist
@@ -590,6 +653,9 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   g.project(state.x, state.y, 0);
   const [x, y] = g.ground(e.clientX * k - g.px, e.clientY * k - g.py);
   const p = [state.x + x, state.y + y];
+  visit = null;
+  const person = under({ g, world, land, map, guests: guests.values(), time }, e.clientX * k, e.clientY * k, p, e.pointerType === 'mouse' ? 1 : 4)?.o;
+  if (person?.kind === 'villager') { approachTo(person); return; }
   if (me.ride && !ashore()) return;
   const ferry = ferries.find((f) => f.dock !== null && [0.2, 0.6, 1].some((up) => f.covers(...[0, 1].map((i) => p[i] + g.F[i] / g.F[2] * (up - SEA)))));
   boarding = ferry ?? null;

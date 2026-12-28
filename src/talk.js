@@ -43,7 +43,7 @@ function topics(a, b, { people, kind, season, total, seed, towns, ferry }, pick)
   add(0, WEATHER_TALK[cold && WET.has(kind) ? 'schnee' : kind]);
   add(1, SEASON_TALK[season.kind]);
   add(2, cold && B.job.startsWith('Bau') || cold && B.job === 'Bäuerin' ? [['Was macht das Feld?', 'Es schläft unter dem Schnee.']] : Object.entries(WORK).find(([start]) => B.job.startsWith(start))?.[1]);
-  add(3, SMALL);
+  add(3, a.talk ? SMALL : SMALL.slice(0, -1)); // der letzte passt nur im Gehen
   // Die Vorhersage stimmt, es ist ja dieselbe wie für den Himmel
   const soon = forecast(total + 5, seed);
   if (soon !== kind && WET.has(soon) !== WET.has(kind)) out[4] = WET.has(soon) ? [cold ? 'Das riecht nach Schnee.' : 'Mein Knie sagt, es gibt Regen.', 'Dann hol ich lieber die Wäsche rein.'] : ['Bald klart es auf.', 'Woher weißt du das immer?'];
@@ -62,6 +62,13 @@ function topics(a, b, { people, kind, season, total, seed, towns, ferry }, pick)
   if (A.sibling === b) add(31, [['Du hast noch meinen Schirm.', 'Welchen Schirm?'], ['Mutter hätte das anders gemacht.', 'Mutter hätte gar nichts gesagt.']]);
   if (hour > 19) out[13] = [`Schön ruhig in ${town} heute Abend.`, 'So mag ich das.'];
   return out;
+}
+
+/** Etwas Neues von der Insel, das v einem Spieler erzählt. turn wechselt das Thema. */
+export function news(v, turn, env) {
+  const list = topics(v, v, env, (n) => hash(v.id, turn, 40 + n));
+  const fit = [0, 1, 4, 5, 7, 8, 9, 10].filter((n) => list[n]); // die übrigen Themen passen nur unter Bewohnern
+  return list[fit[(turn + v.id) % fit.length]][0];
 }
 
 /** Ein Gespräch als Sätze, abwechselnd a und b. key macht es zu diesem einen Gespräch, greet beginnt mit einem Gruß. */
