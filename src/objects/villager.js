@@ -2,6 +2,7 @@ import { RAMP } from '../palette.js';
 import { rng } from '../noise.js';
 import { sprite } from '../sprite.js';
 import { hypot } from '../exact.js';
+import { feastAt } from '../feast.js';
 
 const FACE = ['..HHH..', '.HHHHH.', '.HsssH.', '.ssese.', '..sss..'];
 const NAPE = ['..HHH..', '.HHHHH.', '.HHHHH.', '.HHHHH.', '..HHH..'];
@@ -27,8 +28,12 @@ const UMBRELLA = ['....u....', '..UUUUU..', '.UUUUUUU.', 'UuUUuUUuU', '....k....
 const LAP = ['.PPPPP.', '.B...B.'];
 const HOE = [['.....w', '.....w', '....k.', '...k..', '..k...', '.k....'], ['......', '......', '......', '.kkk..', '....kk', '.....w']];
 const ROD = ['......kk', '....kk.w', '..kk...w', 'kk.....w', '.......w', '.......w', '.......w', '.......w'];
+const FIDDLE = [['.....w.', '....w..', 'dkkwkkk', 'dkw....', '..w....'], ['w......', '.w.....', 'dkwkkkk', 'dkkw...', '....w..']]; // Geige und Bogen, zwei Bilder
 const WAVE = [['..........s', '..........T', '.........T.'], ['.........s.', '.........T.', '.........T.']]; // erhobener Arm neben dem Kopf, zwei Bilder
-const TOOL = { k: [RAMP.bark, 0.36], w: [RAMP.white, 0.4] };
+const TOOL = { k: [RAMP.bark, 0.36], w: [RAMP.white, 0.4], d: [RAMP.tile, 0.36] };
+
+/** Ist gerade Musik angesagt? */
+const jam = ({ day, hour, season }) => { if (!season) return false; const { feast, now } = feastAt({ day, hour, season }); return now && feast.id !== 'market'; };
 
 /**
  * Bewohner mit Tagesablauf. day(hour, date, wet) nennt sein Ziel, er geht zu Fuß dorthin.
@@ -63,6 +68,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
   let talk = null, rested = 0; // redet gerade mit {other, left}, ab diesem Takt wieder ansprechbar
   let bound = false, ride = null; // will er übers Wasser, sein Platz auf der Fähre {k, seat, order, from, slip}
   let waving = false; // winkt der Spielerin oder dem Spieler, nur auf diesem Bildschirm
+  let performs = false; // spielt in der Gaststube auf
   let shown = false, visible = false, heading = [1, 0], z = 0, dark = false;
 
   const claim = (p) => { if (target.by === seed) target.by = undefined; target = p; if (p.shared) p.by = seed; };
@@ -73,7 +79,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
     if (goal === 'taproom') return tap;
     if (typeof goal !== 'string') return goal;
     const list = groups[goal], from = Math.floor(rand() * list.length) * (list.spare && goal !== 'away' ? 0 : 1);
-    const mate = goal === 'pub' || goal === 'camp' ? list.indexOf(self.who?.partner?.target) : -1; // Paare sitzen beieinander
+    const mate = goal === 'pub' || goal === 'camp' || goal === 'feast' ? list.indexOf(self.who?.partner?.target) : -1; // Paare sitzen beieinander
     if (mate >= 0) for (const i of goal === 'pub' ? [(mate + 4) % 8] : [mate + 1, mate - 1]) if (list[i] && (list[i].by === undefined || list[i].by === seed)) { list[i].shared = true; return list[i]; }
     for (let i = 0; i < list.length; i++) { const p = list[(from + i) % list.length]; if (p.by === undefined || p.by === seed) { p.shared = true; return p; } }
     return list.spare ?? home;
@@ -143,13 +149,14 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
   function pose(g, { time, sky }, x, y, z, heading, walking, doing, indoors = false) {
     if (doing === 'sleep') { sprite(g, [x, y, z], ['.HHH.', 'HHHHH', 'HsssH', '.sss.'], colors); return; }
     const toward = g.F[0] * heading[0] + g.F[1] * heading[1] > -0.05, left = g.sideways(...heading) < 0;
-    const act = walking ? '' : doing, phase = walking ? Math.floor((time + shift) * speed * 7) & 3 : 0;
+    const act = walking ? '' : doing, phase = walking ? Math.floor((time + shift) * speed * 7) & 3 : act === 'dance' ? Math.floor(time * 5 + shift) & 3 : 0;
     const p = [x, y, z], nod = !walking && act !== 'fish' && Math.floor(time * 1.1 + shift) % 7 === 0 ? 1 : 0;
     let face = toward ? FACE : NAPE;
     if (straw) face = [...STRAW, ...face.slice(3)];
     const body = [...face, ...(pack && !toward && act !== 'sit' ? PACK : CHEST), ...(act === 'sit' ? LAP : legs[phase])];
     sprite(g, p, body, colors, left, (phase & 1) + nod);
     if (act === 'hoe') sprite(g, p, HOE[Math.floor(time * 1.6 + shift) & 1].map((r) => `.....${r}`), TOOL, left, 1);
+    if (act === 'play') sprite(g, p, FIDDLE[Math.floor(time * 3.4) & 1].map((r) => `....${r}`), TOOL, left, 5);
     if (act === 'fish') sprite(g, p, ROD.map((r) => `........${r}`), TOOL, left, 0);
     if (waving) sprite(g, p, WAVE[Math.floor(time * 5) & 1], colors, left, 6);
     if (sky.rain > 0.3 && !indoors && act !== 'hoe') sprite(g, p, UMBRELLA, umbrella, false, 11 + (phase & 1));
@@ -174,7 +181,12 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
 
     reset, advance,
 
-    update({ hour }) {
+    /** Macht er gerade Musik? */
+    get plays() { return !!self.musician && !path && !talk && (place.act === 'play' || performs); },
+
+    update(env) {
+      const { hour, time, shared } = env;
+      performs = !!self.musician && place === tap && place !== home && jam(env);
       this.spot = null;
       const { lag, dt, jump } = beat;
       dark = hour > 19 || hour < 6;
@@ -197,7 +209,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
         goal = [a[0] + (b[0] - a[0]) * f - heading[1] * lane, a[1] + (b[1] - a[1]) * f + heading[0] * lane];
         z = a[2] + (b[2] - a[2]) * f;
         if (talk) { const [ox, oy] = talk.other.stands ?? goal, ex = ox - a[0], ey = oy - a[1], l = hypot(ex, ey); if (l > 0.05) heading = [ex / l, ey / l]; }
-      } else { goal = place.leg.at(-1); z = place.z ??= line([goal, goal]).at(-1)[2]; heading = place.face; }
+      } else { const stand = place.leg.at(-1); goal = place.sway ? place.sway(shared ? hour * 20 : time) : stand; z = place.z ??= line([stand, stand]).at(-1)[2]; heading = place.face; }
       const dx = goal[0] - this.x, dy = goal[1] - this.y, far = hypot(dx, dy), most = dt * speed * 2;
       const k = jump || !visible || far <= most ? 1 : most / far; // Wechsel der Wegseite nicht springen lassen
       this.x += dx * k; this.y += dy * k;
@@ -229,7 +241,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
       const s = room.seat(this, place === home, place === home && (env.hour > room.bedtime || env.hour < 5.8), room.fresh ? null : beat.dt);
       if (!s) return;
       this.spot = [s.x, s.y, s.z]; this.asleep = s.act === 'sleep';
-      pose(g, env, ...this.spot, s.walking || this.asleep ? s.face : facing(s.face, s.x, s.y), s.walking, s.act, true);
+      pose(g, env, ...this.spot, s.walking || this.asleep ? s.face : facing(s.face, s.x, s.y), s.walking, performs && !s.walking ? 'play' : s.act, true);
     },
 
     lampsLive() { return shown && dark && (path || lantern) ? [{ p: [this.x, this.y, z + 0.3], n: [0, 0, 1], r: lantern ? 2.4 : 1.7 }] : []; },

@@ -7,6 +7,7 @@ import { townAt } from './plan.js';
 import { SEA } from './terrain.js';
 import { acquaintances } from './people.js';
 import { chatter } from './talk.js';
+import { feastAt } from './feast.js';
 import { hello, reply } from './greet.js';
 import { describe, under } from './inspect.js';
 import { createSky, forecast, FROZEN, WEATHER } from './weather.js';
@@ -271,7 +272,10 @@ function draw(now) {
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
   if (fresh) { here?.clear(); g.enter(here); }
-  const where = ferryNote() ?? here?.name ?? townAt(land.towns, me.x, me.y)?.name ?? '';
+  const { feast, now: party } = feastAt(env), town = townAt(land.towns, me.x, me.y)?.name;
+  const where = ferryNote() ?? here?.name ?? (town && party ? `${town}: ${feast.title}` : town) ?? '';
+  const news = `Heute ${feast.title}, ${Math.floor(feast.from)}${feast.from % 1 ? ':30' : ''} Uhr`;
+  if ($('today').textContent !== news) $('today').textContent = news;
   if ($('place').textContent !== where) $('place').textContent = where;
   if (here) Object.assign(here, { fresh, guests: env.guests });
   g.begin();
@@ -343,9 +347,10 @@ const HEARD = 11, VOICES = 3; // so weit hört man Bewohner (Kacheln von der Bil
 const voices = new Map(); // Bewohner -> {bubble, head, key}
 /** Sprechblasen der Bewohner in der Nähe. */
 function overhear(placed, now) {
+  const { feast, now: party } = feastAt({ day: state.day, hour: state.hour, season: year }), crowded = party && feast.square && !g.room; // auf dem Fest soll man etwas sehen
   const total = state.day * 24 + state.hour, far = (o) => Math.hypot(o.x - state.x, o.y - state.y);
   const lines = chatter({ ...mood(), room: g.room }, shared ? total * 20 : time)
-    .filter(({ who }) => who.spot && !answers.has(who) && far(who) < HEARD).sort((a, b) => far(a.who) - far(b.who)).slice(0, VOICES);
+    .filter(({ who }) => who.spot && !answers.has(who) && far(who) < HEARD).sort((a, b) => far(a.who) - far(b.who)).filter((l, i, list) => list.findIndex((o) => o.text === l.text) === i).slice(0, crowded ? 1 : VOICES);
   for (const [who, v] of voices) if (!lines.some((l) => l.who === who && l.key === v.key)) { v.bubble?.el.remove(); voices.delete(who); }
   for (const { who, text, key } of lines) {
     let v = voices.get(who);

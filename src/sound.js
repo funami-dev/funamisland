@@ -100,6 +100,31 @@ export function sound(pan, ctx = new AudioContext()) {
   }
   const speakers = [115, 138, 196, 224].map((hz) => ({ hz, next: 0, left: 0 }));
 
+  // --- Musik: eigene kleine Weisen, Stufen der Dur-Tonleiter mit Längen in Achteln; null ist eine Pause ---
+  const SCALE = [0, 2, 4, 5, 7, 9, 11], TUNES = {
+    reel: { beat: 0.17, root: 293.7, bars: [[4, 1], [5, 1], [4, 1], [2, 1], [0, 2], [2, 2], [4, 1], [4, 1], [5, 1], [4, 1], [2, 4], [1, 1], [2, 1], [3, 1], [1, 1], [4, 2], [2, 2], [3, 1], [2, 1], [1, 1], [-1, 1], [0, 4]] },
+    jig: { beat: 0.19, root: 261.6, bars: [[0, 2], [2, 1], [4, 2], [2, 1], [5, 2], [4, 1], [2, 3], [3, 2], [1, 1], [4, 2], [2, 1], [1, 1], [2, 1], [1, 1], [-1, 3], [0, 2], [2, 1], [4, 2], [7, 1], [6, 2], [5, 1], [4, 3], [3, 1], [2, 1], [1, 1], [2, 2], [-1, 1], [0, 6]] },
+    slow: { beat: 0.29, root: 220, bars: [[4, 3], [5, 1], [4, 2], [2, 4], [1, 2], [0, 6], [2, 3], [3, 1], [4, 2], [5, 4], [4, 2], [2, 6], [7, 3], [6, 1], [5, 2], [4, 4], [2, 2], [3, 3], [2, 1], [1, 2], [0, 6], [null, 2]] },
+  };
+  const pitch = (root, n) => root * 2 ** ((SCALE[((n % 7) + 7) % 7] + 12 * Math.floor(n / 7)) / 12);
+  const score = { tune: null, n: 0, at: 0, rounds: 0 };
+  /** Spielt die nächsten Noten; wird alle paar Zehntelsekunden gerufen und plant ein kurzes Stück voraus. */
+  function fiddle(t, s, names) {
+    if (!score.tune || !names.includes(score.tune) || t > score.at + 1) Object.assign(score, { tune: pick(names), n: 0, rounds: 0, at: t + 0.05 });
+    if (score.at > t + STEP * 3) return;
+    const o = out(s.level, s.at, s.inside ? inside : outside), body = node('BiquadFilter', { type: 'lowpass', frequency: 2100, Q: 0.8 }, o);
+    while (score.at < t + STEP * 3) {
+      const { beat, root, bars } = TUNES[score.tune], [n, len] = bars[score.n], long = len * beat;
+      if (n !== null) {
+        const f = pitch(root, n) * 2, v = tone(score.at, [f, f], Math.min(0.05, long * 0.3), long * 1.05, 0.055, body, 'sawtooth');
+        if (long > 0.35) { const w = node('Oscillator', { frequency: 5.6 }, node('Gain', { gain: f * 0.006 }, v.frequency)); w.start(score.at + 0.1); w.stop(score.at + long * 1.1); }
+        if (score.n % 2 === 0) tone(score.at, [pitch(root, n - 7), pitch(root, n - 7)], 0.005, 0.4, 0.05, o, 'triangle'); // Zupfen dazu
+      }
+      score.at += long;
+      if (++score.n >= bars.length) { score.n = 0; if (++score.rounds >= 3) { score.at += 2.5; Object.assign(score, { tune: pick(names), rounds: 0 }); } }
+    }
+  }
+
   // --- Ablauf ---
   let hear = null, place = null, last = -1, lastFeet = null, walked = 0, room = null, hour = null, flash = 0, on = false, drop = 0, tick = 0;
   const due = {};
@@ -150,6 +175,8 @@ export function sound(pan, ctx = new AudioContext()) {
         const s = spots[name];
         if (s && soon > (due[name] ?? 0)) { due[name] = soon + pause * rnd(0.96, 1.04) + (Math.random() < 0.1 ? 2.5 : 0); call(soon, out(s.level, s.at)); }
       }
+
+      if (spots.music) fiddle(soon, spots.music, season.kind === 'winter' ? ['slow', 'jig'] : ['reel', 'jig', 'slow']);
 
       // Kirchturmuhr: zur vollen Stunde ein Schlag, um 6, 12 und 18 Uhr drei
       if (hour !== null && !jumped && Math.floor(h) === (Math.floor(hour) + 1) % 24 && spots.bell && h >= 6 && h < 22) {

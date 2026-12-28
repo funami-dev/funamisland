@@ -154,6 +154,14 @@ Bewohner sind verheiratet, Geschwister, befreundet oder gehen sich aus dem Weg. 
 Antippen grüßt einen Bewohner, die Figur geht dafür zu ihm hin. `reply` in `src/greet.js` wählt die Antwort nach Bekanntschaft: fremd, vom Sehen, bekannt, gut bekannt. Gute Bekannte winken, wenn man vorbeikommt.
 Gruß, Antwort und Winken gibt es nur auf dem eigenen Bildschirm. Niemand bleibt dafür stehen, sonst sähen andere ihn woanders.
 
+## Feste
+
+Jeder Spieltag hat seinen Anlass: Markttag, Musikabend, Erntefest oder Winterfest. Unter der Uhr steht, was heute los ist.
+
+- `src/feast.js` ist der Kalender: `CALENDAR` nennt je Jahreszeit ihre Tage, `FEASTS` die Uhrzeiten. Er folgt nur aus Tag und Jahreszeit, auf einer gemeinsamen Insel feiern also alle zugleich.
+- `festive` in `src/routine.js` legt das Fest über den Tagesablauf. Bei Regen geht es ins Gasthaus, im Schnee wird draußen weitergefeiert.
+- `src/objects/feast.js` zeichnet den Schmuck auf dem Marktplatz, die Weisen stehen als Noten in `TUNES` in `src/sound.js`.
+
 ## Spielfigur
 
 | Datei | Was |

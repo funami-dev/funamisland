@@ -30,9 +30,13 @@ export function listen(objects, land, map) {
     if (room) talk = room.company();
     else for (const v of people) {
       if (v.busy) continue;
-      if (!v.place.inside) talk += near(far(v), 9) * (v.place.act === 'sit' ? 1 : v.place.act ? 0 : 0.6);
+      if (!v.place.inside) talk += near(far(v), 9) * (v.place.act === 'play' ? 0 : v.place.act === 'sit' || v.place.act === 'dance' ? 1 : v.place.act ? 0 : 0.6);
       else if (inn && v.place.room === inn.room) talk += near(far(inn), 9) * 0.35;
     }
+
+    // Musik: im selben Raum laut, durch die Wand des Gasthauses leise
+    const player = people.filter((v) => v.plays && (!room || !v.place.inside || v.place.room === room)).sort((a, b) => far(a) - far(b))[0];
+    const music = !player ? null : room && player.place.room === room ? { level: 0.8, at: null, inside: true } : spot(player, 22, player.place.inside ? 0.35 : 1);
 
     return {
       levels: {
@@ -55,6 +59,7 @@ export function listen(objects, land, map) {
         hammer: smithy && at(smithy, 'hoe') ? spot(smithy, 18) : null,
         axe: cabin && at(cabin, 'hoe') ? spot(cabin, 16) : null,
         bell: spot(church, 60),
+        music,
       },
     };
   };

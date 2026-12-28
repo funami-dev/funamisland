@@ -7,6 +7,7 @@ import { forecast, wetness, WEATHER } from './weather.js';
 import { hash, rng } from './noise.js';
 import { cos, hypot, sin } from './exact.js';
 import { SEATS, STAY, timetable } from './ferry.js';
+import { feastOn } from './feast.js';
 import { seasonAt } from './season.js';
 
 const STEP = 0.25; // Punktabstand der Wege in Kacheln
@@ -36,7 +37,7 @@ const DAWN = 4; // um diese Stunde schlafen alle, hier beginnt jeder Tag neu
 export function populate(plan, land, stand, seed) {
   const rand = rng(seed * 13 + 5), { buildings, posts, harbor } = plan, people = [], cards = [], ways = new Map();
   const off = (p, dir, s) => [p[0] + dir[0] * s, p[1] + dir[1] * s];
-  const beat = { lag: 0, dt: 0, jump: true, sail: 0, shift: 0 }; // sail: Uhr der Fähren, shift: so weit geht sie der Tageszeit voraus
+  const beat = { lag: 0, dt: 0, jump: true, sail: 0, shift: 0, kind: 'sommer' }; // sail: Uhr der Fähren, shift: so weit geht sie der Tageszeit voraus
   let count = 0;
   const place = (o) => ({ leg: [], id: count++, ...o });
 
@@ -54,6 +55,14 @@ export function populate(plan, land, stand, seed) {
       ...post.stalls.flatMap((a) => [-0.17, 0.17].map((k) => place({ node: ring(a), leg: [polar(a + k, 2.6)], face: look(a, 1), shore: n, say: MARKET }))),
       ...[0.2, 1.6, 3.6, 4.7].map((a) => place({ node: ring(a), leg: [polar(a, 1.2)], face: look(a, -1), shore: n, say: MARKET })),
     ];
+    // Fest: im Kreis tanzen, zwischen den Ständen zusehen, am Brunnen spielt die Musik ---
+    const gaps = [1.3, 1.57, 1.84, 2.86, 3.1, 3.34, 3.58, 3.82, 4.06, 4.3, 4.54, 4.78, -0.26, 0, 0.26];
+    const edge = (say) => gaps.map((a) => place({ node: ring(a), leg: [polar(a, 3.1)], face: look(a, -1), shore: n, say }));
+    const feast = [
+      ...Array.from({ length: 8 }, (_, i) => i * Math.PI / 4 + 0.2).map((a) => place({ node: ring(a), leg: [polar(a, 2.15)], act: 'dance', face: look(a, -1), shore: n, say: ['tanzt auf dem Fest', 'auf dem Weg zum Fest'], sway: (t) => polar(a + sin(t * 1.5) * 0.34, 2.15) })),
+      ...edge(['feiert auf dem Marktplatz', 'auf dem Weg zum Fest']),
+    ];
+    const stage = place({ node: ring(2.6), leg: [polar(2.6, 1.2)], act: 'play', face: look(2.6, 1), shore: n, say: ['spielt zum Tanz auf', 'geht zum Fest aufspielen'] });
     // --- Gasthaus: Bänke vor der Tür, sonst die Stube ---
     const { inn } = post, across = [inn.out[1], -inn.out[0]], front = (s, t) => off(off(inn.door, across, s), inn.out, t);
     const seats = [];
@@ -62,8 +71,9 @@ export function populate(plan, land, stand, seed) {
       seats.push(place({ node: inn.door, leg: [...way, front(s + k, t)], act: 'sit', face: inn.out.map((v) => (t > 1 ? -v : v)), shore: n, say: ['sitzt vor dem Gasthaus', 'auf dem Weg ins Gasthaus'] }));
     }
     const nearby = buildings.filter((b) => hypot(b.x - town.x, b.y - town.y) < VILLAGE + 2);
-    seats.spare = indoors.get(inn); // sind alle Bänke besetzt, geht man hinein
-    return { inn, counters, market, pub: seats, nearby };
+    seats.spare = feast.spare = indoors.get(inn); // sind alle Bänke besetzt, geht man hinein
+    const podium = place({ node: inn.door, leg: [front(0, 1.1), front(0.8, 1.95)], act: 'play', face: [-inn.out[0], -inn.out[1]], shore: n, say: ['spielt vor dem Gasthaus auf', 'geht ins Gasthaus aufspielen'] });
+    return { inn, counters, market, pub: seats, nearby, feast, stage, podium, bazaar: [...market, ...edge(MARKET)] };
   });
   /** Zu welchem Dorf gehört ein Haus? */
   const partOf = (b) => parts[shoreOf(b)];
@@ -77,7 +87,7 @@ export function populate(plan, land, stand, seed) {
 
   parts.forEach((p, n) => {
     const { market, pub } = parts[1 - n] ?? p;
-    p.groups = { market: p.market, pub: p.pub, pier: anglers, camp, away: Object.assign([...market], { spare: pub.spare }), awayPub: pub };
+    p.groups = { market: p.market, pub: p.pub, pier: anglers, camp, away: Object.assign([...market], { spare: pub.spare }), awayPub: pub, feast: p.feast, bazaar: p.bazaar };
   });
   const crossing = plan.ferry && ferries(plan, place, beat);
 
@@ -110,8 +120,32 @@ export function populate(plan, land, stand, seed) {
     const { market, pub, groups } = partOf(home);
     if (!way(inside, market[0])) return;
     const card = { house: home, job: more?.job };
-    people.push(card.person = villager({ home: inside, tap: pub.spare, groups, way, line, step: STEP, beat, seed: Math.floor(rand() * 1e6), day: day(inside, card), ...more }));
+    people.push(card.person = villager({ home: inside, tap: pub.spare, groups, way, line, step: STEP, beat, seed: Math.floor(rand() * 1e6), day: festive(day(inside, card), inside, card), ...more }));
     cards.push(card);
+  }
+
+  /**
+   * Legt die Feste über den gewöhnlichen Tag. Wer nah genug am Marktplatz wohnt, macht mit.
+   * Eigene Lose statt rand(), damit sich am übrigen Tagesablauf nichts verschiebt.
+   */
+  function festive(usual, home, card) {
+    const { job } = card, part = partOf(card.house), own = seed * 3 + cards.length, busy = job === 'trader';
+    const near = !['inn', 'watch', 'traveller'].includes(job) && way(home, part.feast[0])?.length * STEP < 60, stroller = [undefined, 'mill', 'lighthouse'].includes(job);
+    return (hour, date, wet, cold) => {
+      const feast = near && hour >= 8 && feastOn(date, beat.kind);
+      if (!feast) return usual(hour, date, wet, cold);
+      const r = hash(own, date, 31), late = hash(own, date, 32), inside = wet && !cold; // im Schnee feiert man weiter
+      let goal = null;
+      if (feast.id === 'market') {
+        const here = stroller ? hash(own, date * 16 + Math.floor((hour + r) / 1.5), 33) < 0.65 : job === 'farmer' && hour > 10 + r * 2 && hour < 12 + r * 2;
+        if (here && !wet && hour > feast.from + r * 0.8 && hour < feast.to - late * 0.8) goal = 'bazaar';
+      } else if (card.musician) {
+        if (hour > feast.from - 0.7 && hour < feast.to) goal = feast.id === 'music' ? (wet || cold ? 'taproom' : part.podium) : inside ? 'taproom' : part.stage;
+      } else if (feast.id === 'music') {
+        if (job !== 'fisher' && r < 0.75 && hour > feast.from - 0.6 + r && hour < feast.to - late) goal = wet || cold || late > 0.5 ? 'taproom' : 'pub';
+      } else if (hour > feast.from - 0.6 + r * 1.2 + (busy ? 0.9 : 0) && hour < feast.to - late * 1.2) goal = inside ? 'taproom' : 'feast';
+      return goal ?? usual(hour, date, wet, cold);
+    };
   }
 
   const span = (a, b) => a + rand() * (b - a), wake = () => span(5.6, 7), sleep = () => span(20.6, 23.4);
@@ -213,7 +247,13 @@ export function populate(plan, land, stand, seed) {
     const mate = cards.find((o) => o.person === c.person.who.partner);
     if (mate?.eve && c.eve && mate.person.id < c.person.id) c.eve = mate.eve;
   }
-  for (const p of people) p.who.friends = p.who.friends.filter((f) => f !== p);
+  // Jedes Dorf braucht jemanden, der aufspielt
+  parts.forEach((part, n) => {
+    const list = cards.filter((c) => c.job === undefined && c.person.shore === n && way(indoors.get(c.house), part.stage)?.length * STEP < 60), c = list.find((o) => o.person.who.job.startsWith('Musik')) ?? list[0];
+    if (!c) return;
+    c.musician = c.person.musician = true;
+    c.person.who.job = c.person.who.woman ? 'Musikerin' : 'Musiker';
+  });
   return [clockwork(people, beat, seed), ...people];
 }
 
@@ -259,12 +299,14 @@ const BERTHS = Array.from({ length: SEATS }, (_, i) => [2, 0, 11, 9, 1, 10, 5, 3
  * Wer später dazukommt, spielt den Tag ab DAWN nach und sieht jeden am selben Ort wie die anderen.
  */
 function clockwork(people, beat, seed) {
+  let chosen = null; // allein kann man die Jahreszeit selbst einstellen
   let date, n = 0, beats = 0, clock, seen, skipped = 0, together = false;
   function begin(d) { date = d; n = beats = 0; for (const p of people) p.reset(d); }
   function tick(wet, cold, sail) {
     const h = DAWN + n++ / PER_HOUR, late = h >= 24;
     const total = date * 24 + h;
     beat.sail = sail ?? total;
+    beat.kind = chosen ?? seasonAt(total).kind;
     cold ??= seasonAt(total).snow > 0.5;
     for (const p of people) p.advance(TICK, late ? h - 24 : h, late ? date + 1 : date, wet ?? wetness(WEATHER[forecast(total - 0.15, seed)]), cold);
     if (++beats % 4 === 0) mingle(people, beats, date, h);
@@ -273,7 +315,7 @@ function clockwork(people, beat, seed) {
     x: 0, y: 0, r: 0, h: 0, kind: 'clockwork',
     update({ time, hour, day, sky, shared, sail, season }) {
       const total = day * 24 + hour - DAWN, d = Math.floor(total / 24), want = (total - d * 24) * PER_HOUR, fresh = clock === undefined || together !== !!shared;
-      together = !!shared;
+      together = !!shared; chosen = shared ? null : season?.kind ?? null;
       beat.jump = fresh;
       if (shared) {
         beat.dt = fresh ? 0 : Math.max(0, total - seen) * PER_HOUR * TICK;
@@ -292,6 +334,7 @@ function clockwork(people, beat, seed) {
           for (const wet = wetness(sky); n < want;) tick(wet, cold, d * 24 + DAWN + n / PER_HOUR + ahead);
         } else for (beat.lag += dt; beat.lag >= TICK; beat.lag -= TICK) {
           beat.sail = now - (beat.lag - TICK) / TICK / PER_HOUR;
+          beat.kind = chosen ?? seasonAt(day * 24 + hour).kind;
           for (const p of people) p.advance(TICK, hour, day, wetness(sky), cold);
           if (++beats % 4 === 0) mingle(people, beats, day, hour);
         }

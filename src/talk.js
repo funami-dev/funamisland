@@ -1,6 +1,8 @@
 // Worüber die Bewohner reden. Feste Sätze, die sich auf das beziehen, was auf der Insel wirklich los ist.
 import { hash } from './noise.js';
 import { LINE } from './social.js';
+import { feastOn } from './feast.js';
+import { seasonAt } from './season.js';
 import { forecast } from './weather.js';
 
 const SLOT = 17; // Sekunden, dann redet am selben Platz vielleicht jemand anderes
@@ -60,6 +62,10 @@ function topics(a, b, { people, kind, season, total, seed, towns, ferry }, pick)
   if (A.friends.includes(b)) { out[11] = ['Komm doch bald mal vorbei!', 'Gern, ich bring Kuchen mit.']; if (hour > 13 && hour < 19) out[12] = ['Heute Abend im Gasthaus?', cold ? 'Klar, drinnen am Ofen.' : 'Klar, halt mir einen Platz frei!']; }
   if (A.partner === b) add(30, [['Hast du die Tür zugemacht?', 'Ich dachte, du!'], ['Was essen wir heute?', 'Was du kochst, mein Schatz.']]);
   if (A.sibling === b) add(31, [['Du hast noch meinen Schirm.', 'Welchen Schirm?'], ['Mutter hätte das anders gemacht.', 'Mutter hätte gar nichts gesagt.']]);
+  const day = Math.floor(total / 24), today = feastOn(day, season.kind), next = feastOn(day + 1, seasonAt((day + 1) * 24 + 12).kind), title = today.title;
+  if (hour >= today.from && hour < today.to) out[14] = today.id === 'market' ? ['Heute ist ja was los auf dem Markt!', 'Und alles frisch vom Feld.'] : today.id === 'music' ? ['Hörst du die Geige?', 'Da kribbelt es in den Füßen.'] : [`So ein schönes ${title}!`, 'Tanzt du nachher mit mir?', 'Wenn du mir nicht auf die Füße trittst.'];
+  else if (hour > 6 && hour < today.from) out[15] = [`Heute ist ${title}. Kommst du auch?`, today.id === 'music' ? 'Klar, ins Gasthaus immer.' : 'Das lasse ich mir nicht entgehen.'];
+  else if (hour > 12 && season.kind === seasonAt(total).kind) out[15] = [`Morgen ist ${next.title}.`, 'Schon wieder? Wie die Zeit vergeht.'];
   if (hour > 19) out[13] = [`Schön ruhig in ${town} heute Abend.`, 'So mag ich das.'];
   return out;
 }
@@ -67,7 +73,7 @@ function topics(a, b, { people, kind, season, total, seed, towns, ferry }, pick)
 /** Etwas Neues von der Insel, das v einem Spieler erzählt. turn wechselt das Thema. */
 export function news(v, turn, env) {
   const list = topics(v, v, env, (n) => hash(v.id, turn, 40 + n));
-  const fit = [0, 1, 4, 5, 7, 8, 9, 10].filter((n) => list[n]); // die übrigen Themen passen nur unter Bewohnern
+  const fit = [0, 1, 4, 5, 7, 8, 9, 10, 14, 15].filter((n) => list[n]); // die übrigen Themen passen nur unter Bewohnern
   return list[fit[(turn + v.id) % fit.length]][0];
 }
 
@@ -75,7 +81,7 @@ export function news(v, turn, env) {
 export function exchange(a, b, key, env, greet) {
   const pick = (n) => hash(a.id * 131 + b.id, key, 40 + n), list = topics(a, b, env, pick), hour = env.total % 24;
   // Jedes Thema hat sein eigenes Los. Fällt eines weg, bleiben die anderen, wie sie sind: So hört auch dasselbe, wer später dazukommt
-  const [, lines] = Object.entries(list).map(([n, l]) => [pick(100 + +n), l]).reduce((x, y) => (y[0] > x[0] ? y : x));
+  const [, lines] = Object.entries(list).map(([n, l]) => [pick(100 + +n) + (+n === 14 ? 0.1 : 0), l]).reduce((x, y) => (y[0] > x[0] ? y : x));
   const hello = hour < 10 ? 'Moin' : hour > 18 ? 'Guten Abend' : pick(34) < 0.5 ? 'Moin' : 'Hallo';
   return greet ? [`${hello}, ${b.who.first}!`, ...lines].slice(0, 4) : lines;
 }
