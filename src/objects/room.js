@@ -57,6 +57,9 @@ export function room(o) {
     },
     /** Stelle gleich hinter der Tür. */
     entry: f.at([0, -0.7, 0]).slice(0, 2),
+    ground: kind.floor ?? 'planks', fire: p.fires.length > 0 || o.type === 'bakery', // was man hört
+    /** Wie viele Bewohner sind gerade wach hier? */
+    company: () => [...who.values()].filter((s) => !p.spots[s.i].bed).length,
     spots: p.spots,
     bedtime: kind.late ?? 22,
 

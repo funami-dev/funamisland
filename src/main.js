@@ -12,6 +12,7 @@ import { builder } from './builder.js';
 import { minimap } from './minimap.js';
 import { connect, createIsland } from './net.js';
 import { party } from './party.js';
+import { sound } from './sound.js';
 import { hoursAt, ISLAND, WORLD } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,7 +25,7 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu';
+const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
@@ -73,6 +74,7 @@ function build(seed, keep = true) {
   world = [...made.objects, me];
   scene = new Scene(made.fields);
   g.load(scene, land);
+  audio?.load(world, land, map);
   relit = true;
   if (keep) remember(STORE, seed);
 }
@@ -184,6 +186,8 @@ function loop(now) {
   shared?.net.move(me.x, me.y);
   moveCamera(dt);
   draw(now);
+  // Gehört wird, wo die Kamera ist; wer sich vom Haus aus umsieht, hört draußen
+  audio?.update({ ear: [state.x, state.y], me: [me.x, me.y], moving: me.moving, room: state.follow ? g.room : null, hour: state.hour, sky, force, jumped: dragging });
 }
 
 // --- Gemeinsame Insel ----------------------------------------------------------
@@ -280,6 +284,25 @@ $('in').onclick = () => zoom(1);
 $('out').onclick = () => zoom(-1);
 $('dice').onclick = () => { state.me = null; build(1 + Math.floor(Math.random() * 999999)); drift = [0, 0, 0]; state.follow = true; showState(); };
 $('me').onclick = follow;
+
+// Ton: aus, bis man ihn einschaltet. Browser erlauben ihn erst nach einer Eingabe.
+let audio = null;
+function setSound(on) {
+  if (on && !audio) {
+    audio = sound((x, y) => g.sideways(x - state.x, y - state.y) / (g.w / 2 + 60));
+    if (map) audio.load(world, land, map);
+  }
+  audio?.toggle(on);
+  $('sound').setAttribute('aria-pressed', on); $('sound').firstElementChild.toggleAttribute('hidden', !on); $('sound').lastElementChild.toggleAttribute('hidden', on);
+}
+$('sound').onclick = () => { const on = !audio?.on; setSound(on); remember(TON, on ? 'an' : 'aus'); };
+if (!window.AudioContext) $('sound').hidden = true;
+else if (recall(TON) === 'an') {
+  const wake = (e) => { for (const type of ['pointerup', 'keydown']) removeEventListener(type, wake, true); if (!e.target.closest?.('#sound')) setSound(true); };
+  for (const type of ['pointerup', 'keydown']) addEventListener(type, wake, true);
+}
+document.addEventListener('visibilitychange', () => { if (audio?.on) document.hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
+
 $('figure').onclick = () => studio.show(me.look);
 $('hour').oninput = (e) => { state.hour = +e.target.value; relight(); showState(); };
 for (const type of ['pointerdown', 'pointerup', 'pointercancel']) $('hour').addEventListener(type, () => { dragging = type === 'pointerdown'; });
@@ -300,6 +323,7 @@ addEventListener('keydown', (e) => {
   } else if (e.repeat) return;
   else if (key === 'q') rotate(-1);
   else if (key === 'e') rotate(1);
+  else if (key === 'm') $('sound').click();
   else if (key === '+') zoom(1);
   else if (key === '-') zoom(-1);
 });

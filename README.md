@@ -173,6 +173,18 @@ Lauffläche von selbst, `p.spot` und `p.stool` sind Plätze für Bewohner. Wer z
 dort. Ist die Hülle schmaler als die Grundfläche, nennt das Gebäude sie in `hall`. Leuchtturm und Windmühle haben
 keinen Raum.
 
+## Klänge
+
+Der Ton ist aus, bis man ihn mit dem Lautsprecher-Knopf oder `M` einschaltet; das Spiel merkt sich die Wahl. Es gibt
+keine Tondateien, alles entsteht mit Web Audio aus Rauschen und Schwingungen.
+
+- `src/listen.js` rechnet aus, was an einer Stelle zu hören ist: Pegel für Meer, Wind, Laub, Bach, Regen, Feuer,
+  Grillen und Stimmen, dazu einzelne Quellen wie Vögel, Vieh, Schmiede und Kirchturm. Ohne Ton, also leicht zu prüfen.
+- `src/sound.js` macht daraus Klang. Dauerklänge laufen in `loop`, einzelne Laute stehen in `CALLS`. Wer im Haus ist,
+  hört draußen nur gedämpft und den Regen auf dem Dach.
+
+Gehört wird, wo die Kamera ist. Ein neuer Laut ist ein Eintrag in `CALLS` und eine Quelle in `spots`.
+
 ## Haus
 
 | Angabe | Bedeutung |
