@@ -271,6 +271,13 @@ Auf gemeinsamen Inseln sind alle leer, denn der Server kennt sie nur so.
 Nach jeder Änderung bauen `room.arrange`, `map.refit`, `scene.refit` und `gpu.refit` nur diesen Raum neu. Er liegt dafür am Ende der Puffer,
 es kann also nur ein veränderlicher Raum zugleich da sein.
 
+## Bäckerei
+
+In jeder Bäckerei kann man einkaufen, solange dort jemand verkauft. `src/bakery.js` enthält Waren (`GOODS`), Geldbeutel und die Sätze des
+Bäckers, die Knöpfe stehen in `main.js` (`shopNote`), Brot und Brötchen in der Hand in `look.js` (`HELD`). Im Beutel sind zehn Taler, nach
+acht Minuten, also einem Spieltag, ist er wieder voll. Verdienen muss man nichts. Beutel und Brot bleiben im Browser
+(`funamisland.beutel`). Der Server weiß davon nichts, Mitspieler sehen das Brot deshalb nicht.
+
 ## Ausruhen und Angeln
 
 Bank, Stuhl oder Bett antippen: Die Figur geht hin und setzt oder legt sich. Wasser antippen: Sie geht ans Ufer oder auf den Steg und wirft die Angel aus. Ab und zu beißt ein Fisch, sie hält ihn kurz hoch und lässt ihn wieder frei; gezählt wird nichts. Jeder Schritt beendet die Pose.

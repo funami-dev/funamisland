@@ -22,6 +22,7 @@ export function player(look, map, [sx, sy]) {
 
   return {
     x: x0, y: y0, z: map.height(x0, y0), r: 1, h: 2, kind: 'player', look, pose: null,
+    held: '', // was sie in der Hand hat: 'roll', 'bread' oder beim Essen 'eat'
     ride: null, // {ferry, seat, shore}: Platz auf einer Fähre und die Stelle am Steg, von der aus sie eingestiegen ist
     /** Wo sie zu sehen ist: beim Sitzen und Liegen auf dem Platz. */
     get view() { if (this.ride) return this.ride.ferry.seat(this.ride.seat); const k = seat ? there : 0; return k ? [this.x + (seat.x - this.x) * k, this.y + (seat.y - this.y) * k, this.z + (map.height(this.x, this.y) + seat.z - this.z) * k] : [this.x, this.y, this.z]; },
@@ -91,7 +92,7 @@ export function player(look, map, [sx, sy]) {
     live(g, { time, sky }) {
       const toward = g.F[0] * heading[0] + g.F[1] * heading[1] > -0.05, left = g.sideways(...heading) < 0;
       const phase = moving ? Math.floor(gone * 3.2) & 3 : 0, lift = moving ? phase & 1 : 0, p = this.view;
-      const doing = this.ride ? 'sit' : !this.pose || moving ? '' : this.pose.act === 'fish' ? 'fish' : there === 1 && this.pose === seat ? seat.act : '', rows = art.rows(toward || doing === 'sleep', phase, doing);
+      const doing = this.ride ? 'sit' : !this.pose || moving ? '' : this.pose.act === 'fish' ? 'fish' : there === 1 && this.pose === seat ? seat.act : '', rows = art.rows(toward || doing === 'sleep', phase, doing, doing === 'fish' ? '' : this.held);
       sprite(g, p, rows, art.colors, left, lift);
       if (doing === 'fish') tackle(g, p, this.pose, time);
       if (doing === 'sleep') for (const s of [0, 0.5]) { const t = (time * 0.35 + s) % 1; sprite(g, [p[0], p[1], p[2] + 0.6 + t * 0.7], DREAM, { z: [RAMP.white, 0.5 - t * 0.3] }, false, 0); }

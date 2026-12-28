@@ -27,6 +27,7 @@ import { connect, createIsland } from './net.js';
 import { party } from './party.js';
 import { cleanHome, STARTER } from './home.js';
 import { decorator } from './decor.js';
+import { buy, cleanPurse, eat, GOODS, holds, hurdle, refill, serve } from './bakery.js';
 import { sound } from './sound.js';
 import { cleanAct, cleanText, HEAR, hoursAt, ISLAND, WORLD } from './protocol.js';
 
@@ -40,7 +41,7 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus';
+const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
@@ -250,6 +251,56 @@ function inform(now) {
   card.style.translate = `${Math.round(Math.max(6, Math.min(innerWidth - w - 6, x)))}px ${Math.round(Math.max(6, y))}px`;
 }
 
+// --- Einkaufen: in der Bäckerei, siehe bakery.js. Beutel und Brot merkt sich der Browser ----
+
+let purse = cleanPurse(null), bought = 0, chewing = 0; // chewing: bis wann gekaut wird
+try { purse = cleanPurse(JSON.parse(recall(PURSE))); } catch { /* unlesbar: neuer Beutel */ }
+const counter = $('counter'), wares = [...counter.querySelectorAll('[data-buy]')];
+const keepPurse = () => remember(PURSE, JSON.stringify(purse));
+/** Wer in dieser Bäckerei gerade verkauft. */
+const seller = (here) => world.find((v) => v.kind === 'villager' && v.who.house === here.owner && v.place.room === here && !v.busy && v.spot && !v.asleep);
+const taler = (n) => `${n} Taler`;
+function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
+function leaveShop() { if (counter.hidden) return; counter.hidden = true; document.body.classList.remove('buying'); if (counter.contains(document.activeElement)) canvas.focus(); }
+/** Knöpfe unten links und der Ladentisch, einmal je Bild. */
+function shopNote(here, now) {
+  const shop = here?.owner.type === 'bakery', open = shop && !!seller(here);
+  if (refill(purse)) keepPurse();
+  if (!open && !counter.hidden) { leaveShop(); if (shop) hint('Feierabend! Morgen früh gibt es wieder Brot.'); }
+  $('shop').hidden = !shop; $('shop').disabled = !open;
+  setText($('shop'), open ? 'Einkaufen' : 'Gerade geschlossen');
+  const k = holds(purse);
+  me.held = now < chewing ? 'eat' : k ?? '';
+  $('eat').hidden = !k;
+  if (k) setText($('eat'), `${GOODS[k].eat} (${purse.bag[k]})`);
+  if (counter.hidden) return;
+  setText(counter.querySelector('[data-purse]'), `Im Beutel: ${taler(purse.coins)}`);
+  for (const b of wares) { const { name, price } = GOODS[b.dataset.buy]; setText(b, `${name}\n${taler(price)}`); }
+}
+$('shop').onclick = () => {
+  const here = map.roomAt(me.x, me.y), host = here?.spots.find((s) => s.host);
+  if (here?.owner.type !== 'bakery' || !seller(here)) return;
+  showBox(null); held.clear(); counter.hidden = false; document.body.classList.add('buying');
+  if (host) me.walkTo(map.nearest(...here.world(host.at[0], host.at[1] + 1.25))); // vor den Tisch
+  follow(); wares[0].focus({ preventScroll: true });
+};
+for (const b of wares) b.onclick = () => {
+  const here = map.roomAt(me.x, me.y), v = here && seller(here), k = b.dataset.buy, why = hurdle(purse, k);
+  if (!v) return;
+  if (why) { hint(why); return; }
+  buy(purse, k); keepPurse();
+  say(me, GOODS[k].ask, true);
+  respond(v, [serve(v, k, bonds.level(state.seed, v), bought++, state.look.name)], performance.now());
+  bonds.greet(state.seed, v);
+};
+counter.querySelector('[data-leave-shop]').onclick = leaveShop;
+addEventListener('keydown', (e) => { if (e.key === 'Escape') leaveShop(); });
+$('eat').onclick = () => {
+  if (performance.now() < chewing || !eat(purse)) return;
+  chewing = performance.now() + 1800; keepPurse();
+  if (!holds(purse)) canvas.focus();
+};
+
 // --- Grüßen: Bewohner antippen. Das sieht nur, wer grüßt; ihr Tagesablauf bleibt für alle gleich ----
 
 const TALKING = 2.4, WAVING = 6; // so nah muss man zum Reden, so weit winken gute Bekannte (Kacheln)
@@ -268,11 +319,14 @@ function greet(v) {
   const animal = v.kind === 'pet';
   say(me, animal ? `Na, ${v.who.first}!` : hello(v, level, state.hour), true);
   if (animal) { audio?.cry(v.type, [v.x, v.y]); if (!v.asleep) v.invite(now, 25 + level * 10); }
+  respond(v, animal ? purr(v, turn) : reply(v, level, turn, state.look.name, mood()), now);
+  bonds.greet(state.seed, v);
+}
+/** Lässt einen Bewohner gleich etwas antworten, Satz für Satz. */
+function respond(v, texts, now) {
   let at = now + 1100;
   answers.get(v)?.bubble?.el.remove();
-  const lines = (animal ? purr(v, turn) : reply(v, level, turn, state.look.name, mood())).map((text) => { const from = at; at += 1600 + text.length * 55; return { text, from, until: at }; });
-  answers.set(v, { lines, shown: null, bubble: null });
-  bonds.greet(state.seed, v);
+  answers.set(v, { shown: null, bubble: null, lines: texts.map((text) => { const from = at; at += 1600 + text.length * 55; return { text, from, until: at }; }) });
 }
 /** Führt Besuche, Antworten und Winken weiter, einmal je Bild vor dem Zeichnen. */
 function neighbourly(now) {
@@ -358,7 +412,7 @@ function draw(now) {
     if (o !== here?.owner || o.open) o.live?.(g, env);
     if (night) o.lampsLive?.(env).forEach((l) => g.lamp(l));
   }
-  here?.sweep();
+  here?.sweep(); shopNote(here, now); // erst jetzt steht fest, wer im Raum ist
   snow.step(dt, [me, ...others, ...folk, ...beasts], { snow: year.snow, rain: sky.rain, land, map, eye: [state.x, state.y] });
   if (year.snow > 0) snow.draw(g, year.snow);
   decor.draw(g);

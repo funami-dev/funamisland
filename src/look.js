@@ -65,6 +65,12 @@ const BOTTOMS = [
   [['..PP.PP..', '..ss.ss..', '..BB.BB..'], ['..PP.PP..', '..ss.BB..', '..BB.....'], ['..PP.PP..', '..ss.ss..', '..BB.BB..'], ['..PP.PP..', '..BB.ss..', '.....BB..']],
   [['..PPPPP..', '.PPPPPPP.', '..BB.BB..'], ['..PPPPP..', '.PPPPPPP.', '..BB.....'], ['..PPPPP..', '.PPPPPPP.', '..BB.BB..'], ['..PPPPP..', '.PPPPPPP.', '.....BB..']],
 ];
+// Was man in der Hand hat, von vorn und von hinten: Bild, Zeile, Spalte. eat ist der Happen vor dem Mund.
+const HELD = {
+  roll: [[['.NN.', 'NnNN', '.nn.'], 9, 4], [['NN', 'nN', 'nn'], 9, 0]],
+  bread: [[['.NNNNN.', 'NNnNnNN', 'nnnnnnn'], 9, 2], [['NN', 'nN', 'NN', 'nn'], 8, -1]],
+  eat: [[['NN', 'nN'], 5, 7], [null, 0, 0]],
+};
 const W = 13, H = 19, LEFT = 2, TOP = 4;
 
 /** Setzt die Bilder zusammen; rows(toward, phase) liefert Zeilen für sprite(). pose: 'sit' ohne Beine, 'fish' ohne geschulterte Angel, 'sleep' nur der Kopf. */
@@ -74,10 +80,11 @@ export function figure(look) {
     s: color(SKIN, look.skin), e: [RAMP.bark, -0.3], H: color(HAIR, look.hairColor), h: color(HAIR, look.hairColor, -0.1),
     U: color(CLOTH, look.hatColor), u: color(CLOTH, look.hatColor, -0.14), Y: [RAMP.straw, 0.42], y: [RAMP.tile, 0.26], F: [RAMP.blossom, 0.42], g: [RAMP.leaf, 0.4],
     T: color(CLOTH, look.topColor), t: color(CLOTH, look.topColor, -0.13), W: [RAMP.white, 0.44], w: [RAMP.white, 0.3], P: color(CLOTH, look.bottomColor, -0.05), B: [RAMP.bark, 0.05],
-    x: color(SKIN, look.skin, -0.2), K: [RAMP.bark, 0.4], k: [RAMP.bark, 0.22], G: [RAMP.glow, 0.85],
+    x: color(SKIN, look.skin, -0.2), N: [RAMP.straw, 0.5], n: [RAMP.timber, 0.36], K: [RAMP.bark, 0.4], k: [RAMP.bark, 0.22], G: [RAMP.glow, 0.85],
   };
-  function rows(toward, phase, pose = '') {
-    const id = `${pose}${phase}${toward}`, sit = pose === 'sit', sleep = pose === 'sleep';
+  /** held: was sie trägt, siehe HELD. */
+  function rows(toward, phase, pose = '', held = '') {
+    const id = `${pose}${phase}${toward}${held}`, sit = pose === 'sit', sleep = pose === 'sleep';
     if (cache.has(id)) return cache.get(id);
     const grid = Array.from({ length: H }, () => Array(W).fill('.')), side = toward ? 0 : 1;
     const stamp = (list, y, x = 0) => list?.forEach((row, j) => [...row].forEach((c, i) => { if (c !== '.' && grid[y + j + TOP]?.[x + i + LEFT]) grid[y + j + TOP][x + i + LEFT] = c; }));
@@ -95,6 +102,7 @@ export function figure(look) {
     if (look.item === 2) stamp(['kk', 'GG', 'GG', 'kk'], 10, 8);
     if (look.item === 3 && !pose) stamp(['.........k', '........k.', '.......k..', '......k...', '.....k....', '....k.....', '...k......', '..k.......'], 1, 1);
     if (look.item === 4) stamp(['FGF', 'gFg', '.g.'], 8, 7);
+    if (HELD[held] && !sleep) stamp(...HELD[held][side]);
     let out = grid.map((r) => r.join(''));
     if (sit) out = out.slice(0, -1);
     if (sleep) out = out.slice(0, TOP + 7).map((r) => r.replaceAll('e', 'x'));
