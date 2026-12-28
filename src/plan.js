@@ -101,6 +101,7 @@ export function settle(r, land) {
   const { start, beside } = shore, harbor = pier({ x: start[0], y: start[1], out: shore.out, length: PIER, seed: r.int(1, 999) });
   things.push(harbor);
   take(harbor.x, harbor.y, 9, 9, false);
+  const piers = [harbor];
   let ferry = null, gate2 = null;
   if (landing) { // zweiter Steg beim zweiten Dorf und die Fähren dazwischen
     const quay = pier({ x: landing.start[0], y: landing.start[1], out: landing.out, length: PIER, seed: r.int(1, 999) });
@@ -109,6 +110,7 @@ export function settle(r, land) {
     const table = timetable(ferry);
     things.push(quay, ...Array.from({ length: FLEET }, (_, index) => ferryboat({ table, index })));
     take(quay.x, quay.y, 9, 9, false);
+    piers.push(quay);
   }
   const gate = { x: start[0], y: start[1], w: -9, d: -9, door: start, out: shore.out.map((v) => -v) };
   for (const [s, t, paint, trip] of [[1.5, 5.6, 'paint', true], [-1.5, 7.2, 'timber', true], [-1.5, 4.9, 'leaf', false]]) {
@@ -272,7 +274,7 @@ export function settle(r, land) {
     if (d < 1 || d > 3.6 || land.steep(x, y) > 0.1 || quays.some((q) => hypot(x - q[0], y - q[1]) < 4)) continue;
     things.push(driftwood({ x, y, z: land.height(x, y), seed: r.int(1, 999) })); set++;
   }
-  return { buildings, things, taken, trees, bare, harbor, gate, gates: gate2 ? [gate, gate2] : [gate], ferry, farms, posts };
+  return { buildings, things, taken, trees, bare, harbor, piers, gate, gates: gate2 ? [gate, gate2] : [gate], ferry, farms, posts };
 }
 
 function cottage(r, x, y, front, roofs) {

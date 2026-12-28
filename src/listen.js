@@ -6,7 +6,7 @@ const night = (hour) => hour > 20.5 || hour < 4.8;
 
 /**
  * Sortiert, was in einer Welt klingt. Die Rückgabe wird für jeden Moment aufgerufen:
- * @param {object} s  ear: Ort des Ohrs, room: Raum, in dem man steht, oder null, hour, sky, force: Wind
+ * @param {object} s  ear: Ort des Ohrs, room: Raum, in dem man steht, oder null, hour, sky, season, force: Wind
  * @returns {{levels: object, spots: object}}  levels: Lautstärken 0 bis 1 der Dauerklänge.
  *   spots: Quellen einzelner Laute, je {level, at}, null wenn keine in der Nähe ist.
  */
@@ -15,7 +15,7 @@ export function listen(objects, land, map) {
   const trees = of('tree'), people = of('villager'), gulls = of('gulls'), ducks = of('ducks'), herds = of('herd');
   const all = Object.fromEntries(['inn', 'church', 'smithy', 'cabin', 'ruin', 'watermill'].map((t) => [t, type(t)]));
 
-  return function hear({ ear: [x, y], room, hour, sky, force }) {
+  return function hear({ ear: [x, y], room, hour, sky, force, season }) {
     const far = (o) => (o ? Math.hypot(o.x - x, o.y - y) : Infinity);
     const next = (list) => list.reduce((a, o) => (far(o) < far(a) ? o : a), null);
     const [inn, church, smithy, cabin, ruin, mill] = Object.values(all).map(next); // jeweils das nächste
@@ -38,15 +38,15 @@ export function listen(objects, land, map) {
       levels: {
         sea: near(coast, 20) * (0.55 + 0.45 * sky.storm),
         wind: force * 0.7 * (0.5 + 0.5 * force),
-        leaves: wood * force * 0.8,
+        leaves: wood * force * 0.8 * (1 - season.bare),
         brook: Math.max(stream * 0.7, near(far(mill), 9)),
-        rain: sky.rain,
+        rain: season.snow > 0.5 ? 0 : sky.rain, // Schnee fällt lautlos
         fire: room ? (room.fire ? 1 : 0) : near(far(fire), 8) * 0.9,
-        crickets: dark ? dry * (1 - force * 0.6) * near(14 - coast, 14) * 0.8 : 0,
+        crickets: dark && season.turn < 0.5 && season.bare < 0.3 && season.snow === 0 ? dry * (1 - force * 0.6) * near(14 - coast, 14) * 0.8 : 0,
         talk: talk >= (room ? 2 : 0.8) ? Math.min(1, 0.35 + talk * 0.13) : 0,
       },
       spots: {
-        bird: !dark && dry > 0.6 && wood > 0.05 ? { level: wood * dry * (hour < 9 ? 1 : 0.6), at: null } : null,
+        bird: !dark && dry > 0.6 && wood > 0.05 ? { level: wood * dry * (hour < 9 ? 1 : 0.6) * (1 - season.bare * 0.75), at: null } : null,
         owl: dark && wood > 0.2 && dry > 0.6 ? { level: wood * 0.7, at: null } : null,
         gull: !dark && sky.storm < 0.6 ? closest(gulls, 24) : null,
         duck: !dark ? closest(ducks, 13) : null,
@@ -61,10 +61,10 @@ export function listen(objects, land, map) {
 }
 
 /** Worauf tritt man? 'wood', 'stone', 'sand', 'grass' oder 'earth'. */
-export function ground(land, map, x, y) {
+export function ground(land, map, x, y, snow = false) {
   const room = map.roomAt(x, y);
   if (room) return room.ground === 'planks' ? 'wood' : room.ground;
   if (map.height(x, y) > land.height(x, y) + 0.02) return 'wood'; // Brücke oder Steg
-  if (land.path(x, y) < 0.25) return 'earth';
-  return land.inland(x, y) < 0 ? 'sand' : 'grass';
+  if (!snow && land.path(x, y) < 0.25) return 'earth';
+  return snow || land.inland(x, y) < 0 ? 'sand' : 'grass';
 }

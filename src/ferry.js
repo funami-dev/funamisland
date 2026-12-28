@@ -3,7 +3,8 @@ import { hypot } from './exact.js';
 
 export const FLEET = 2, SEATS = 12; // Fähren auf der Strecke, Plätze je Fähre
 export const BOARD = 3.5; // Kacheln um den Einstieg, in denen man ein- und aussteigt
-const PERIOD = 12, STAY = 1, RAMP = 0.3; // Spielstunden: eine Runde, Halt an jedem Steg, Anfahren und Bremsen
+export const STAY = 1; // Spielstunden Halt an jedem Steg
+const PERIOD = 12, RAMP = 0.3; // Spielstunden: eine Runde, Anfahren und Bremsen
 
 /**
  * @param {object} o
@@ -57,5 +58,7 @@ export function timetable({ points, berths }) {
     }
     return least;
   }
-  return { along, where, at, docked, wait, total };
+  /** Abfahrten eines Stegs in Stunden, nach je PERIOD / FLEET Stunden kommt die nächste; dazu die Fahrzeit bis zum anderen. */
+  const sailings = (dock) => ({ first: (dock ? STAY + times[0] : 0) + STAY, every: PERIOD / FLEET, takes: times[dock] });
+  return { along, where, at, docked, wait, sailings, total };
 }

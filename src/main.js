@@ -5,7 +5,8 @@ import { sunDirection } from './env.js';
 import { generate, HALF } from './world.js';
 import { townAt } from './plan.js';
 import { SEA } from './terrain.js';
-import { createSky, forecast, WEATHER } from './weather.js';
+import { createSky, forecast, FROZEN, WEATHER } from './weather.js';
+import { approach, seasonAt, seasonOf, SEASONS } from './season.js';
 import { fingerprint, walkable } from './walk.js';
 import { player } from './objects/player.js';
 import { BOARD, timetable } from './ferry.js';
@@ -34,9 +35,9 @@ const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisla
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
-const state = { turn: 0, hour: 15.5, wind: calm.matches ? 0 : 0.6, zoom: 0, x: 0, y: 0, seed: 0, day: 0, follow: true, look: null, me: null, running: !calm.matches, weather: 'auto', sail: 0 }; // sail: Uhr der Fähren beim Alleinspielen, läuft auch bei angehaltener Tageszeit
+const state = { turn: 0, hour: 15.5, wind: calm.matches ? 0 : 0.6, zoom: 0, x: 0, y: 0, seed: 0, day: 0, follow: true, look: null, me: null, running: !calm.matches, weather: 'auto', season: 'auto', sail: 0 }; // sail: Uhr der Fähren beim Alleinspielen, läuft auch bei angehaltener Tageszeit
 const HOURS = 24 / (8 * 60); // Stunden pro Sekunde, ein Tag dauert acht Minuten
-const sky = createSky();
+const sky = createSky(), year = seasonOf('sommer'); // Himmel und Natur, wie sie gerade zu sehen sind
 let kind = 'klar', shone = {}, force = 0; // aktuelle Wetterlage, zuletzt gesetztes Licht, tatsächliche Windstärke
 let angle = 0, from = 0, turnStart = -1; // in Vierteldrehungen
 let scale = 1, midX = 0, midY = 0;
@@ -64,8 +65,8 @@ function resize() {
 }
 
 function relight() {
-  shone = { hour: state.hour, cover: sky.cover };
-  g.relight(grade(state.hour, sky.cover), sunDirection(state.hour), state.hour);
+  shone = { hour: state.hour, cover: sky.cover, ...year };
+  g.relight(grade(state.hour, sky.cover, year), sunDirection(state.hour), state.hour);
   relit = true;
 }
 
@@ -119,7 +120,9 @@ const ferryHere = () => (me.ride ? null : ferries.find((f) => f.dock !== null &&
 function hop(change) { const [x, y, z] = [me.x, me.y, me.z]; change(); if (state.follow) drift = [drift[0] + x - me.x, drift[1] + y - me.y, drift[2] + z - me.z]; }
 const SEATING = [7, 4, 6, 8, 3, 5, 10, 1, 9, 11, 0, 2]; // die mittleren Plätze zuerst
 function board(f) {
-  const used = new Set([...guests.values()].filter((o) => o.ride?.ferry === f).map((o) => o.ride.seat)), seat = SEATING.find((i) => !used.has(i));
+  const taken = (list) => new Set(list.map((o) => o.seat)), used = taken([...guests.values()].map((o) => o.ride).filter((o) => o?.ferry === f));
+  const locals = taken(world.filter((o) => o.kind === 'villager' && o.ride?.k === f.index).map((o) => o.ride));
+  const seat = SEATING.find((i) => !used.has(i) && !locals.has(i)) ?? SEATING.find((i) => !used.has(i)); // zur Not macht ein Bewohner Platz
   boarding = null;
   if (seat === undefined) { hint('Diese Fähre ist voll.'); return; }
   hop(() => me.board(f, seat)); held.clear(); follow();
@@ -155,7 +158,7 @@ function draw(now) {
     angle = t < 1 ? from + (state.turn - from) * (t * t * (3 - 2 * t)) : state.turn;
     if (t === 1) turnStart = -1;
   }
-  const env = { time, travel, wind: force, hour: state.hour, day: state.day, calm: calm.matches, sky, shared: !!shared, guests: [me, ...guests.values()].filter((o) => o.pose && o.pose.act !== 'fish').map((o) => [o.pose.x, o.pose.y]) };
+  const env = { time, travel, wind: force, hour: state.hour, day: state.day, calm: calm.matches, sky, season: year, sail: ferryClock(), shared: !!shared, seats: new Set([me, ...guests.values()].filter((o) => o.ride).map((o) => `${o.ride.ferry.index}:${o.ride.seat}`)), guests: [me, ...guests.values()].filter((o) => o.pose && o.pose.act !== 'fish').map((o) => [o.pose.x, o.pose.y]) };
   const others = [...guests.values()];
   if (relit) { lamps = world.flatMap((o) => o.lamps?.(env) ?? []); relit = false; }
   for (const o of world) o.update?.(env);
@@ -179,7 +182,7 @@ function draw(now) {
   }
   here?.sweep();
   g.render(env);
-  if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, state, me, others);
+  if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year }, me, others);
   const placed = [];
   for (const o of [me, ...others]) nameTag(o, placed);
   for (const o of [me, ...others]) if (o.bubble) speech(o, placed, now);
@@ -232,7 +235,8 @@ function say(o, text) {
 /** Führt den Himmel an die gewählte oder vorhergesagte Lage heran; Sturm frischt den Wind auf. */
 function setWeather(dt) {
   kind = state.weather === 'auto' ? forecast(state.day * 24 + state.hour, state.seed) : state.weather;
-  sky.step(kind, dt, time, calm.matches);
+  approach(year, state.season === 'auto' ? seasonAt(state.day * 24 + state.hour) : seasonOf(state.season), dt);
+  sky.step(kind, dt, time, calm.matches, year.snow);
   force = calm.matches ? state.wind : state.wind + (1 - state.wind) * sky.storm * 0.9;
 }
 
@@ -255,7 +259,7 @@ function loop(now) {
   setWeather(dt);
   sailOn();
   if (!shared) travel += dt * (0.4 + force * 3.2) * (force > 0 ? 1 : 0);
-  if (Math.abs(state.hour - shone.hour) > 0.03 || Math.abs(sky.cover - shone.cover) > 0.015) relight();
+  if (Math.abs(state.hour - shone.hour) > 0.03 || Math.abs(sky.cover - shone.cover) > 0.015 || ['bloom', 'turn', 'bare', 'snow'].some((k) => Math.abs(year[k] - shone[k]) > 0.02)) relight();
   if (label() !== shownLabel) showState();
   const x = held.has('right') - held.has('left'), y = held.has('down') - held.has('up');
   if ((x || y) && me.ride && !ashore()) held.clear();
@@ -281,7 +285,7 @@ function loop(now) {
   moveCamera(dt);
   draw(now);
   // Gehört wird, wo die Kamera ist; wer sich vom Haus aus umsieht, hört draußen
-  audio?.update({ ear: [state.x, state.y], me: [me.x, me.y], moving: me.moving, room: state.follow ? g.room : null, hour: state.hour, sky, force, jumped: dragging });
+  audio?.update({ ear: [state.x, state.y], me: [me.x, me.y], moving: me.moving, room: state.follow ? g.room : null, hour: state.hour, sky, force, season: year, jumped: dragging });
 }
 
 // --- Gemeinsame Insel ----------------------------------------------------------
@@ -307,7 +311,7 @@ function welcome(msg) {
   if (shared.ready) return enter(); // nach einem Funkloch
   shared.ready = true;
   document.body.classList.add('shared');
-  Object.assign(state, { weather: 'auto', wind: calm.matches ? 0 : 0.6, running: true });
+  Object.assign(state, { weather: 'auto', season: 'auto', wind: calm.matches ? 0 : 0.6, running: true });
   const arrived = !me;
   if (arrived || state.seed !== msg.seed) {
     state.me = null; build(msg.seed, false);
@@ -395,16 +399,16 @@ let shownLabel = '', dragging = false;
 /** Uhrzeit in Schritten von fünf Minuten, dazu Wind und Wetter. */
 function label() {
   const m = Math.floor(state.hour * 12 + 0.01) * 5, wind = force === 0 ? 'still' : force < 0.4 ? 'Brise' : force < 0.8 ? 'frisch' : 'stürmisch';
-  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} Uhr|${wind}|${state.weather === 'auto' && !shared ? 'Auto: ' : ''}${WEATHER[kind].name}`;
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} Uhr|${wind}|${state.weather === 'auto' && !shared ? 'Auto: ' : ''}${(year.snow > 0.5 && FROZEN[kind]) || WEATHER[kind].name}|${state.season === 'auto' && !shared ? 'Auto: ' : ''}${SEASONS[year.kind]}`;
 }
 function showState() {
   shownLabel = label();
-  const [clock, wind, weather] = shownLabel.split('|');
+  const [clock, wind, weather, season] = shownLabel.split('|');
   $('view').textContent = `Blick nach ${VIEWS[((state.turn % 4) + 4) % 4]}`;
-  $('hourOut').textContent = clock.replace(' Uhr', ''); $('windOut').textContent = wind; $('weather').textContent = weather;
+  $('hourOut').textContent = clock.replace(' Uhr', ''); $('windOut').textContent = wind; $('weather').textContent = weather; $('season').textContent = season;
   $('clock').setAttribute('aria-pressed', state.running); $('clock').firstElementChild.toggleAttribute('hidden', !state.running); $('clock').lastElementChild.toggleAttribute('hidden', state.running);
   $('me').hidden = state.follow;
-  $('hour').value = state.hour; $('wind').value = state.wind; $('weather').disabled = !!shared;
+  $('hour').value = state.hour; $('wind').value = state.wind; $('weather').disabled = $('season').disabled = !!shared;
 }
 function zoom(step) { state.zoom += step; resize(); }
 
@@ -449,6 +453,8 @@ for (const k of ['menu', 'chart', 'sky']) $(k).onclick = () => showBox(k);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && openBox && !document.querySelector('dialog[open]')) { $(openBox).focus(); showBox(null); } });
 const CHOICES = ['auto', ...Object.keys(WEATHER)];
 $('weather').onclick = () => { state.weather = CHOICES[(CHOICES.indexOf(state.weather) + 1) % CHOICES.length]; setWeather(0); showState(); };
+const TIMES = ['auto', ...Object.keys(SEASONS)];
+$('season').onclick = () => { state.season = TIMES[(TIMES.indexOf(state.season) + 1) % TIMES.length]; setWeather(0); showState(); };
 $('wind').oninput = (e) => { state.wind = +e.target.value; setWeather(0); showState(); };
 addEventListener('resize', resize);
 

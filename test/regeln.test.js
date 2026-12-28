@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { FLEET, SEATS, timetable } from '../src/ferry.js';
 import { cleanLook, NAME_MAX, PARTS } from '../src/look.js';
 import { cleanAct, cleanText, SAY_MAX } from '../src/protocol.js';
+import { DAYS, seasonAt, seasonOf } from '../src/season.js';
 import { forecast, WEATHER } from '../src/weather.js';
 import { far, island } from './hilfe.js';
 
@@ -40,5 +41,19 @@ test('Aussehen', () => {
   assert.deepEqual(Object.keys(look).sort(), ['name', ...PARTS.map((p) => p.key)].sort());
   assert.equal(look.skin, 0); assert.equal(look.hair, 0); assert.equal(look.top, 0);
   assert.equal(cleanLook('x'), null);
+});
+test('Jahreszeiten', () => {
+  const year = 24 * DAYS * 4;
+  assert.equal(seasonAt(0).kind, 'sommer');
+  for (let h = 0; h < year; h++) {
+    const a = seasonAt(h), b = seasonAt(h + 1);
+    for (const k of ['bloom', 'bare', 'snow']) { assert.ok(a[k] >= 0 && a[k] <= 1); assert.ok(Math.abs(a[k] - b[k]) < 0.25, `${k} springt zur Stunde ${h}`); }
+    if (b.turn < a.turn) assert.equal(a.bare, 1); // das Laub wird erst wieder grün, wenn es gefallen ist
+    if (a.snow > 0) assert.equal(a.bloom, 0);
+    const again = seasonAt(h + year);
+    assert.equal(again.kind, a.kind);
+    for (const k of ['bloom', 'turn', 'bare', 'snow']) assert.ok(Math.abs(again[k] - a[k]) < 1e-9);
+  }
+  for (const [kind, part] of [['herbst', 'turn'], ['winter', 'snow'], ['fruehling', 'bloom']]) { assert.equal(seasonOf(kind).kind, kind); assert.equal(seasonOf(kind)[part], 1); }
 });
 test('Wetter', () => { for (let h = 0; h < 2400; h++) assert.ok(WEATHER[forecast(h, 7)], `keine Lage zur Stunde ${h}`); });

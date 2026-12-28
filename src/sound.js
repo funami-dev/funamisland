@@ -125,11 +125,11 @@ export function sound(pan, ctx = new AudioContext()) {
     /** Schwimmer fällt ins Wasser oder ein Fisch beißt. */
     plop(at) { if (on) plop(ctx.currentTime + 0.02, out(1, at)); },
     /** Je Bild aufrufen: ear und me als [x, y], room ist der betretene Raum, jumped: Uhrzeit von Hand verstellt. */
-    update({ ear, me, moving, room: now, hour: h, sky, force, jumped }) {
+    update({ ear, me, moving, room: now, hour: h, sky, force, season, jumped }) {
       const t = ctx.currentTime;
       if (!on || !hear || (t - last < STEP && last >= 0)) return;
       last = t;
-      const { levels, spots } = hear({ ear, room: now, hour: h, sky, force }), soon = t + 0.02;
+      const { levels, spots } = hear({ ear, room: now, hour: h, sky, force, season }), soon = t + 0.02;
 
       if (now !== room) { if (hour !== null) door(soon); room = now; }
       wall.frequency.setTargetAtTime(room ? 480 : 18000, t, 0.08); outside.gain.setTargetAtTime(room ? 0.55 : 1, t, 0.08);
@@ -174,7 +174,7 @@ export function sound(pan, ctx = new AudioContext()) {
       if (lastFeet) {
         const d = Math.hypot(me[0] - lastFeet[0], me[1] - lastFeet[1]), off = Math.hypot(me[0] - ear[0], me[1] - ear[1]);
         walked = d > 2 || !moving ? STRIDE * 0.7 : walked + d;
-        if (walked > STRIDE && off < 12) { walked %= STRIDE; foot(soon, ground(place.land, place.map, ...me), out(1 - off / 12, me, inside)); }
+        if (walked > STRIDE && off < 12) { walked %= STRIDE; foot(soon, ground(place.land, place.map, ...me, season.snow > 0.5), out(1 - off / 12, me, inside)); }
       }
       lastFeet = me;
     },

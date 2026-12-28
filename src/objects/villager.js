@@ -39,9 +39,11 @@ const TOOL = { k: [RAMP.bark, 0.36], w: [RAMP.white, 0.4] };
  * @param {object} o.groups   Name -> Orte, von denen einer frei sein muss
  * @param {Function} o.way    Weg zwischen zwei Orten
  * @param {Function} o.line   Weg aus Punkten
- * @param {object} o.beat     Takt: lag = Sekunden seit dem letzten Schritt, dt = seit dem letzten Bild, jump = Zeitsprung, wet = Nässe
+ * @param {object} o.beat     Takt: lag = Sekunden seit dem letzten Schritt, dt = seit dem letzten Bild, jump = Zeitsprung
+ * @param {Function} o.bed   wo er am Morgen eines Tages aufwacht, sonst zu Hause
+ * @param {object} o.crossing Fähren, falls er damit ins andere Dorf fährt (ferries in routine.js)
  */
-export function villager({ home, tap, groups, way, line, step, beat, day, lantern = false, straw, seed = 1 }) {
+export function villager({ home, tap, groups, way, line, step, beat, day, crossing, bed = () => home, lantern = false, straw, seed = 1 }) {
   let rand = rng(seed);
   const pick = (list) => list[Math.floor(rand() * list.length)];
   const speed = 0.8 + rand() * 0.3, dress = rand() < 0.45, bold = 0.2 + rand() * 0.25, shift = rand() * 9;
@@ -57,19 +59,24 @@ export function villager({ home, tap, groups, way, line, step, beat, day, lanter
 
   let place = home, target = home, wish = home; // wo er ist (oder herkommt), wohin er geht, was er sich vorgenommen hat
   let path = null, at = 0, local = false, wait = 0, turn = 0; // Weg, Stelle darauf, Weg innerhalb eines Orts
+  let bound = false, ride = null; // will er übers Wasser, sein Platz auf der Fähre {k, seat, order, from, slip}
   let shown = false, visible = false, heading = [1, 0], z = 0, dark = false;
 
   const claim = (p) => { if (target.by === seed) target.by = undefined; target = p; if (p.shared) p.by = seed; };
+  /** Freier Warteplatz auf einem Steg. */
+  const berth = (shore) => { const list = crossing.quays[shore]; return list.find((p) => p.by === undefined || p.by === seed) ?? list.at(-1); };
   /** Macht aus dem Vorhaben einen Ort; in Gruppen den nächsten freien. */
   function resolve(goal) {
     if (goal === 'taproom') return tap;
     if (typeof goal !== 'string') return goal;
-    const list = groups[goal], from = Math.floor(rand() * list.length) * (goal === 'pub' ? 0 : 1);
+    const list = groups[goal], from = Math.floor(rand() * list.length) * (list.spare && goal !== 'away' ? 0 : 1);
     for (let i = 0; i < list.length; i++) { const p = list[(from + i) % list.length]; if (p.by === undefined || p.by === seed) { p.shared = true; return p; } }
-    return goal === 'pub' ? tap : home;
+    return list.spare ?? home;
   }
   /** Schlägt einen neuen Weg ein, notfalls mitten auf dem alten. */
   function head(to) {
+    bound = !!crossing && to.shore !== undefined && place.shore !== undefined && to.shore !== place.shore;
+    if (bound) to = target.order !== undefined && target.shore === place.shore ? target : berth(place.shore);
     if (to === target) return;
     claim(to);
     const next = way(place, to);
@@ -87,13 +94,28 @@ export function villager({ home, tap, groups, way, line, step, beat, day, lanter
     }
     path = [...path.slice(0, here + 1), ...back, ...next.slice(join)]; at = here + 1;
   }
-  function advance(dt, hour, date, wetness) {
-    const goal = day(hour, date, wetness > bold);
+  function advance(dt, hour, date, wetness, cold = false) {
+    if (ride) {
+      const shore = crossing.landed(ride.k, ride.from, ride.order);
+      if (shore === null) return;
+      crossing.leave(ride.k, ride.seat);
+      ride = null; wish = null;
+      claim(berth(shore)); place = target;
+      return;
+    }
+    const goal = day(hour, date, wetness > bold, cold);
     if (goal !== wish) {
       const { vessel } = place;
       if (vessel && !path && !vessel.row(dt, false)) return; // erst wieder anlegen
       wish = goal; head(resolve(goal));
     } else if (place.vessel && !path) place.vessel.row(dt, true);
+    if (bound && !path && place.order !== undefined) { // am Steg: warten, bis eine Fähre da ist
+      const k = crossing.open(place.shore, place.order);
+      if (k < 0) return;
+      ride = { k, seat: crossing.board(k, seed), order: place.order, from: place.shore, slip: null };
+      place.by = undefined;
+      return;
+    }
     if (path) {
       at += dt * speed / step;
       if (at < path.length - 1) return;
@@ -105,8 +127,10 @@ export function villager({ home, tap, groups, way, line, step, beat, day, lanter
   function reset(date) {
     rand = rng(seed + date * 7919);
     place.vessel?.row(Infinity, false);
+    if (ride) crossing.leave(ride.k, ride.seat);
+    ride = null; bound = false;
     path = null; local = false; at = wait = turn = 0;
-    wish = home; claim(home); place = home;
+    wish = bed(date); claim(wish); place = wish;
   }
 
   /** Zeichnet ihn an einer Stelle; heading ist die Blickrichtung, doing die Tätigkeit im Stehen. */
@@ -128,14 +152,24 @@ export function villager({ home, tap, groups, way, line, step, beat, day, lanter
   return {
     x: home.node[0], y: home.node[1], r: 0.5, h: 0.9, kind: 'villager',
     get place() { return place; }, get busy() { return !!path && !local; },
+    /** Platz auf der Fähre: {k, seat}, null an Land. */
+    get ride() { return ride; },
 
     reset, advance,
 
     update({ hour }) {
       const { lag, dt, jump } = beat;
       dark = hour > 19 || hour < 6;
-      shown = !!path || !place.inside;
+      shown = !!ride || !!path || !place.inside;
       if (!shown) { visible = false; [this.x, this.y] = place.leg.at(-1) ?? place.node; return; }
+      if (ride) { // sitzt an Bord; vom Steg zum Platz geht er in Schritten, während die Fähre noch liegt
+        const [x, y, high] = crossing.seat(ride.k, ride.seat), was = ride.slip ??= jump || !visible ? [0, 0, 0] : [this.x - x, this.y - y, z - high];
+        const far = hypot(was[0], was[1]), k = jump || far < 0.02 ? 0 : Math.max(0, 1 - dt * speed * 2 / far);
+        ride.slip = was.map((v) => v * k);
+        [this.x, this.y, z] = [x + ride.slip[0], y + ride.slip[1], high + ride.slip[2]];
+        heading = crossing.heading(ride.k); visible = true;
+        return;
+      }
       let goal;
       if (path) {
         const s = Math.min(at + lag * speed / step, path.length - 1), i = Math.max(0, Math.min(path.length - 2, Math.floor(s))), f = Math.min(1, s - i), a = path[i], b = path[i + 1] ?? a, len = hypot(b[0] - a[0], b[1] - a[1]);
@@ -157,6 +191,12 @@ export function villager({ home, tap, groups, way, line, step, beat, day, lanter
 
     live(g, env) {
       const { room } = g;
+      if (shown && ride) {
+        const walking = Math.abs(ride.slip?.[0]) + Math.abs(ride.slip?.[1]) > 0.05, full = env.seats?.has(`${ride.k}:${ride.seat}`);
+        // Sitzt dort ein Spieler, steht er daneben im Gang
+        const at = full ? [this.x - heading[0] * 0.35, this.y - heading[1] * 0.35, z - 0.2] : [this.x, this.y, z];
+        return pose(g, env, ...at, heading, walking, full ? '' : 'sit');
+      }
       if (shown) {
         const walking = !!path && at < path.length - 1, full = !walking && place.act === 'sit' && env.guests.some((q) => hypot(q[0] - this.x, q[1] - this.y) < 0.3);
         // Sitzt dort schon ein Spieler, bleibt er dahinter stehen

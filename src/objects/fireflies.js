@@ -2,7 +2,7 @@ import { RAMP } from '../palette.js';
 import { rng } from '../noise.js';
 import { cos, sin } from '../exact.js';
 
-/** Glühwürmchenschwarm, nur in der Dämmerung und nachts zu sehen. */
+/** Glühwürmchenschwarm, nur im Frühling und Sommer in der Dämmerung und nachts zu sehen. */
 export function fireflies({ x = 0, y = 0, count = 7, spread = 1.8, seed = 1 } = {}) {
   const rand = rng(seed);
   const flies = Array.from({ length: count }, () => ({
@@ -14,7 +14,7 @@ export function fireflies({ x = 0, y = 0, count = 7, spread = 1.8, seed = 1 } = 
     f.y + 0.5 * cos(time * f.pace * 0.8 + f.b), f.z + 0.22 * sin(time * f.pace * 1.7 + f.a),
   ];
   /** Leuchtkraft 0..1: langsames Aufglimmen mit dunklen Pausen. */
-  const power = (f, { time, hour, sky }) => (sky.rain < 0.3 && (hour > f.from || hour < f.to) ? Math.max(0, sin(time * f.blink + f.b * 3) * 1.3 - 0.2) : 0);
+  const power = (f, { time, hour, sky, season }) => (sky.rain < 0.3 && season.turn < 0.5 && season.bare < 0.3 && (hour > f.from || hour < f.to) ? Math.max(0, sin(time * f.blink + f.b * 3) * 1.3 - 0.2) : 0);
 
   return {
     x, y, r: spread + 1, h: 2, kind: 'fireflies',

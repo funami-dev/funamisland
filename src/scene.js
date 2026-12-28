@@ -6,13 +6,13 @@ export const LAYOUT = {
   quad: [['o', 3, 'f32'], ['e1', 3, 'f32'], ['e2', 3, 'f32'], ['n', 3, 'f32'], ['rect', 4, 'f32']],
   ball: [['ball', 4, 'f32'], ['paint', 3, 'f32'], ['move', 2, 'f32']],
   leaf: [['pos', 3, 'f32'], ['normal', 3, 'i8n'], ['amb', 1, 'u8n'], ['stamp', 1, 'u8'], ['move', 3, 'u8n']],
-  blade: [['pos', 2, 'f32'], ['look', 4, 'u8'], ['shade', 2, 'u8n'], ['drop', 1, 'u8n'], ['pad', 1, 'u8']],
+  blade: [['pos', 2, 'f32'], ['look', 4, 'u8'], ['shade', 2, 'u8n'], ['drop', 1, 'u8n'], ['early', 1, 'u8']],
   dot: [['pos', 3, 'f32'], ['paint', 3, 'f32']],
   cast: [['ball', 4, 'f32']],
   lamp: [['pos', 3, 'f32'], ['aim', 3, 'f32']],
 };
 /** Oberflächen von Kugeln. */
-export const PLAIN = 0, BARK = 1, ROCK = 2, CORE = 3;
+export const PLAIN = 0, BARK = 1, ROCK = 2, CORE = 3, TWIG = 4;
 
 export const ATLAS_W = 2048;
 
@@ -98,12 +98,12 @@ export class Scene {
     return Array.isArray(look) ? this.atlas.solid(...look) : this.atlas.paint(look, ...size.map((v) => Math.max(1, Math.round(v))));
   }
 
-  /** Kugel. skin ist die Oberfläche, k und phase bestimmen das Schwanken im Wind (nur CORE). */
+  /** Kugel. skin ist die Oberfläche, k und phase bestimmen das Schwanken im Wind (nur CORE; bei TWIG ist phase der Baum). */
   addBall(x, y, z, r, ramp, amb, skin = PLAIN, k = 0, phase = 0) { this.ball.push(x, y, z, r, ramp, amb, skin, k, phase); }
 
   /** Laubbüschel; k ist die relative Höhe im Baum, phase und idle versetzen die Bewegung (0..1). */
   addLeaf(x, y, z, nx, ny, nz, amb, stamp, phase, k, idle) { this.leaf.push(x, y, z, nx, ny, nz, amb, stamp, phase, k, idle); }
 
-  /** Halm mit h Pixeln Höhe; bloom ist die Rampe der Blüte oder 0, z die Höhe des Bodens (0 bis -4). */
-  addBlade(x, y, h, ramp, tone, phase, bloom = 0, z = 0) { this.blade.push(x, y, h, ramp, bloom, 0, tone, phase, -z / 4, 0); }
+  /** Halm mit h Pixeln Höhe; bloom ist die Rampe der Blüte oder 0, z die Höhe des Bodens (0 bis -4), early: blüht nur im Frühling. */
+  addBlade(x, y, h, ramp, tone, phase, bloom = 0, z = 0, early = false) { this.blade.push(x, y, h, ramp, bloom, 0, tone, phase, -z / 4, early ? 1 : 0); }
 }

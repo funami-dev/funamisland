@@ -1,9 +1,10 @@
 import { RAMP } from '../palette.js';
 import { rng } from '../noise.js';
 import { WIND_DIR } from '../env.js';
-import { BARK, CORE } from '../scene.js';
+import { BARK, CORE, TWIG } from '../scene.js';
 import { STAMP_COUNT, SWAY_MAX } from '../shaders.js';
 import { cos, hypot, sin } from '../exact.js';
+import { foliage } from '../season.js';
 
 const models = new Map();
 
@@ -65,10 +66,17 @@ function build(size, leaves, seed) {
   for (const b of blobs.slice(0, -1)) limb(fork, b.p, 0.15, 0.05);
   limb(knee, blobs.at(-1).p, 0.12, 0.05);
 
+  // Feine Zweige, sichtbar erst, wenn das Laub fällt
+  const twigs = [], sprout = rng(seed + 500);
+  for (const b of blobs) for (let i = 0; i < 4; i++) {
+    const a = start + i * 1.57 + sprout() * 1.2, up = 0.25 + sprout() * 0.7, q = b.r * (0.75 + sprout() * 0.35), flat = Math.sqrt(1 - up * up), steps = Math.ceil(q * 10);
+    for (let k = 1; k <= steps; k++) { const t = k / steps * q; twigs.push([b.p[0] + cos(a) * flat * t, b.p[1] + sin(a) * flat * t, b.p[2] + up * t, 0.05 - 0.02 * k / steps]); }
+  }
+
   // Fallende Blätter brauchen keinen Zustand, ihre Bahn folgt allein aus der Zeit.
   const falling = Array.from({ length: 7 }, () => ({ p: at(0.6 + rand(), rand() * 6.28, 2.4 + rand()), t: rand(), phase: rand() * 6.28 }));
 
-  return { blobs, foliage, wood, falling };
+  return { blobs, foliage, wood, twigs, falling };
 }
 
 /**
@@ -80,7 +88,7 @@ function build(size, leaves, seed) {
  * @param {number} o.seed       anderer Wert = anderer Baum
  */
 export function tree({ x = 0, y = 0, size = 1, leaves = 1, seed = 1 } = {}) {
-  const m = model(size, leaves, seed), idle = ((x / 6.2832) % 1 + 1) % 1; // jeder Baum schwankt für sich
+  const m = model(size, leaves, seed), idle = Math.round(((x / 6.2832) % 1 + 1) % 1 * 255) / 255; // jeder Baum schwankt und färbt sich für sich, so genau wie im Puffer
   const [wx, wy] = WIND_DIR;
 
   return {
@@ -88,21 +96,23 @@ export function tree({ x = 0, y = 0, size = 1, leaves = 1, seed = 1 } = {}) {
 
     build(b) {
       for (const [px, py, pz, r] of m.wood) b.addBall(x + px, y + py, pz, r, RAMP.bark, 0.2 + Math.min(0.06, pz * 0.05), BARK);
+      for (const [px, py, pz, r] of m.twigs) b.addBall(x + px, y + py, pz, r, RAMP.bark, 0.24, TWIG, 0, idle * 6.2832);
       // Dunkler Kern, damit zwischen den Büscheln Tiefe statt Himmel liegt
       for (const { p, r } of m.blobs) b.addBall(x + p[0], y + p[1], p[2], r * 0.86, RAMP.leaf, 0.12, CORE, p[2] / (4 * size), idle * 6.2832);
       // Je weiter oben, desto stärker schwankt das Laub
       for (const l of m.foliage) b.addLeaf(x + l.x, y + l.y, l.z, l.nx, l.ny, l.nz, l.amb, l.stamp, l.phase, l.z / (4 * size) / SWAY_MAX, idle);
     },
 
-    live(g, { travel, wind }) {
-      if (wind < 0.05) return;
+    live(g, { travel, wind, season }) {
+      const { color, bare, bloom } = foliage(idle, season), ramp = RAMP[bloom > 0.3 ? 'blossom' : color];
+      if (wind < 0.05 || bare > 0.95) return;
       for (const f of m.falling) {
         const turns = travel * 0.045 + f.t + x * 0.37, u = turns - Math.floor(turns);
         const drift = u * 3.2 + sin(u * 20 + f.phase) * 0.18;
         g.project(x + f.p[0] + wx * drift, y + f.p[1] + wy * drift, Math.max(0.05, f.p[2] * (1 - u)));
         const px = Math.round(g.px), py = Math.round(g.py), flat = sin(u * 40 + f.phase) > 0;
-        g.put(px, py, g.pc + 0.1, RAMP.leaf, 0.4, g.sun[2]);
-        g.put(px + (flat ? 1 : 0), py + (flat ? 0 : 1), g.pc + 0.1, RAMP.leaf, 0.3, g.sun[2]);
+        g.put(px, py, g.pc + 0.1, ramp, 0.4, g.sun[2]);
+        g.put(px + (flat ? 1 : 0), py + (flat ? 0 : 1), g.pc + 0.1, ramp, 0.3, g.sun[2]);
       }
     },
   };

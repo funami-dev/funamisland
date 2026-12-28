@@ -31,6 +31,7 @@ uniform vec3 R, U, F, sun;
 uniform vec2 origin, size, shadeMid; // shadeMid: Mitte der Schattenkarte in Texeln
 uniform float time, travel, wind;
 uniform vec4 sky; // Bewölkung, Regen, Nebel, Sturm
+uniform vec4 year; // Jahreszeit: Blüte, Herbstfärbung, kahle Bäume, Schnee (season.js)
 uniform vec4 room; uniform float roomTop; // betretener Raum: Grundriss und Höhe, 0 heißt keiner
 uniform sampler2D noiseTex;
 ${Object.entries(RAMP).map(([name, i]) => `const int ${name.toUpperCase()} = ${i};`).join('\n')}
@@ -46,6 +47,11 @@ float hash(int a, int b, int c) {
   t = (t ^ (t >> 13)) * 1274126177u;
   return float(t ^ (t >> 16)) / 4294967296.0;
 }
+/** Bleibt hier Schnee liegen? lay: 1 auf der Wiese, weniger, wo er vertreten wird oder abrutscht. */
+bool snowy(vec2 p, float lay) { return year.w * lay > 0.08 + noise(p * 0.8) * 0.55 + noise(p * 3.1 + 7.0) * 0.27; }
+/** Laub eines Baums mit der Zufallszahl own: Rampe und wie kahl er ist. Gleich wie foliage() in season.js. */
+int leafRamp(float own) { float mixed = fract(own * 7.31); return year.y > 0.15 + own * 0.6 ? (mixed < 0.4 ? AMBER : mixed < 0.75 ? RUST : GOLD) : LEAF; }
+float leafLoss(float own) { return clamp(year.z * 1.5 - own * 0.5, 0.0, 1.0); }
 `;
 
 const LAND = `
@@ -81,6 +87,8 @@ layout(location = 0) out vec4 g0;
 float toDepth(float c) { return 0.5 - c / 400.0; }
 /** Bildpixel, y nach unten. */
 vec2 pixel() { return vec2(floor(gl_FragCoord.x), size.y - 1.0 - floor(gl_FragCoord.y)); }
+/** Liegt die Stelle im betretenen Raum? */
+bool inRoom(vec3 w) { return roomTop > 0.0 && w.z < roomTop + 0.05 && all(greaterThan(w.xy, room.xy - 0.12)) && all(lessThan(w.xy, room.zw + 0.12)); }
 /** Verdeckt ein Pixel mit der Tiefe c den Raum dahinter? Ein Sockel bleibt stehen. */
 bool covers(float c) {
   if (roomTop <= 0.0) return false;
@@ -119,6 +127,7 @@ float surface(vec4 l) { float h = heightOf(l); return l.x < 0.0 ? min(h, -DEEP) 
 void bank(vec2 p, float t) { // Böschung am Fluss, t = 0 oben bis 1 am Wasser
   ramp = t < 0.5 ? GRASS : SOIL;
   amb = 0.42 - t * 0.2 + (noise(p * 5.0) - 0.5) * 0.2;
+  if (t < 0.6 && snowy(p, 0.9)) { ramp = SNOW; amb = 0.3; }
 }
 /** Blick ins Flussbett: trifft der Sehstrahl unten Wasser oder vorher die Böschung? */
 void basin(vec2 p) {
@@ -134,11 +143,15 @@ void meadow(vec2 p, vec4 l) {
     float pebble = hash(int(floor(p.x * 9.0)), int(floor(p.y * 9.0)), 4);
     ramp = PATH;
     amb = 0.25 + (noise(p * 3.0) - 0.5) * 0.22 + (pebble > 0.93 ? 0.13 : pebble < 0.05 ? -0.1 : 0.0) - (l.y > -0.09 ? 0.12 : 0.0);
+    if (snowy(p, 0.44 + 0.4 * smoothstep(-0.4, 0.0, l.y))) { ramp = SNOW; amb = 0.2 + (pebble > 0.85 ? -0.07 : 0.0); } // festgetreten, in der Mitte schaut der Weg heraus
     return;
   }
   // Farbflecken hängen an der Weltposition, dieselben Formeln nutzt grass.js für die Halme
   ramp = noise(p * 0.9 + vec2(17.0, 5.0)) > 0.64 ? MEADOW : GRASS;
   amb = 0.27 + (noise(p * 1.7 + vec2(3.0, 0.0)) - 0.5) * 0.24 + (l.x < 0.12 ? 0.08 : 0.0);
+  float litter = hash(int(floor(p.x * 8.0)), int(floor(p.y * 8.0)), 6);
+  if (litter < year.y * 0.07 * noise(p * 0.5 + 3.0)) { ramp = litter < 0.012 ? RUST : AMBER; amb = 0.36; } // gefallenes Laub
+  if (snowy(p, 1.0)) { ramp = SNOW; amb = 0.29 + (noise(p * 0.7 + 2.0) - 0.5) * 0.26 + (noise(p * vec2(1.6, 3.4)) - 0.5) * 0.1 + (litter > 0.988 ? 0.2 : 0.0); } // Wehen, einzelne Kristalle glitzern
 }
 void sand(vec2 p, vec4 l) {
   if (l.y < 0.0) { meadow(p, l); return; } // Weg über den Strand
@@ -147,10 +160,11 @@ void sand(vec2 p, vec4 l) {
   ramp = SAND;
   amb = 0.4 + (noise(p * 1.1 + 4.0) - 0.5) * 0.16 + (noise(p * vec2(2.0, 5.0)) - 0.5) * 0.1 + (grain > 0.985 ? 0.2 : grain < 0.02 ? -0.16 : 0.0);
   amb -= 0.2 * (1.0 - smoothstep(0.5, 1.1, d + (noise(p * 2.0) - 0.5) * 0.4)); // nasser Sand
+  if (d > 1.2 && snowy(p, 0.9 * smoothstep(1.2, 2.4, d))) { ramp = SNOW; amb = 0.27 + (noise(p * 0.9) - 0.5) * 0.2; }
 }
 void rockface(vec2 p, float z) {
   float lip = 0.12 + noise(p * 3.0) * 0.22;
-  if (-z < lip) { ramp = GRASS; amb = 0.34; return; } // überhängende Grasnarbe
+  if (-z < lip) { ramp = year.w > 0.5 ? SNOW : GRASS; amb = 0.34; return; } // überhängende Grasnarbe
   if (-z < lip + 0.3) { ramp = SOIL; amb = 0.24 + (noise(p * 5.0) - 0.5) * 0.25; return; }
   float layer = noise(vec2((p.x + p.y) * 0.5, z * 3.4)), crack = noise(vec2((p.x - p.y) * 2.6 + 5.0, z * 0.8)), crack2 = noise(vec2((p.x + p.y) * 2.6, z * 0.8 + 9.0));
   ramp = CLIFF;
@@ -217,13 +231,14 @@ vec4 texel() { return texelFetch(atlasTex, ivec2(area.xy + min(floor(uv * area.z
 `;
 export const QUAD = [`${VERTEX}
 in vec3 o, e1, e2, n; in vec4 rect;
-out vec2 uv; flat out vec4 area; flat out float light;
+out vec2 uv; flat out vec4 area; flat out float light; flat out float level; out vec3 at;
 void main() {
   uv = corner(); area = rect; light = max(0.0, dot(n, sun));
   vec3 p = o + e1 * uv.x + e2 * uv.y;
+  at = p; level = n.z;
   gl_Position = dot(F, n) <= 0.001 ? nowhere() : clip(screen(p), dot(F, p));
 }`, `${FRAGMENT}${ATLAS}
-flat in float light; uniform float hour;
+flat in float light; flat in float level; in vec3 at; uniform float hour;
 bool windowLit(float on) { // wie windowLit in env.js
   if (on < 0.002) return hour > 17.6 || hour < 5.6;
   if (on < 0.1) return hour > 17.6 || hour < 0.6;
@@ -237,20 +252,29 @@ void main() {
   float amb = t.g, on = (t.b * 255.0 - 1.0) / 254.0;
   // Fenster haben eigene Zeiten, abends gehen die Lichter nacheinander an (wie isLit in house.js)
   if (on > -0.001 && windowLit(on)) { ramp = GLOW; amb = t.a; }
-  emit(ramp, (amb - 0.2) / 0.8, light);
+  amb = (amb - 0.2) / 0.8;
+  if (year.w > 0.0 && level > 0.3 && ramp != WATER && ramp != GLOW && ramp != GLASS && !inRoom(at) && snowy(at.xy + at.z * 0.7, 0.75 + 0.25 * level)) { ramp = SNOW; amb = 0.24 + amb * 0.2 + (noise(at.xy * 2.0 + at.z) - 0.5) * 0.14; }
+  emit(ramp, amb, light);
 }`];
 
 const BALL_IN = 'in vec4 ball; in vec3 paint; in vec2 move;';
 export const BALL = [`${VERTEX}${BALL_IN}
-flat out vec4 disc; flat out vec4 look; flat out float height;
+flat out vec4 disc; flat out vec4 look; flat out vec3 mid;
 void main() {
   vec3 p = ball.xyz;
-  if (paint.z > 2.5) p.xy += WIND * sway(p.xy, move.x, move.y);
+  if (paint.z > 2.5 && paint.z < 3.5) p.xy += WIND * sway(p.xy, move.x, move.y);
   vec2 c = screen(p); float r = ball.w * S;
-  disc = vec4(c, r, dot(F, p)); look = vec4(paint, move.y); height = p.z;
+  look = vec4(paint, move.y); mid = p;
+  if (paint.z > 3.5) { if (leafLoss(move.y / 6.2832) < 0.25) { gl_Position = nowhere(); return; } }
+  else if (paint.z > 2.5) { // Kern einer Baumkrone
+    float own = move.y / 6.2832, left = 1.0 - leafLoss(own);
+    if (left < 0.12) { gl_Position = nowhere(); return; }
+    r *= sqrt(left); look.x = float(leafRamp(own));
+  }
+  disc = vec4(c, r, dot(F, p));
   gl_Position = clip(mix(floor(c - r), ceil(c + r) + 1.0, corner()), 0.0);
 }`, `${FRAGMENT}
-flat in vec4 disc; flat in vec4 look; flat in float height;
+flat in vec4 disc; flat in vec4 look; flat in vec3 mid;
 void main() {
   vec2 a = (pixel() + 0.5 - disc.xy) / disc.z * vec2(1.0, -1.0);
   float d = 1.0 - dot(a, a);
@@ -258,53 +282,65 @@ void main() {
   float c = sqrt(d), amb = look.y;
   if (covers(disc.w + c * disc.z / S)) discard;
   vec3 n = a.x * R + a.y * U + c * F;
-  if (look.z > 0.5 && look.z < 1.5) amb += (noise(vec2(atan(n.y, n.x) * 1.6 + 6.0, height * 0.7)) - 0.5) * 0.42; // Rinde
+  if (look.z > 0.5 && look.z < 1.5) amb += (noise(vec2(atan(n.y, n.x) * 1.6 + 6.0, mid.z * 0.7)) - 0.5) * 0.42; // Rinde
   else if (look.z > 1.5 && look.z < 2.5) { // Fels: gerundete Richtungen ergeben ebene, kantige Flächen
     vec3 turn = fract(vec3(look.w * 0.37, look.w * 0.61, disc.z * 0.23 + look.w * 0.17));
     n = normalize(nearest(n * 1.6 + turn - 0.5) - turn + 0.5);
     amb += (hash(int(n.x * 40.0), int(n.y * 40.0), int(look.w)) - 0.5) * 0.16 + (n.z > 0.75 ? 0.08 : 0.0);
   }
-  emit(int(look.x), amb, max(0.0, dot(n, sun)));
+  int ramp = int(look.x);
+  if (year.w > 0.0 && (look.z < 2.5 || look.z > 3.5) && ramp != GLOW && ramp != FALL && n.z > 1.35 - year.w * 0.85 && !inRoom(mid)) { ramp = SNOW; amb = 0.3; }
+  emit(ramp, amb, max(0.0, dot(n, sun)));
   gl_FragDepth = toDepth(disc.w + c * disc.z / S);
 }`];
 
 const LEAF_IN = `in vec3 pos, normal, move; in float amb, stamp;
+#define OWN move.z
+#define LOST (fract(move.x * 3.7) < leafLoss(OWN))
 #define PHASE (move.x * 6.2832)
 #define IDLE (move.z * 6.2832)
 #define RISE (move.y * ${f(SWAY_MAX)})
 `;
 export const LEAF = [`${VERTEX}${LEAF_IN}
-flat out vec2 base; flat out int bits; flat out vec2 light;
+flat out vec2 base; flat out int bits; flat out vec2 light; flat out int hue;
 const int STAMP[${STAMP_COUNT}] = int[](${stampBits});
 void main() {
-  if (dot(normal, F) < -0.25) { gl_Position = nowhere(); return; } // Rückseite der Krone
+  if (LOST || dot(normal, F) < -0.25) { gl_Position = nowhere(); return; } // Rückseite der Krone
   float blow = gust(pos.xy), s = (blow * 0.2 + sin(time * 1.3 + IDLE) * 0.035) * wind * RISE;
   float flutter = sin(time * 5.0 + PHASE) * blow * wind;
   vec3 p = pos + vec3(WIND * s, 0.0);
   base = nearest(screen(p) - vec2(0.0, flutter * 0.6)) + vec2(-2.0, -1.0);
   bits = STAMP[int(stamp)];
   light = vec2(amb + flutter * 0.045, max(0.0, dot(normalize(normal), sun)));
+  hue = leafRamp(OWN);
+  if (fract(OWN * 7.31) < 0.3 && fract(move.x * 5.3) < year.x * 0.75) { hue = BLOSSOM; light.x += 0.12; } // Obstbäume
   gl_Position = clip(base + corner() * vec2(4.0, 3.0), dot(F, p));
 }`, `${FRAGMENT}
-flat in vec2 base; flat in int bits; flat in vec2 light;
+flat in vec2 base; flat in int bits; flat in vec2 light; flat in int hue;
 void main() {
   ivec2 q = ivec2(pixel() - base);
   int v = (bits >> ((q.y * 4 + q.x) * 2)) & 3;
   if (v == 0 || covers(fromDepth(gl_FragCoord.z))) discard;
-  emit(LEAF, light.x + (v == 3 ? 0.07 : v == 1 ? -0.09 : 0.0), light.y);
+  emit(hue, light.x + (v == 3 ? 0.07 : v == 1 ? -0.09 : 0.0), light.y);
 }`];
 
 export const BLADE = [`${VERTEX}
-in vec2 pos; in vec4 look; in vec2 shade; in float drop;
+in vec2 pos; in vec4 look; in vec2 shade; in float drop, early;
 flat out vec3 base; flat out vec3 form; flat out vec4 tint;
 void main() {
   if (roomTop > 0.0 && all(greaterThan(pos, room.xy - 0.15)) && all(lessThan(pos, room.zw + 0.15))) { gl_Position = nowhere(); return; } // kein Gras in der Stube
   vec3 p = vec3(pos, drop * -4.0);
-  float h = look.x, bloom = look.z > 0.5 ? 1.0 : 0.0, s = gust(pos) * wind;
+  float h = look.x, bloom = look.z > 0.5 ? 1.0 : 0.0, kind = look.y, cold = max(year.z, year.w);
+  if (bloom > 0.5 ? (early > 0.5 ? shade.y >= year.x : shade.y < max(year.y * 0.8, cold)) : shade.y < year.w * 0.8) { gl_Position = nowhere(); return; } // Blumen haben ihre Zeit, unter Schnee schaut wenig Gras heraus
+  if (int(kind) == STRAW && drop == 0.0) { // Weizen: im Frühling grün und kurz, im Herbst geerntet
+    h = max(1.0, floor(h * mix(1.0, 0.25, max(year.y, cold)) * mix(1.0, 0.55, year.x)));
+    if (year.x > 0.4) kind = float(GRASS);
+  } else if (bloom < 0.5) h = max(1.0, floor(h * (1.0 - 0.6 * year.w)));
+  float s = gust(pos) * wind;
   float lean = S * dot(R.xy, WIND) / 23.0;
   float bow = lean * s * (bloom > 0.5 ? 4.0 : h * 0.85) + sin(time * 2.6 + shade.y * 6.2832) * 0.55 * min(1.0, wind * 1.5);
   base = vec3(floor(screen(p)), dot(F, p));
-  form = vec3(h, bow, bloom); tint = vec4(look.y, look.z, shade.x, 0.1 + (bloom > 0.5 ? 0.0 : 0.13 * s)); // Böen lassen die Spitzen aufleuchten
+  form = vec3(h, bow, bloom); tint = vec4(kind, look.z, shade.x, 0.1 + (bloom > 0.5 ? 0.0 : 0.13 * s)); // Böen lassen die Spitzen aufleuchten
   float tip = nearest(bow);
   vec2 lo = vec2(base.x + min(0.0, tip) - bloom, base.y - h + 1.0 - bloom * 2.0), hi = vec2(base.x + max(0.0, tip) + 1.0 + bloom, base.y + 1.0);
   vec2 px = mix(lo, hi, corner());
@@ -346,10 +382,11 @@ void main() {
 export const SHADOW_BALL = [`${VERTEX}${BALL_IN}
 void main() {
   vec2 uv = shadowUV(ball.xyz); float q = ball.w * ${f(SHADOW_T)};
-  gl_Position = paint.z > 2.5 ? nowhere() : shadowClip(mix(nearest(uv - q), nearest(uv + q), corner()), ball.z);
+  gl_Position = (paint.z > 2.5 && paint.z < 3.5) || (paint.z > 3.5 && leafLoss(move.y / 6.2832) < 0.25) ? nowhere() : shadowClip(mix(nearest(uv - q), nearest(uv + q), corner()), ball.z);
 }`, NOTHING];
 export const SHADOW_LEAF = [`${VERTEX}${LEAF_IN}
 void main() {
+  if (LOST) { gl_Position = nowhere(); return; }
   vec3 p = pos + vec3(WIND * sway(pos.xy, RISE, IDLE), 0.0);
   vec2 uv = shadowUV(p);
   gl_Position = shadowClip(mix(nearest(uv - 1.6), nearest(uv + 1.6), corner()), p.z);
@@ -426,7 +463,7 @@ float sunlight(vec3 w, float lit) {
 }
 /** Ringe von Regentropfen auf Wasser. */
 float rings(vec2 w) {
-  if (sky.y < 0.02) return 0.0;
+  if (sky.y < 0.02 || year.w > 0.5) return 0.0;
   vec2 g = w * 2.6, cell = floor(g);
   float own = hash(int(cell.x), int(cell.y), 21), beat = time * 1.2 + own;
   int turn = int(floor(beat));
@@ -475,6 +512,7 @@ vec3 river(ivec2 p, Point q) {
   if (shore < 0.1 + 0.09 * sin(time * 1.4 + swell * 14.0)) value = 0.62 + 0.24 * bright; // Schaum am Ufer
   else if (bright > 0.6 && ripple > 0.73) value += 0.27; // Glitzern
   value += rings(q.w.xy) * 0.3;
+  if (shore < year.w * (0.12 + 0.75 * noise(q.w.xy * 0.9 + 5.0))) return shadeOf(SNOW, (0.42 + 0.22 * bright + (swell - 0.5) * 0.3 + q.glow * 0.2) * 7.0 + bayer(p) * 0.5, q.glow > 0.24); // Eis am Ufer
   return shadeOf(WATER, value * 7.0 + bayer(p) * 0.5, q.glow > 0.24);
 }
 /** Spiegelung: der gespiegelte Sehstrahl läuft im Bild senkrecht nach oben und verliert dabei Tiefe. */
@@ -534,6 +572,21 @@ float streaks(ivec2 p) {
   }
   return 0.0;
 }
+/** Schneeflocken in drei Ebenen, sie treiben mit dem Wind. */
+float flakes(ivec2 p) {
+  vec2 s = vec2(p) - floor(origin);
+  for (int i = 0; i < 3; i++) {
+    float k = float(i), size = 15.0 - 3.0 * k, row = s.y - time * (34.0 - 8.0 * k);
+    float x = s.x - dot(R.xy, WIND) * travel * (9.0 - 2.0 * k) + sin(time * 0.8 + k * 2.0 + floor(row / size) * 1.7) * 3.0;
+    vec2 cell = floor(vec2(x, row) / size), q = floor(vec2(x, row) - cell * size);
+    float own = hash(int(cell.x), int(cell.y), 40 + i);
+    if (own > sky.y * 0.75) continue;
+    vec2 at = floor(vec2(hash(int(cell.x), int(cell.y), 50 + i), hash(int(cell.x), int(cell.y), 60 + i)) * (size - 3.0)), d = q - at;
+    float wide = i == 0 ? 2.0 : 1.0;
+    if (d.x >= 0.0 && d.y >= 0.0 && d.x < wide && d.y < wide) return 0.9 - 0.2 * k;
+  }
+  return 0.0;
+}
 /** Liegt die Stelle im betretenen Raum? Dort bleibt es trocken. */
 bool indoors(vec3 w) { return roomTop > 0.0 && w.z < roomTop + 0.05 && all(greaterThan(w.xy, room.xy - 0.12)) && all(lessThan(w.xy, room.zw + 0.12)); }
 /** Nebel, Regen und Wetterleuchten über dem fertigen Bild. */
@@ -545,7 +598,8 @@ void weather(ivec2 p, Point q) {
     dense = clamp(floor(dense * 7.0 + bayer(p) + 0.5) / 7.0, 0.0, 0.84);
     color.rgb = mix(color.rgb, haze + q.glow * vec3(0.4, 0.26, 0.08), dense);
   }
-  if (sky.y > 0.02) {
+  if (sky.y > 0.02 && year.w > 0.5) color.rgb = mix(color.rgb, min(vec3(1.0), haze * 1.35), flakes(p));
+  else if (sky.y > 0.02) {
     ivec3 cell = ivec3(floor(q.w * 7.0));
     if (q.lit > 0.2 && hash(cell.x + cell.z * 31, cell.y, int(time * 9.0)) < 0.012 * sky.y) color.rgb = mix(color.rgb, haze, 0.45); // Aufspritzen
     color.rgb = mix(color.rgb, haze * 1.1, streaks(p));

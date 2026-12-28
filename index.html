@@ -97,7 +97,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 .shared :is(#dice,#clock,#wind,#hourRow),.waiting :is(.corner,#world){display:none}
 .unseen{display:block;position:fixed;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 .shared .row{grid-template-columns:1fr}
-#weather:disabled{background:none;color:#f7d65c;cursor:default}
+#weather:disabled,#season:disabled{background:none;color:#f7d65c;cursor:default}
 [hidden]{display:none!important}
 @media(max-height:460px){.tl .box{width:340px;grid-template-columns:1fr 1fr}.tl .box p{grid-column:1/-1}}
 </style>
@@ -132,6 +132,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
     <label id="hourRow"><span>Tageszeit</span><input id="hour" type="range" min="0" max="24" step="0.25"></label>
     <label><span>Wind <output id="windOut" for="wind"></output></span><input id="wind" type="range" min="0" max="1" step="0.05"></label>
     <div class="row"><button id="clock" aria-label="Zeit läuft"><svg width="16" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 1h4v14H2zM10 1h4v14h-4z"/></svg><svg width="16" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 0h3v16H3zM6 2h3v12H6zM9 5h3v6H9zM12 7h2v2h-2z"/></svg></button><button id="weather" title="Wetter wechseln"></button></div>
+    <button id="season" title="Jahreszeit wechseln"></button>
   </div>
   <p id="place" role="status"></p>
   <button id="ride" class="small" title="Taste F" hidden></button>

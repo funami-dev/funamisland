@@ -51,7 +51,7 @@ export function generate(seed) {
   const half = (FIELDS - 1) / 2, shift = rng(seed)() * 32, land = terrain(seed, HALF);
 
   // 1. Dorf, Höfe, Hafen und Leuchtturm, dann Wege von jeder Tür zum Marktplatz
-  const plan = settle(dice(seed * 1009 + 7), land), { buildings, harbor } = plan;
+  const plan = settle(dice(seed * 1009 + 7), land), { buildings } = plan;
   land.connect([...plan.buildings, ...plan.gates, ...(plan.posts.camp ? [plan.posts.camp] : [])], plan.taken.filter((t) => t.solid));
   for (const b of buildings) b.room = room(b);
   const objects = [...land.bridges.map(bridge), ...buildings, ...plan.things, ...plan.trees.map(tree)];
@@ -90,7 +90,7 @@ export function generate(seed) {
 
   // 4. Leben
   const life = dice(seed * 13 + 1);
-  objects.push(...populate(plan, land, (p) => stand(p, land, harbor), seed));
+  objects.push(...populate(plan, land, (p) => stand(p, land, plan.piers), seed));
   const { x: lx, y: ly, size } = land.lake;
   objects.push(
     ducks({ x: lx, y: ly, radius: size * 0.55, adults: 2, chicks: 4, seed: life.int(1, 999) }),
@@ -117,10 +117,13 @@ function group(objects) {
 }
 
 /** Stellt einen Punkt auf Boden, Brücke oder Steg. */
-function stand(p, land, pier) {
+function stand(p, land, piers) {
   for (const b of land.bridges) { const q = onBridge(b, p); if (q) return q; }
-  const dx = p[0] - pier.from[0], dy = p[1] - pier.from[1], t = dx * pier.out[0] + dy * pier.out[1], s = Math.abs(dx * pier.out[1] - dy * pier.out[0]);
-  return [p[0], p[1], t > 0 && t < pier.length + 2 && s < 2.5 ? DECK : land.height(p[0], p[1])];
+  const planks = piers.some(({ from, out, length }) => {
+    const dx = p[0] - from[0], dy = p[1] - from[1], t = dx * out[0] + dy * out[1], s = Math.abs(dx * out[1] - dy * out[0]);
+    return t > 0 && t < length + 2 && s < 2.5;
+  });
+  return [p[0], p[1], planks ? DECK : land.height(p[0], p[1])];
 }
 
 function dice(seed) {

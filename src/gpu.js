@@ -219,14 +219,14 @@ export class Gpu extends Camera {
     this.draw(`${kind}Live`, kind, 0, stream.count);
   }
 
-  render({ time, travel, wind, sky, calm }) {
+  render({ time, travel, wind, sky, calm, season }) {
     const { gl, w, h } = this;
     this.follow();
     this.values = {
       shadeMid: this.shade.map((v) => v * SHADERS.SHADOW_T),
       R: this.R, U: this.U, F: this.F, sun: this.sun, origin: [this.cx, this.cy], size: [w, h], time, travel, wind,
       hour: this.hour, landOff: this.landOff, flow: this.flow, power: this.colors.sun,
-      sky: [sky.cover, calm ? 0 : sky.rain, sky.fog, sky.storm], wet: sky.wet, flash: sky.flash, haze: this.colors.haze, dusk: twilight(this.hour),
+      sky: [sky.cover, calm ? 0 : sky.rain, sky.fog, sky.storm], year: [season.bloom, season.turn, season.bare, season.snow], wet: sky.wet, flash: sky.flash, haze: this.colors.haze, dusk: twilight(this.hour),
       room: this.room?.area ?? [0, 0, 0, 0], roomTop: this.room?.high ?? 0,
       beam: this.beam ? 1 : 0, beamFrom: this.beam?.[0] ?? [0, 0, 0], beamTo: this.beam?.[1] ?? [0, 0, 0],
     };

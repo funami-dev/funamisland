@@ -9,6 +9,8 @@ export const WEATHER = {
   sturm: { name: 'Sturm', cover: 1, rain: 1, fog: 0.16, storm: 1 },
   nebel: { name: 'Nebel', cover: 0.4, rain: 0, fog: 1, storm: 0 },
 };
+/** So heißen die Lagen, wenn es schneit statt regnet. */
+export const FROZEN = { regen: 'Schnee', sturm: 'Schneesturm' };
 const PARTS = ['cover', 'rain', 'fog', 'storm'];
 const BLOCK = 4; // so viele Stunden hält eine Lage
 
@@ -28,15 +30,16 @@ export function forecast(total, seed) {
 export function createSky() {
   const sky = { cover: 0, rain: 0, fog: 0, storm: 0, wet: 0, flash: 0 };
   return Object.assign(sky, {
-    /** @param {string} kind  Lage aus WEATHER; dt in Sekunden, Infinity springt sofort. */
-    step(kind, dt, time, calm) {
+    /** @param {string} kind  Lage aus WEATHER; dt in Sekunden, Infinity springt sofort; snow: Schneedecke. */
+    step(kind, dt, time, calm, snow = 0) {
+      const damp = snow > 0.5 ? 0 : sky.rain > 0.1 || snow > 0.02 ? 1 : 0; // Schnee nässt erst, wenn er taut
       const k = 1 - Math.exp(-dt / 2.5);
       for (const p of PARTS) sky[p] += (WEATHER[kind][p] - sky[p]) * k;
       // Der Boden wird schnell nass und trocknet langsam
-      sky.wet += ((sky.rain > 0.1 ? 1 : 0) - sky.wet) * (1 - Math.exp(-dt / (sky.rain > 0.1 ? 5 : 18)));
+      sky.wet += (damp - sky.wet) * (1 - Math.exp(-dt / (damp ? 5 : 18)));
       // Wetterleuchten: ein einzelnes, sanftes Aufhellen, höchstens alle neun Sekunden
       const slot = Math.floor(time / 9), r = hash(slot, 77), t = time - slot * 9 - r * 6;
-      sky.flash = !calm && sky.storm > 0.7 && r < 0.75 && t > 0 ? Math.min(1, t * 8) * Math.exp(-t * 2.5) : 0;
+      sky.flash = !calm && snow < 0.5 && sky.storm > 0.7 && r < 0.75 && t > 0 ? Math.min(1, t * 8) * Math.exp(-t * 2.5) : 0;
     },
   });
 }

@@ -14,7 +14,7 @@ Dann http://localhost:8000 öffnen. Der Browser braucht WebGL 2.
 
 Steuerung: Antippen, Pfeiltasten oder `WASD` lassen die Figur laufen, Ziehen schaut sich um, `Q`/`E` dreht, Mausrad, zwei Finger oder `+`/`-` zoomt.
 
-In den Ecken sitzen vier kleine Bedienelemente: oben links das Menü (Figur, Zusammen spielen, Ton, neue Welt), oben rechts Karte und Zoom, unten links die Uhr mit Tageszeit, Wind und Wetter, unten rechts die Drehung. Es ist immer nur ein Kasten offen; `Esc` oder ein Tipp in die Welt schließt ihn, nur die Karte bleibt offen.
+In den Ecken sitzen vier kleine Bedienelemente: oben links das Menü (Figur, Zusammen spielen, Ton, neue Welt), oben rechts Karte und Zoom, unten links die Uhr mit Tageszeit, Wind, Wetter und Jahreszeit, unten rechts die Drehung. Es ist immer nur ein Kasten offen; `Esc` oder ein Tipp in die Welt schließt ihn, nur die Karte bleibt offen.
 Ein Klick auf die Karte springt an die Stelle.
 
 Ausführlicher steht alles im [Entwicklerhandbuch](docs/Funamisland-Entwicklerhandbuch.pdf): Aufbau des Codes, Anleitungen, Funktionen.
@@ -120,6 +120,19 @@ eingestellt hat, startet mit stehender Uhr. Die Wetterlagen stehen in `WEATHER` 
 
 `forecast(stunden, seed)` sagt die Lage im Modus „Auto“ voraus. Objekte lesen den aktuellen Himmel aus `env.sky`.
 
+## Jahreszeiten
+
+Jede Insel beginnt im Sommer, nach zwei Spieltagen (`DAYS` in `src/season.js`, 16 Minuten) folgt die nächste Jahreszeit. `seasonAt(stunden)` rechnet sie aus der Uhr, auf einer gemeinsamen Insel ist sie also für alle gleich. Allein lässt sie sich im Kasten der Uhr umstellen.
+
+| Wert in `env.season` | Bedeutung (0 bis 1) |
+| --- | --- |
+| `bloom` | Obstbäume und Krokusse blühen |
+| `turn` | Herbstfärbung, jeder Baum zu seiner Zeit |
+| `bare` | kahle Bäume |
+| `snow` | Schneedecke; ab 0,5 schneit es statt zu regnen |
+
+Die Shader bekommen dieselben Werte als `year`. `snowy()` in `src/shaders.js` entscheidet, wo Schnee liegen bleibt.
+
 ## Spielfigur
 
 | Datei | Was |
@@ -134,7 +147,7 @@ Wer etwas Neues mit einem Hindernis in die Welt stellt, trägt es in `walk.js` e
 
 ## Zusammen spielen
 
-„Zusammen“ macht aus der aktuellen Insel eine gemeinsame und erzeugt einen Einladungslink (`?insel=…`). Wer ihn hat, kann mitspielen, höchstens 20 gleichzeitig, ohne Konto. Uhrzeit und Wetter laufen dort für alle gleich, die Regler dafür gibt es nur allein.
+„Zusammen“ macht aus der aktuellen Insel eine gemeinsame und erzeugt einen Einladungslink (`?insel=…`). Wer ihn hat, kann mitspielen, höchstens 20 gleichzeitig, ohne Konto. Uhrzeit, Wetter und Jahreszeit laufen dort für alle gleich, die Regler dafür gibt es nur allein.
 
 Der Server (`server/`) läuft bei Cloudflare: ein Worker nimmt Anfragen an, jede Insel ist ein eigenes Durable Object. Er kennt nur Startwert, Uhr und Mitspieler. Welt, Wetter und Bewohner rechnet jeder Browser selbst aus, sie hängen nur von Startwert und Uhr ab. Dafür gelten drei Regeln:
 
@@ -171,6 +184,7 @@ Fähre antippen oder Taste F: einsteigen. An einem Steg steigt man genauso wiede
 - `src/ferry.js` ist der Fahrplan, reine Rechnung aus Strecke und Uhr. Spiel und Server nutzen dieselbe Datei, deshalb sehen alle dieselbe Fähre, ohne dass ihre Position übertragen wird.
 - `src/plan.js` sucht vor beiden Dörfern einen Strand für den Steg und legt die Strecke mit Abstand zur Küste (`survey`, `lane`, `track`). Findet sich keine, hat die Insel nur den Hafen.
 - `ferryboat` in `src/objects/harbor.js` zeichnet das Boot und nennt die Sitzplätze.
+- Fünf Bewohner je Dorf reisen (`traveller` in `src/routine.js`): einen Tag hinüber, Nacht im Gasthaus, am nächsten Tag zurück.
 - Der Server prüft beim Ein- und Aussteigen, ob die Fähre gerade an diesem Steg liegt.
 - Wer allein spielt und die Tageszeit anhält, kann trotzdem fahren: Die Fähren haben dann ihre eigene Uhr (`state.sail`).
 

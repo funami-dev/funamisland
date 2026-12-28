@@ -28,6 +28,16 @@ const RAMPS = {
   umber:   ['#2a1a26', '#47292d', '#6b4037', '#8f5a45', '#b47c5c', '#d6a47e'],
   firefly: ['#5d7a2e', '#8fb03c', '#c6e04e', '#eaff7a', '#fbffc8', '#ffffff'],
   glow:    ['#8a3b2c', '#c9662f', '#f09b3e', '#fbc95c', '#ffe08a', '#fff3c4'],
+  amber:   ['#2e1a2e', '#5a3030', '#8e4f30', '#c27a34', '#e3a53f', '#f3cd5e', '#fbe894'],
+  rust:    ['#2c1530', '#561f35', '#862f35', '#b44a36', '#d36b3c', '#e8934e', '#f5bf78'],
+  gold:    ['#2a2334', '#4f4134', '#7d6a33', '#ab9237', '#cfb544', '#e8d463', '#f7ec9c'],
+  snow:    ['#39406c', '#5f6c9a', '#8b9cc0', '#b0c1d8', '#cddbe8', '#e3edf3', '#f8fbf8'],
+};
+/** Wiesenfarben der anderen Jahreszeiten, gras und meadow im Sommer stehen oben. */
+const GREENS = {
+  spring: ['#15333a', '#19503f', '#257645', '#3f9445', '#6cb447', '#a0cf52', '#d6ea74'],
+  autumn: ['#1f2c36', '#304038', '#50593c', '#75763f', '#9b9244', '#bdac52', '#dfce74'],
+  winter: ['#1c2b3b', '#2c4044', '#4a5c4c', '#6a7756', '#8b9362', '#abae76', '#d0cf99'],
 };
 const SELF_LIT = new Set(['glow', 'firefly']); // leuchten selbst, die Tageszeit färbt sie nicht
 const GREY = [0.9, 1, 1.12]; // Farbstich unter Wolken
@@ -50,6 +60,7 @@ function rgb(hex) {
   const n = parseInt(hex.slice(1), 16);
   return [n >> 16, (n >> 8) & 255, n & 255];
 }
+const TINTS = Object.fromEntries(Object.entries(GREENS).map(([name, list]) => [name, list.map(rgb)]));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 /** Farbe [r, g, b] einer Rampe bei gegebener Helligkeit (0 bis 1), ohne Tageszeit. */
@@ -67,14 +78,17 @@ const TIMES = [
   { h: 24,   dark: [.42, .5, .85],   light: [.5, .62, .95], sun: .7 },
 ];
 
-/** Fertig getönte Farben für eine Uhrzeit und Bewölkung (0 bis 1): pro Rampe eine Zeile, links normal, rechts im Lampenschein. */
-export function grade(hour, cover = 0) {
+/** Fertig getönte Farben für eine Uhrzeit, Bewölkung (0 bis 1) und Jahreszeit: pro Rampe eine Zeile, links normal, rechts im Lampenschein. */
+export function grade(hour, cover = 0, { bloom, turn, bare, snow } = { bloom: 0, turn: 0, bare: 0, snow: 0 }) {
+  const winter = Math.max(bare, snow), greens = [['spring', bloom * 0.6], ['autumn', turn * 0.85], ['winter', winter * 0.8]];
+  const seasonal = (c, l) => greens.reduce((v, [name, k]) => mix(v, TINTS[name][l], k), c);
   const i = Math.max(1, TIMES.findIndex((k) => k.h >= hour));
   const a = TIMES[i - 1], b = TIMES[i], t = (hour - a.h) / (b.h - a.h);
   const dark = mix(a.dark, b.dark, t), light = mix(a.light, b.light, t);
   const pixels = new Uint8Array(colors.length * LEVELS * 2 * 4);
   const set = (row, col, c) => pixels.set([...c.map((v) => Math.max(0, Math.min(255, Math.round(v)))), 255], (row * LEVELS * 2 + col) * 4);
   colors.forEach((ramp, r) => ramp.forEach((c, l) => {
+    if (r === RAMP.grass || r === RAMP.meadow) c = seasonal(c, l);
     const tint = selfLit[r] ? [1, 1, 1] : mix(dark, light, l / (ramp.length - 1));
     const own = c.map((v, k) => v * tint[k]), grey = own[0] * 0.3 + own[1] * 0.55 + own[2] * 0.15, dull = selfLit[r] ? 0 : cover;
     set(r, l, own.map((v, k) => (v + (grey * GREY[k] - v) * dull * 0.42) * (1 - dull * 0.12)));

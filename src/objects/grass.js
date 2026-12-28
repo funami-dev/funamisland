@@ -45,6 +45,11 @@ export function grass({ x = 0, y = 0, w = 12, d = 12, density = 24, flowers = 0.
         if (land.water(bx, by) < 0.2 || land.inland(bx, by) < 0.1 || land.path(bx, by) < 0.15 || tilled(bx, by)) continue;
         b.addBlade(bx, by, 5 + Math.floor(rand() * 3), RAMP.grass, 0.2, rand(), rand() < 0.65 ? RAMP.white : RAMP.yellow);
       }
+      for (let i = Math.round(w * d * (0.25 + flowers * 0.5)); i > 0; i--) { // Krokusse, nur im Frühling
+        const bx = x0 + rand() * w, by = y0 + rand() * d;
+        if (noise(bx * 0.7 + 11, by * 0.7 + 23) < 0.55 || land.water(bx, by) < 0.2 || land.inland(bx, by) < 0.1 || land.path(bx, by) < 0.1 || tilled(bx, by)) continue;
+        b.addBlade(bx, by, 2 + Math.floor(rand() * 2), RAMP.grass, 0.2, rand(), [RAMP.blossom, RAMP.paint, RAMP.white][Math.floor(rand() * 3)], 0, true);
+      }
     },
   };
 }
