@@ -25,7 +25,7 @@ for (const seed of seeds(4)) test(`Insel ${seed}`, () => {
     for (const o of late) move(o, t);
     here.forEach((o, i) => {
       if (o.kind === 'clockwork') return;
-      assert.equal(!!o.busy, !!late[i].busy); assert.equal(o.place?.id, late[i].place?.id); assert.equal(o.ride?.seat, late[i].ride?.seat);
+      assert.equal(!!o.busy, !!late[i].busy); assert.equal(o.place?.id, late[i].place?.id); assert.equal(o.ride?.seat, late[i].ride?.seat); assert.equal(o.talk?.key, late[i].talk?.key);
       // Wer gerade ein- oder aussteigt, geht noch ein paar Schritte; wer eben erst hinschaut, sieht ihn schon am Platz
       if (o.kind === 'villager' && here.some((f) => f.sail && f.dock !== null && (f.x - o.x) ** 2 + (f.y - o.y) ** 2 < 6)) return;
       const dx = o.x - late[i].x, dy = o.y - late[i].y;

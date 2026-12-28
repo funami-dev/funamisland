@@ -59,6 +59,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
 
   let place = home, target = home, wish = home; // wo er ist (oder herkommt), wohin er geht, was er sich vorgenommen hat
   let path = null, at = 0, local = false, wait = 0, turn = 0; // Weg, Stelle darauf, Weg innerhalb eines Orts
+  let talk = null, rested = 0; // redet gerade mit {other, left}, ab diesem Takt wieder ansprechbar
   let bound = false, ride = null; // will er übers Wasser, sein Platz auf der Fähre {k, seat, order, from, slip}
   let shown = false, visible = false, heading = [1, 0], z = 0, dark = false;
 
@@ -70,6 +71,8 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
     if (goal === 'taproom') return tap;
     if (typeof goal !== 'string') return goal;
     const list = groups[goal], from = Math.floor(rand() * list.length) * (list.spare && goal !== 'away' ? 0 : 1);
+    const mate = goal === 'pub' || goal === 'camp' ? list.indexOf(self.who?.partner?.target) : -1; // Paare sitzen beieinander
+    if (mate >= 0) for (const i of goal === 'pub' ? [(mate + 4) % 8] : [mate + 1, mate - 1]) if (list[i] && (list[i].by === undefined || list[i].by === seed)) { list[i].shared = true; return list[i]; }
     for (let i = 0; i < list.length; i++) { const p = list[(from + i) % list.length]; if (p.by === undefined || p.by === seed) { p.shared = true; return p; } }
     return list.spare ?? home;
   }
@@ -103,6 +106,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
       claim(berth(shore)); place = target;
       return;
     }
+    if (talk) { if ((talk.left -= dt) > 0) return; talk = null; }
     const goal = day(hour, date, wetness > bold, cold);
     if (goal !== wish) {
       const { vessel } = place;
@@ -128,7 +132,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
     rand = rng(seed + date * 7919);
     place.vessel?.row(Infinity, false);
     if (ride) crossing.leave(ride.k, ride.seat);
-    ride = null; bound = false;
+    ride = talk = null; bound = false; rested = 0;
     path = null; local = false; at = wait = turn = 0;
     wish = bed(date); claim(wish); place = wish;
   }
@@ -149,9 +153,15 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
     if (dark && !indoors && (walking || lantern)) sprite(g, p, left ? ['G......', 'G......'] : ['......G', '......G'], colors, false, 4 + (phase & 1));
   }
 
-  return {
+  const self = {
     x: home.node[0], y: home.node[1], r: 0.5, h: 0.9, kind: 'villager',
     who: null, woman: dress, // Name und Beruf vergibt people.js
+    /** Gespräch im Gehen: {other, left}, sonst null. */
+    get talk() { return talk; },
+    get stands() { return path[Math.min(path.length - 1, Math.floor(at))]; },
+    /** Kann man ihn jetzt ansprechen? Nur unterwegs auf kurzen Wegen, wer zur Fähre oder weit nach Hause will, hat keine Zeit. */
+    idle: (beats) => !!path && !local && !talk && !crossing && !ride && beats >= rested && at > 6 && at < path.length - 7 && (path.length - at) * step < 70,
+    meet(other, left, until, key) { talk = { other, left, key }; rested = until; },
     spot: null, // hier war er im letzten Bild zu sehen
     shore: home.shore, get target() { return target; }, get bound() { return bound; },
     get place() { return place; }, get busy() { return !!path && !local; },
@@ -176,12 +186,13 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
       }
       let goal;
       if (path) {
-        const s = Math.min(at + lag * speed / step, path.length - 1), i = Math.max(0, Math.min(path.length - 2, Math.floor(s))), f = Math.min(1, s - i), a = path[i], b = path[i + 1] ?? a, len = hypot(b[0] - a[0], b[1] - a[1]);
+        const s = Math.min(at + (talk ? 0 : lag * speed / step), path.length - 1), i = Math.max(0, Math.min(path.length - 2, Math.floor(s))), f = Math.min(1, s - i), a = path[i], b = path[i + 1] ?? a, len = hypot(b[0] - a[0], b[1] - a[1]);
         if (len > 0.01) heading = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
         // Rechts gehen, damit Entgegenkommende aneinander vorbeipassen; an den Enden mittig
         const lane = 0.16 * Math.max(0, Math.min(1, s / 4, (path.length - 1 - s) / 4));
         goal = [a[0] + (b[0] - a[0]) * f - heading[1] * lane, a[1] + (b[1] - a[1]) * f + heading[0] * lane];
         z = a[2] + (b[2] - a[2]) * f;
+        if (talk) { const [ox, oy] = talk.other.stands ?? goal, ex = ox - a[0], ey = oy - a[1], l = hypot(ex, ey); if (l > 0.05) heading = [ex / l, ey / l]; }
       } else { goal = place.leg.at(-1); z = place.z ??= line([goal, goal]).at(-1)[2]; heading = place.face; }
       const dx = goal[0] - this.x, dy = goal[1] - this.y, far = hypot(dx, dy), most = dt * speed * 2;
       const k = jump || !visible || far <= most ? 1 : most / far; // Wechsel der Wegseite nicht springen lassen
@@ -203,18 +214,19 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
         return pose(g, env, ...at, heading, walking, full ? '' : 'sit');
       }
       if (shown) {
-        const walking = !!path && at < path.length - 1, full = !walking && place.act === 'sit' && env.guests.some((q) => hypot(q[0] - this.x, q[1] - this.y) < 0.3);
+        const walking = !!path && !talk && at < path.length - 1, full = !walking && place.act === 'sit' && env.guests.some((q) => hypot(q[0] - this.x, q[1] - this.y) < 0.3);
         // Sitzt dort schon ein Spieler, bleibt er dahinter stehen
         this.spot = full ? [this.x - heading[0] * 0.5, this.y - heading[1] * 0.5, z] : [this.x, this.y, z];
-        return pose(g, env, ...this.spot, heading, walking, full ? '' : place.act);
+        return pose(g, env, ...this.spot, heading, walking, full || talk ? '' : place.act);
       }
       if (!room || place.room !== room) return;
       const s = room.seat(this, place === home, place === home && (env.hour > room.bedtime || env.hour < 5.8), room.fresh ? null : beat.dt);
       if (!s) return;
-      this.spot = [s.x, s.y, s.z];
+      this.spot = [s.x, s.y, s.z]; this.asleep = s.act === 'sleep';
       pose(g, env, ...this.spot, s.face, s.walking, s.act, true);
     },
 
     lampsLive() { return shown && dark && (path || lantern) ? [{ p: [this.x, this.y, z + 0.3], n: [0, 0, 1], r: lantern ? 2.4 : 1.7 }] : []; },
   };
+  return self;
 }

@@ -1,6 +1,7 @@
 // Tagesablauf: wer auf der Insel wohnt, was er wann tut und wo die Orte dafür liegen.
 import { villager } from './objects/villager.js';
 import { introduce } from './people.js';
+import { date as meeting, mingle, relate } from './social.js';
 import { VILLAGE } from './plan.js';
 import { forecast, wetness, WEATHER } from './weather.js';
 import { hash, rng } from './noise.js';
@@ -12,6 +13,7 @@ const STEP = 0.25; // Punktabstand der Wege in Kacheln
 const TICK = 0.25, PER_HOUR = 80; // Schrittweite in Sekunden, Schritte je Spielstunde
 const PACE = 15; // Kacheln je Spielstunde, die auch der Langsamste schafft
 const MARKET = ['auf dem Markt', 'auf dem Weg zum Markt'];
+const HOSTS = ['inn', 'shop', 'bakery', 'townhall', 'church', 'watermill']; // dort ist tagsüber immer jemand
 const TRAVELLERS = 5; // so viele je Dorf sind mit der Fähre unterwegs
 const DAWN = 4; // um diese Stunde schlafen alle, hier beginnt jeder Tag neu
 
@@ -107,40 +109,44 @@ export function populate(plan, land, stand, seed) {
     const inside = indoors.get(home);
     const { market, pub, groups } = partOf(home);
     if (!way(inside, market[0])) return;
-    people.push(villager({ home: inside, tap: pub.spare, groups, way, line, step: STEP, beat, seed: Math.floor(rand() * 1e6), day: day(inside), ...more }));
-    cards.push({ person: people.at(-1), house: home, job: more?.job });
+    const card = { house: home, job: more?.job };
+    people.push(card.person = villager({ home: inside, tap: pub.spare, groups, way, line, step: STEP, beat, seed: Math.floor(rand() * 1e6), day: day(inside, card), ...more }));
+    cards.push(card);
   }
 
   const span = (a, b) => a + rand() * (b - a), wake = () => span(5.6, 7), sleep = () => span(20.6, 23.4);
   const houses = buildings.filter((b) => b.type === 'house' && !posts.farms.some((f) => f.house === b));
   /** Spätestens dann muss er heim; wer weit draußen wohnt, bricht früher auf. */
   const curfew = (home) => 26.4 - (way(home, partOf({ x: home.node[0], y: home.node[1] }).market[0])?.length ?? 0) * STEP / PACE;
-  const evening = (home, pub, bed) => {
+  const evening = (home, pub, bed, card) => {
     const camper = pub && camp.length && rand() < 0.3 && way(home, camp[0])?.length * STEP < 60;
     bed = Math.min(bed, curfew(home));
-    return (hour, wet, cold) => (hour > bed ? home : camper && !wet && hour < 21.5 ? 'camp' : pub && hour > 18 ? (wet || cold || hour > 22 ? 'taproom' : 'pub') : home);
+    card.eve = { pub, camper }; // Paare gehen zusammen aus
+    return (hour, wet, cold) => (hour > bed ? home : card.eve.camper && !wet && hour < 21.5 ? 'camp' : card.eve.pub && hour > 18 ? (wet || cold || hour > 22 ? 'taproom' : 'pub') : home);
   };
 
   /** Dorfleute: Besorgungen in Etappen von gut zwei Stunden, abends ins Gasthaus. */
-  const townsfolk = (house) => (home) => {
-    const up = wake(), bed = sleep(), shift = rand() * 2.2, own = Math.floor(rand() * 1e5), hardy = rand() < 0.2, late = evening(home, rand() < 0.6, bed), start = Math.min(span(17.6, 19), curfew(home));
-    const friends = partOf(house).nearby.filter((b) => b !== house).sort((a, b) => hypot(a.x - house.x, a.y - house.y) - hypot(b.x - house.x, b.y - house.y)).slice(0, 8).map((b) => indoors.get(b));
+  const townsfolk = (house) => (home, card) => {
+    const up = wake(), bed = sleep(), shift = rand() * 2.2, own = Math.floor(rand() * 1e5), hardy = rand() < 0.2, late = evening(home, rand() < 0.6, bed, card), start = Math.min(span(17.6, 19), curfew(home));
+    const errands = partOf(house).nearby.filter((b) => b !== house && HOSTS.includes(b.type)).map((b) => indoors.get(b)); // Laden, Bäcker, Kirche
     const far = hypot(house.x - harbor.x, house.y - harbor.y), angler = far < 40 ? 0.16 : far < 62 ? 0.05 : 0; // aus dem anderen Dorf ist es zu weit
     return (hour, date, wet, cold) => {
       if (hour < up) return home;
       if (hour > start) return late(hour, wet, cold);
       if (wet && !hardy) return home;
+      const host = meeting(card.person, date, hour);
+      if (host && card.reach(host)) return indoors.get(host.who.house);
       const slot = Math.floor((hour + shift) / 2.2), r = hash(own, date, slot);
-      return r < 0.45 ? 'market' : r < 0.45 + angler ? 'pier' : r < 0.84 ? friends[Math.floor(hash(slot, own, date) * friends.length)] : home;
+      return r < 0.45 ? 'market' : r < 0.45 + angler ? 'pier' : r < 0.84 ? errands[Math.floor(hash(slot, own, date) * errands.length)] ?? 'market' : home;
     };
   };
   /** Wirt, Händler und andere, die tagsüber in ihrem Haus arbeiten. */
-  const keeper = (pub) => (home) => {
-    const stroll = span(16.6, 17.6), late = evening(home, pub, sleep());
+  const keeper = (pub) => (home, card) => {
+    const stroll = span(16.6, 17.6), late = evening(home, pub, sleep(), card);
     return (hour, date, wet, cold) => (hour < stroll ? home : hour < stroll + 1 ? (wet ? home : 'market') : late(hour, wet, cold));
   };
-  const trader = (counter) => (home) => {
-    const open = span(7.4, 8.4), close = span(17, 18), late = evening(home, rand() < 0.7, sleep());
+  const trader = (counter) => (home, card) => {
+    const open = span(7.4, 8.4), close = span(17, 18), late = evening(home, rand() < 0.7, sleep(), card);
     return (hour, date, wet, cold) => (hour < open ? home : hour < close ? (wet ? home : counter) : late(hour, wet, cold));
   };
   /** outside: im Winter gibt es dort nichts zu tun. */
@@ -148,8 +154,8 @@ export function populate(plan, land, stand, seed) {
     const up = wake(), noon = span(11.4, 12), back = noon + span(0.8, 1.4), end = span(17.4, 18.6);
     return (hour, date, wet, cold) => (wet || hour < up || hour > end || (hour > noon && hour < back) ? home : cold && outside ? (hour > back && hour < back + 2.5 ? 'market' : later === field ? home : later) : hour < back ? field : later);
   };
-  const fisher = (berth) => (home) => {
-    const out = span(4.8, 5.4), back = span(10.6, 11.6), start = span(17.5, 18.3), late = evening(home, true, span(20.4, 21.4));
+  const fisher = (berth) => (home, card) => {
+    const out = span(4.8, 5.4), back = span(10.6, 11.6), start = span(17.5, 18.3), late = evening(home, true, span(20.4, 21.4), card);
     return (hour, date, wet, cold) => (hour < out ? home : hour < back ? (wet ? home : berth) : hour > start ? late(hour, wet, cold) : wet || hour < 13.5 ? home : 'pier');
   };
   /** Reisende: einen Tag mit der Fähre ins andere Dorf, dort im Gasthaus schlafen, am nächsten Tag zurück. */
@@ -199,7 +205,15 @@ export function populate(plan, land, stand, seed) {
     else if (['watermill', 'bakery', 'shop', 'townhall', 'church'].includes(b.type)) settle(b, keeper(rand() < 0.6), { job: b.type });
     else if (b.type === 'inn') settle(b, (home) => () => home, { job: 'inn' });
   }
-  introduce(cards, seed);
+  introduce(cards, seed); relate(cards, seed);
+  for (const c of cards) {
+    c.person.roams = c.person.who.friends.length > 0 && (c.job === undefined || c.job === 'mill' || c.job === 'lighthouse');
+    c.person.homely = HOSTS.includes(c.job);
+    c.reach = (host) => host === c.person || (way(indoors.get(c.house), indoors.get(host.who.house))?.length ?? Infinity) * STEP < 45;
+    const mate = cards.find((o) => o.person === c.person.who.partner);
+    if (mate?.eve && c.eve && mate.person.id < c.person.id) c.eve = mate.eve;
+  }
+  for (const p of people) p.who.friends = p.who.friends.filter((f) => f !== p);
   return [clockwork(people, beat, seed), ...people];
 }
 
@@ -245,14 +259,15 @@ const BERTHS = Array.from({ length: SEATS }, (_, i) => [2, 0, 11, 9, 1, 10, 5, 3
  * Wer später dazukommt, spielt den Tag ab DAWN nach und sieht jeden am selben Ort wie die anderen.
  */
 function clockwork(people, beat, seed) {
-  let date, n = 0, clock, seen, skipped = 0, together = false;
-  function begin(d) { date = d; n = 0; for (const p of people) p.reset(d); }
+  let date, n = 0, beats = 0, clock, seen, skipped = 0, together = false;
+  function begin(d) { date = d; n = beats = 0; for (const p of people) p.reset(d); }
   function tick(wet, cold, sail) {
     const h = DAWN + n++ / PER_HOUR, late = h >= 24;
     const total = date * 24 + h;
     beat.sail = sail ?? total;
     cold ??= seasonAt(total).snow > 0.5;
     for (const p of people) p.advance(TICK, late ? h - 24 : h, late ? date + 1 : date, wet ?? wetness(WEATHER[forecast(total - 0.15, seed)]), cold);
+    if (++beats % 4 === 0) mingle(people, beats, date, h);
   }
   return {
     x: 0, y: 0, r: 0, h: 0, kind: 'clockwork',
@@ -278,6 +293,7 @@ function clockwork(people, beat, seed) {
         } else for (beat.lag += dt; beat.lag >= TICK; beat.lag -= TICK) {
           beat.sail = now - (beat.lag - TICK) / TICK / PER_HOUR;
           for (const p of people) p.advance(TICK, hour, day, wetness(sky), cold);
+          if (++beats % 4 === 0) mingle(people, beats, day, hour);
         }
       }
       clock = time; seen = total;

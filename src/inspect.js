@@ -73,7 +73,7 @@ export function describe(o, { world, land, bond, hours }) {
   const people = world.filter((p) => p.kind === 'villager'), town = townAt(land.towns, o.x, o.y)?.name;
   if (o.look) return { title: o.look.name || 'Jemand', sub: 'spielt auch gerade hier', lines: [] };
   switch (o.kind) {
-    case 'villager': return aboutPerson(o, people, land.towns, bond(o));
+    case 'villager': return aboutPerson(o, land.towns, bond(o));
     case 'house': return aboutHouse(o, people, town);
     case 'boat': {
       if (o.type === 'ferry') {

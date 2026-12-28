@@ -142,6 +142,15 @@ Zeigt die Maus auf etwas, erscheint ein Kärtchen; am Handy lange drücken. Bei 
 - Orte in `src/routine.js` bringen ihre Worte mit: `say: ['auf dem Markt', 'auf dem Weg zum Markt']`.
 - Begegnungen zählt `acquaintances()`, höchstens eine je Spieltag. Sie bleiben im Browser, der Server erfährt davon nichts.
 
+## Soziales Leben
+
+Bewohner sind verheiratet, Geschwister, befreundet oder gehen sich aus dem Weg. Freunde besuchen sich, Paare gehen abends zusammen aus, und wer sich unterwegs trifft, bleibt stehen und redet.
+
+- `src/social.js` stiftet Beziehungen (`relate`), verabredet Besuche (`date`) und lässt Leute stehen bleiben (`mingle`, Teil des Takts in `routine.js`).
+- `src/talk.js` enthält alle Sätze. `topics` sammelt, was gerade passt: Wetter, Vorhersage, Beruf, Fähre, Klatsch. `chatter` sagt, wer in diesem Moment was sagt.
+- Neue Sätze kommen in die Listen oben in `talk.js`, höchstens 60 Zeichen. Jedes Thema in `topics` braucht eine eigene Nummer.
+- Zu sehen sind höchstens drei Sprechblasen im Umkreis von elf Kacheln (`HEARD`, `VOICES` in `main.js`).
+
 ## Spielfigur
 
 | Datei | Was |

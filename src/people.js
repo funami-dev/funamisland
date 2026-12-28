@@ -1,6 +1,7 @@
 // Wer ist wer: Namen und Berufe der Bewohner und was man über sie und die Gebäude sagen kann.
 import { rng } from './noise.js';
 import { townAt } from './plan.js';
+import { household, ties } from './social.js';
 
 const WOMEN = 'Ada Alma Anneke Antje Beke Berta Carla Clara Dörte Edda Elke Elsa Emma Femke Frieda Gesa Grete Hanna Hedda Helene Hilke Ida Ilse Imke Inga Jette Johanna Karla Katrin Lene Lina Lotte Maike Marta Mathilda Meta Mina Nele Nora Paula Rieke Rosa Selma Silke Stine Svea Tilda Tomma Ulla Wiebke'.split(' ');
 const MEN = 'Albert Anton Arne Bendix Bruno Carl Detlef Eike Emil Enno Erik Fiete Focko Frerk Fritz Georg Gustav Hannes Hauke Henrik Hinnerk Ingo Jakob Jan Jasper Joris Jost Karl Keno Klaas Konrad Lars Leif Lorenz Ludwig Malte Mats Momme Nils Ole Oskar Otto Paul Piet Rasmus Ruben Sönke Theo Thies Wilko'.split(' ');
@@ -42,6 +43,7 @@ const visit = (house) => (house.family ? `Familie ${house.family}` : 'Bekannten'
 export function doing(v, towns) {
   const { place, target, ride, bound, who } = v, home = (p) => p.of === who.house;
   if (ride) return `fährt mit der Fähre nach ${towns[1 - ride.from].name}`;
+  if (v.talk) return `unterhält sich mit ${v.talk.other.who.first} ${v.talk.other.who.family}`;
   if (v.busy) {
     if (target.say) return target.say[1];
     if (home(target)) return 'auf dem Heimweg';
@@ -55,10 +57,10 @@ export function doing(v, towns) {
 }
 
 /** Karteikarte eines Bewohners: {title, lines}. bond: Satz dazu, wie man zueinander steht. */
-export function aboutPerson(v, people, towns, bond) {
-  const { who } = v, mates = people.filter((p) => p !== v && p.who.house === who.house).map((p) => p.who.first), { type } = who.house, town = towns[v.shore]?.name;
+export function aboutPerson(v, towns, bond) {
+  const { who } = v, { type } = who.house, town = towns[v.shore]?.name;
   const where = ['house', 'hut', 'cabin'].includes(type) ? '' : ` ${HOUSES[type][1]}`;
-  return { title: full(who), sub: who.job, lines: [doing(v, towns), `Wohnt${where} ${townAt(towns, who.house.x, who.house.y) ? 'in' : 'bei'} ${town}${mates.length ? `, mit ${mates.join(' und ')}` : ''}`], bond };
+  return { title: full(who), sub: who.job, lines: [doing(v, towns), `Wohnt${where} ${townAt(towns, who.house.x, who.house.y) ? 'in' : 'bei'} ${town}${household(v) ? ` ${household(v)}` : ''}`, ...ties(v)], bond };
 }
 
 /** Karteikarte eines Gebäudes. */

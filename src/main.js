@@ -6,6 +6,7 @@ import { generate, HALF } from './world.js';
 import { townAt } from './plan.js';
 import { SEA } from './terrain.js';
 import { acquaintances } from './people.js';
+import { chatter } from './talk.js';
 import { describe, under } from './inspect.js';
 import { createSky, forecast, FROZEN, WEATHER } from './weather.js';
 import { approach, seasonAt, seasonOf, SEASONS } from './season.js';
@@ -75,6 +76,8 @@ function relight() {
 /** keep: diese Welt beim nächsten Besuch wieder zeigen. */
 function build(seed, keep = true) {
   state.seed = seed;
+  for (const v of voices.values()) v.bubble.el.remove();
+  voices.clear();
   const made = generate(seed);
   land = made.land;
   map = walkable(made.objects, land, made.gate);
@@ -224,6 +227,7 @@ function draw(now) {
   const placed = [];
   for (const o of [me, ...others]) nameTag(o, placed);
   for (const o of [me, ...others]) if (o.bubble) speech(o, placed, now);
+  overhear(placed, now);
 }
 
 /** Namensschild über dem Kopf; stehen mehrere beisammen, stapeln sich die Schilder. */
@@ -268,6 +272,29 @@ function say(o, text) {
   $('tag').before(el);
   o.bubble = { el, until: performance.now() + 3500 + text.length * 70 };
   $('heard').textContent = `${o === me ? 'Du' : o.look.name || 'Jemand'}: ${text}`; // für Vorleseprogramme
+}
+
+const HEARD = 11, VOICES = 3; // so weit hört man Bewohner (Kacheln von der Bildmitte), so viele zugleich
+const voices = new Map(); // Bewohner -> {bubble, head, key}
+/** Sprechblasen der Bewohner in der Nähe. */
+function overhear(placed, now) {
+  const people = world.filter((o) => o.kind === 'villager'), total = state.day * 24 + state.hour, far = (o) => Math.hypot(o.x - state.x, o.y - state.y);
+  const lines = chatter({ people, room: g.room, kind, season: year, total, seed: state.seed, towns: land.towns, ferry: ferries.length > 0 }, shared ? total * 20 : time)
+    .filter(({ who }) => who.spot && far(who) < HEARD).sort((a, b) => far(a.who) - far(b.who)).slice(0, VOICES);
+  for (const [who, v] of voices) if (!lines.some((l) => l.who === who && l.key === v.key)) { v.bubble?.el.remove(); voices.delete(who); }
+  for (const { who, text, key } of lines) {
+    let v = voices.get(who);
+    if (!v) {
+      const el = Object.assign(document.createElement('div'), { className: 'say folk', textContent: text, ariaHidden: 'true' });
+      $('tag').before(el);
+      voices.set(who, v = { key, bubble: { el } });
+    }
+    g.project(...who.spot);
+    const k = scale / (devicePixelRatio || 1);
+    v.head = { x: Math.round(g.px) * k, y: (Math.round(g.py) - (sky.rain > 0.3 && !who.place.inside ? 21 : 16)) * k };
+    v.bubble.until = now + 1000;
+    speech(v, placed, now);
+  }
 }
 
 /** Führt den Himmel an die gewählte oder vorhergesagte Lage heran; Sturm frischt den Wind auf. */
