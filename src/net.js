@@ -1,10 +1,13 @@
 // Verbindung zu einer gemeinsamen Insel. Bricht sie ab, wird sie von selbst neu aufgebaut.
-import { CLOSED, PING, PONG, round, SEND_MS } from './protocol.js';
+import { CLOSED, PING, PONG, round, SEND_MS, SERVER } from './protocol.js';
+
+// Über Vercel laufen weder WebSockets noch die Begrenzung je Besucher, von dort geht es direkt zum Server
+const base = location.hostname.endsWith('.vercel.app') ? SERVER : location.origin;
 
 /** Legt eine gemeinsame Insel an und liefert ihre Kennung. */
 export async function createIsland(seed) {
   let answer;
-  try { answer = await fetch(`api/insel?seed=${seed}`, { method: 'POST' }); } catch { throw new Error('Der Server ist gerade nicht zu erreichen.'); }
+  try { answer = await fetch(`${base}/api/insel?seed=${seed}`, { method: 'POST' }); } catch { throw new Error('Der Server ist gerade nicht zu erreichen.'); }
   if (answer.status === 429) throw new Error('Das waren viele Inseln auf einmal. Bitte warte eine Minute.');
   if (!answer.ok) throw new Error('Hier läuft kein Server für gemeinsame Inseln.');
   return (await answer.json()).id;
@@ -20,7 +23,7 @@ export function connect(id, on) {
   let ws, tries = 0, heard = 0, inside = false, sentAt = 0, sx, sy, timer;
 
   function open() {
-    const mine = ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/insel/${id}`);
+    const mine = ws = new WebSocket(`${base.replace(/^http/, 'ws')}/api/insel/${id}`);
     heard = Date.now();
     mine.onmessage = ({ data }) => {
       if (mine !== ws) return;

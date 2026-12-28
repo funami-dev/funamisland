@@ -140,6 +140,8 @@ npm run dev      # Spiel und Server lokal
 npm run deploy   # bei Cloudflare bereitstellen
 ```
 
+Die einfache Adresse `funamisland.vercel.app` ist ein Vercel-Projekt ohne eigenen Bau: `vercel.json` reicht die Seite von Cloudflare durch. Inseln und Verbindungen laufen von dort direkt zum Server (`SERVER` und `HOME` in `src/protocol.js`).
+
 ## Tagesablauf
 
 `src/routine.js` legt fest, wer wo wohnt und wann was tut. Jede Rolle (`trader`, `farmer`, `fisher`, `townsfolk`,
