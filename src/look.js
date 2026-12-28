@@ -67,35 +67,37 @@ const BOTTOMS = [
 ];
 const W = 13, H = 19, LEFT = 2, TOP = 4;
 
-/** Setzt die Bilder zusammen; rows(toward, phase) liefert Zeilen für sprite(). */
+/** Setzt die Bilder zusammen; rows(toward, phase) liefert Zeilen für sprite(). pose: 'sit' ohne Beine, 'fish' ohne geschulterte Angel, 'sleep' nur der Kopf. */
 export function figure(look) {
   const cache = new Map(), color = (list, i, d = 0) => [RAMP[list[i][1]], list[i][2] + d];
   const colors = {
     s: color(SKIN, look.skin), e: [RAMP.bark, -0.3], H: color(HAIR, look.hairColor), h: color(HAIR, look.hairColor, -0.1),
     U: color(CLOTH, look.hatColor), u: color(CLOTH, look.hatColor, -0.14), Y: [RAMP.straw, 0.42], y: [RAMP.tile, 0.26], F: [RAMP.blossom, 0.42], g: [RAMP.leaf, 0.4],
     T: color(CLOTH, look.topColor), t: color(CLOTH, look.topColor, -0.13), W: [RAMP.white, 0.44], w: [RAMP.white, 0.3], P: color(CLOTH, look.bottomColor, -0.05), B: [RAMP.bark, 0.05],
-    K: [RAMP.bark, 0.4], k: [RAMP.bark, 0.22], G: [RAMP.glow, 0.85],
+    x: color(SKIN, look.skin, -0.2), K: [RAMP.bark, 0.4], k: [RAMP.bark, 0.22], G: [RAMP.glow, 0.85],
   };
-  function rows(toward, phase) {
-    const id = phase * 2 + (toward ? 1 : 0);
+  function rows(toward, phase, pose = '') {
+    const id = `${pose}${phase}${toward}`, sit = pose === 'sit', sleep = pose === 'sleep';
     if (cache.has(id)) return cache.get(id);
     const grid = Array.from({ length: H }, () => Array(W).fill('.')), side = toward ? 0 : 1;
     const stamp = (list, y, x = 0) => list?.forEach((row, j) => [...row].forEach((c, i) => { if (c !== '.' && grid[y + j + TOP]?.[x + i + LEFT]) grid[y + j + TOP][x + i + LEFT] = c; }));
     const of = (pair) => pair && (pair[side] ?? pair[0]);
-    stamp(BOTTOMS[look.bottom][phase], 12);
+    if (sit) stamp(toward ? ['..PPPPPP.', '......BB.'] : ['..PPPPP..'], 12); else stamp(BOTTOMS[look.bottom][phase], 12);
     if (toward && look.item === 1) stamp(['KK', 'KK', 'Kk', 'kk'], 8, -1); // Rucksack lugt hervor
     stamp(HEAD[side], 0);
     stamp(of(TOPS[look.top]), 7);
     stamp(of(HAIRS[look.hair]), 0);
     if (look.hair === 2 && !look.hat) stamp(['.HHH', '.HHh'], -2, toward ? 0 : 2);
     if (look.hair === 4) stamp(toward ? ['HH', 'HH', 'Hh', 'Hh', 'h.'] : ['.HHH.', '.HHH.', '.hHh.', '..H..', '..h..'], toward ? 3 : 5, toward ? -1 : 2);
-    const hat = HATS[look.hat];
+    const hat = !sleep && HATS[look.hat];
     if (hat) stamp(hat[side + 1] ?? hat[1], hat[0]);
     if (look.item === 1 && !toward) stamp(['.KKKKK.', 'KKKKKKK', 'KkkkkkK', 'KKKKKKK', '.kkkkk.'], 7, 1);
     if (look.item === 2) stamp(['kk', 'GG', 'GG', 'kk'], 10, 8);
-    if (look.item === 3) stamp(['.........k', '........k.', '.......k..', '......k...', '.....k....', '....k.....', '...k......', '..k.......'], 1, 1);
+    if (look.item === 3 && !pose) stamp(['.........k', '........k.', '.......k..', '......k...', '.....k....', '....k.....', '...k......', '..k.......'], 1, 1);
     if (look.item === 4) stamp(['FGF', 'gFg', '.g.'], 8, 7);
-    const out = grid.map((r) => r.join(''));
+    let out = grid.map((r) => r.join(''));
+    if (sit) out = out.slice(0, -1);
+    if (sleep) out = out.slice(0, TOP + 7).map((r) => r.replaceAll('e', 'x'));
     cache.set(id, out);
     return out;
   }

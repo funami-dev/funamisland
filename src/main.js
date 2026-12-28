@@ -6,6 +6,7 @@ import { generate, HALF } from './world.js';
 import { createSky, forecast, WEATHER } from './weather.js';
 import { fingerprint, walkable } from './walk.js';
 import { player } from './objects/player.js';
+import { bite, cast, places } from './objects/rest.js';
 import { guest } from './objects/guest.js';
 import { cleanLook, randomLook } from './look.js';
 import { builder } from './builder.js';
@@ -13,7 +14,7 @@ import { minimap } from './minimap.js';
 import { connect, createIsland } from './net.js';
 import { party } from './party.js';
 import { sound } from './sound.js';
-import { hoursAt, ISLAND, WORLD } from './protocol.js';
+import { cleanAct, hoursAt, ISLAND, WORLD } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world'), g = new Gpu(canvas);
@@ -37,21 +38,20 @@ let angle = 0, from = 0, turnStart = -1; // in Vierteldrehungen
 let scale = 1, midX = 0, midY = 0;
 let world = [], land, scene, lamps = [], relit = true;
 let time = 0, travel = 0, last = 0, moved = 0;
-let me, map, drift = [0, 0, 0], rise = 0; // eigene Figur, Lauffläche, Rückstand der Kamera hinter der Figur, Höhe der Bildmitte
+let me, map, spots = [], drift = [0, 0, 0], rise = 0; // eigene Figur, Lauffläche, Rückstand der Kamera hinter der Figur, Höhe der Bildmitte
 const drawMap = minimap($('map'), (x, y) => { roam(); moveTo(x, y); });
 const studio = builder($('studio'), () => calm.matches, { onChange: (look) => me.dress(look), onDone: (look) => { me.dress(look); state.look = look; remember(LOOK, JSON.stringify(look)); canvas.focus(); if (shared) shared.inside ? shared.net.look(look) : enter(); roster(); } });
 
 function resize() {
   const dpr = devicePixelRatio || 1, dw = Math.round(innerWidth * dpr), dh = Math.round(innerHeight * dpr);
-  const free = dh - (innerHeight - $('bar').getBoundingClientRect().top) * dpr; // Höhe über der Bedienleiste
   // Nur ganzzahlige Vergrößerung, damit jedes Pixel gleich groß bleibt
-  const fit = Math.max(1, Math.floor(Math.min(dw / 386, free / 275)));
+  const fit = Math.max(1, Math.floor(Math.min(dw / 386, dh / 300)));
   const least = Math.max(1, Math.ceil(Math.sqrt(dw * dh / MAX_PIXELS)));
   scale = Math.max(least, Math.min(fit + 4, fit + state.zoom));
   $('out').disabled = scale === least; $('in').disabled = scale === fit + 4;
   state.zoom = scale - fit;
   const w = Math.ceil(dw / scale), h = Math.ceil(dh / scale);
-  midX = Math.floor(w / 2); midY = Math.floor(free / scale / 2) + 20;
+  midX = Math.floor(w / 2); midY = Math.floor(h / 2) + 14;
   canvas.width = w; canvas.height = h;
   canvas.style.width = `${w * scale / dpr}px`; canvas.style.height = `${h * scale / dpr}px`;
   g.resize(w, h);
@@ -71,6 +71,7 @@ function build(seed, keep = true) {
   land = made.land;
   map = walkable(made.objects, land, made.gate);
   me = player(state.look, map, state.me ?? made.gate);
+  spots = places(made.objects);
   world = [...made.objects, me];
   scene = new Scene(made.fields);
   g.load(scene, land);
@@ -110,7 +111,7 @@ function draw(now) {
     angle = t < 1 ? from + (state.turn - from) * (t * t * (3 - 2 * t)) : state.turn;
     if (t === 1) turnStart = -1;
   }
-  const env = { time, travel, wind: force, hour: state.hour, day: state.day, calm: calm.matches, sky, shared: !!shared };
+  const env = { time, travel, wind: force, hour: state.hour, day: state.day, calm: calm.matches, sky, shared: !!shared, guests: [me, ...guests.values()].filter((o) => o.pose && o.pose.act !== 'fish').map((o) => [o.pose.x, o.pose.y]) };
   const others = [...guests.values()];
   if (relit) { lamps = world.flatMap((o) => o.lamps?.(env) ?? []); relit = false; }
   for (const o of world) o.update?.(env);
@@ -119,7 +120,7 @@ function draw(now) {
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
   if (fresh) { here?.clear(); g.enter(here); $('place').textContent = here?.name ?? ''; }
-  if (here) here.fresh = fresh;
+  if (here) Object.assign(here, { fresh, guests: env.guests });
   g.begin();
   for (const l of lamps) g.lamp(l);
   if (here) { here.lamps(env).forEach((l) => g.lamp(l)); here.live(g, env); }
@@ -132,14 +133,14 @@ function draw(now) {
   }
   here?.sweep();
   g.render(env);
-  drawMap(g, world, land, midX, midY, state, me, others);
+  if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, state, me, others);
   const placed = [];
   for (const o of [me, ...others]) nameTag(o, placed);
 }
 
 /** Namensschild über dem Kopf; stehen mehrere beisammen, stapeln sich die Schilder. */
 function nameTag(o, placed) {
-  g.project(o.x, o.y, o.z);
+  g.project(...o.view);
   const k = scale / (devicePixelRatio || 1), tag = o === me ? $('tag') : o.tag, x = Math.round(g.px) * k, wide = o.look.name.length * 5 + 7;
   let y = (Math.round(g.py) - (sky.rain > 0.3 ? 23 : 20)) * k;
   if (o.look.name) {
@@ -160,6 +161,7 @@ function setWeather(dt) {
 
 const RISE = g.S * Math.sqrt(3) / 2; // Bildpixel je Höheneinheit
 const held = new Set();
+let told = null, tugs = false; // zuletzt gemeldete Pose, zieht gerade ein Fisch?
 function loop(now) {
   requestAnimationFrame(loop);
   const busy = me.moving || [...guests.values()].some((o) => o.moving) || held.size || turnStart >= 0 || now - moved < 300;
@@ -184,6 +186,14 @@ function loop(now) {
   me.step(dt);
   for (const o of guests.values()) o.follow(now, dt);
   shared?.net.move(me.x, me.y);
+  if (me.pose !== told) {
+    told = me.pose;
+    shared?.net.act(told && (told.act === 'fish' ? { x: told.x, y: told.y } : { s: spots.indexOf(told) }), me.x, me.y);
+    if (told?.act === 'fish') audio?.plop([told.x, told.y]);
+  }
+  const tug = told?.act === 'fish' && !!bite(told, time).tug;
+  if (tug && !tugs) audio?.plop([told.x, told.y]);
+  tugs = tug;
   moveCamera(dt);
   draw(now);
   // Gehört wird, wo die Kamera ist; wer sich vom Haus aus umsieht, hört draußen
@@ -224,11 +234,19 @@ function welcome(msg) {
   if (arrived) open(); else enter();
 }
 function enter() { note('Verbinde ...'); shared.net.enter(state.look, me.x, me.y); }
-function arrive({ id, look, x, y }) {
+/** Ein Mitspieler setzt sich, legt sich hin, angelt oder steht auf. */
+function perform(o, act) {
+  const { x, y } = o.last();
+  act = cleanAct(act, x, y);
+  const spot = !act ? null : act.s === undefined ? cast(land, map, x, y, act.x, act.y) : spots[act.s] ?? null;
+  o.pose = spot && Math.hypot(spot.x - x, spot.y - y) < 5 ? spot : null;
+}
+function arrive({ id, look, x, y, act }) {
   look = cleanLook(look);
   const known = guests.get(id);
-  if (known) { known.dress(look); return; }
+  if (known) { known.dress(look); perform(known, act); return; }
   const o = guest(look, map, x, y);
+  perform(o, act);
   o.tag = Object.assign(document.createElement('div'), { className: 'tag', ariaHidden: 'true' });
   $('tag').before(o.tag);
   guests.set(id, o);
@@ -237,16 +255,18 @@ function depart(id) { guests.get(id)?.tag.remove(); guests.delete(id); }
 /** Wer ist da? */
 function roster() {
   friends.names([state.look.name, ...[...guests.values()].map((o) => o.look.name)]);
-  $('together').textContent = shared ? `Mitspieler: ${guests.size}` : 'Zusammen';
+  $('together').textContent = shared ? `Mitspieler: ${guests.size}` : 'Zusammen spielen';
+  $('crowd').textContent = guests.size || '';
 }
 function join(id) {
   note('Verbinde ...');
   shared = { epoch: 0, offset: 0, inside: false, ready: false };
   shared.net = connect(id, {
     insel: welcome,
-    da(msg) { [...guests.keys()].forEach(depart); msg.others.forEach(arrive); shared.inside = true; note(''); roster(); },
+    da(msg) { [...guests.keys()].forEach(depart); msg.others.forEach(arrive); shared.inside = true; told = null; note(''); roster(); },
     neu(msg) { arrive(msg); roster(); },
     geh({ id, x, y }) { guests.get(id)?.heard(x, y, performance.now()); },
+    tut({ id, act }) { const o = guests.get(id); if (o) perform(o, act); },
     weg({ id }) { depart(id); roster(); },
     halt({ x, y }) { me.put(x, y); shared.net.settled(x, y); },
     lost() { shared.inside = false; note('Verbindung weg, neuer Versuch läuft ...'); },
@@ -254,7 +274,7 @@ function join(id) {
   });
 }
 $('together').hidden = !!window.claude; // in der Vorschau auf claude.ai gibt es keinen Server
-$('together').onclick = () => { held.clear(); if (shared) friends.here(); else friends.invite(); };
+$('together').onclick = () => { showBox(null); held.clear(); if (shared) friends.here(); else friends.invite(); };
 addEventListener('popstate', () => location.reload());
 
 // --- Bedienung ---------------------------------------------------------------
@@ -266,12 +286,10 @@ function label() {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} Uhr|${wind}|${state.weather === 'auto' && !shared ? 'Auto: ' : ''}${WEATHER[kind].name}`;
 }
 function showState() {
-  const i = ((state.turn % 4) + 4) % 4;
   shownLabel = label();
   const [clock, wind, weather] = shownLabel.split('|');
-  $('view').textContent = `Blick nach ${VIEWS[i]}`;
-  [...$('steps').children].forEach((el, k) => el.classList.toggle('on', k === i));
-  $('hourOut').textContent = clock; $('windOut').textContent = wind; $('weather').textContent = weather;
+  $('view').textContent = `Blick nach ${VIEWS[((state.turn % 4) + 4) % 4]}`;
+  $('hourOut').textContent = clock.replace(' Uhr', ''); $('windOut').textContent = wind; $('weather').textContent = weather;
   $('clock').setAttribute('aria-pressed', state.running); $('clock').firstElementChild.toggleAttribute('hidden', !state.running); $('clock').lastElementChild.toggleAttribute('hidden', state.running);
   $('me').hidden = state.follow;
   $('hour').value = state.hour; $('wind').value = state.wind; $('weather').disabled = !!shared;
@@ -282,7 +300,7 @@ $('left').onclick = () => rotate(-1);
 $('right').onclick = () => rotate(1);
 $('in').onclick = () => zoom(1);
 $('out').onclick = () => zoom(-1);
-$('dice').onclick = () => { state.me = null; build(1 + Math.floor(Math.random() * 999999)); drift = [0, 0, 0]; state.follow = true; showState(); };
+$('dice').onclick = () => { showBox(null); state.me = null; build(1 + Math.floor(Math.random() * 999999)); drift = [0, 0, 0]; state.follow = true; showState(); };
 $('me').onclick = follow;
 
 // Ton: aus, bis man ihn einschaltet. Browser erlauben ihn erst nach einer Eingabe.
@@ -293,7 +311,7 @@ function setSound(on) {
     if (map) audio.load(world, land, map);
   }
   audio?.toggle(on);
-  $('sound').setAttribute('aria-pressed', on); $('sound').firstElementChild.toggleAttribute('hidden', !on); $('sound').lastElementChild.toggleAttribute('hidden', on);
+  $('sound').setAttribute('aria-pressed', on); $('sound').children[0].toggleAttribute('hidden', !on); $('sound').children[1].toggleAttribute('hidden', on); $('sound').children[2].textContent = on ? 'Ton an' : 'Ton aus';
 }
 $('sound').onclick = () => { const on = !audio?.on; setSound(on); remember(TON, on ? 'an' : 'aus'); };
 if (!window.AudioContext) $('sound').hidden = true;
@@ -303,10 +321,18 @@ else if (recall(TON) === 'an') {
 }
 document.addEventListener('visibilitychange', () => { if (audio?.on) document.hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
 
-$('figure').onclick = () => studio.show(me.look);
+$('figure').onclick = () => { showBox(null); studio.show(me.look); };
 $('hour').oninput = (e) => { state.hour = +e.target.value; relight(); showState(); };
 for (const type of ['pointerdown', 'pointerup', 'pointercancel']) $('hour').addEventListener(type, () => { dragging = type === 'pointerdown'; });
 $('clock').onclick = () => { state.running = !state.running; showState(); };
+// Menüs in den Ecken: Knopf und Kasten gehören zusammen, es ist höchstens einer offen
+let openBox = null;
+function showBox(id) {
+  openBox = id === openBox ? null : id;
+  for (const k of ['menu', 'chart', 'sky']) { $(`${k}Box`).hidden = k !== openBox; $(k).setAttribute('aria-expanded', k === openBox); }
+}
+for (const k of ['menu', 'chart', 'sky']) $(k).onclick = () => showBox(k);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && openBox && !document.querySelector('dialog[open]')) { $(openBox).focus(); showBox(null); } });
 const CHOICES = ['auto', ...Object.keys(WEATHER)];
 $('weather').onclick = () => { state.weather = CHOICES[(CHOICES.indexOf(state.weather) + 1) % CHOICES.length]; setWeather(0); showState(); };
 $('wind').oninput = (e) => { state.wind = +e.target.value; setWeather(0); showState(); };
@@ -363,13 +389,36 @@ canvas.addEventListener('pointermove', (e) => {
 for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => {
   fingers.delete(e.pointerId);
   if (!tap || !me || type === 'pointercancel') { tap = null; return; }
-  tap = null; // Antippen schickt die Figur los
+  tap = null;
+  if (openBox && openBox !== 'chart') { showBox(null); return; } // Antippen daneben schließt nur das Menü
+  // Antippen schickt die Figur los
   const k = (devicePixelRatio || 1) / scale;
   g.project(state.x, state.y, 0);
   const [x, y] = g.ground(e.clientX * k - g.px, e.clientY * k - g.py);
-  me.walkTo(map.pick([state.x + x, state.y + y], g.F, g.room));
+  const p = [state.x + x, state.y + y], sit = seatAt(e.clientX * k, e.clientY * k);
+  if (sit) me.walkTo(map.nearest(sit.x, sit.y), sit);
+  else {
+    const to = map.pick(p, g.F, g.room), from = map.nearest(...to);
+    me.walkTo(to, map.free(...to) ? null : cast(land, map, ...from, ...to)); // aufs Wasser getippt: angeln
+  }
   follow();
 });
+
+/** Freier Platz zum Sitzen oder Liegen unter dem Finger. */
+function seatAt(px, py) {
+  const here = g.room, reach = Math.max(9, 16 * (devicePixelRatio || 1) / scale);
+  let best = null, least = reach;
+  for (const s of spots) {
+    if (s.room !== here || Math.abs(s.x - state.x) + Math.abs(s.y - state.y) > 60) continue;
+    g.project(s.x, s.y, map.height(s.x, s.y) + s.z + 0.12);
+    const d = Math.hypot(g.px - px, g.py - py);
+    if (d >= least || (s !== me.pose && [...guests.values()].some((o) => o.pose === s))) continue;
+    if (here ? here.taken(s.x, s.y) : world.some((o) => o.kind === 'villager' && !o.busy && !o.place.inside && Math.hypot(o.x - s.x, o.y - s.y) < 0.3) || map.hidden([s.x, s.y, map.height(s.x, s.y) + 0.4], g.F)) continue;
+    const [nx, ny] = map.nearest(s.x, s.y);
+    if (Math.hypot(nx - s.x, ny - s.y) < 1.7) { best = s; least = d; }
+  }
+  return best;
+}
 
 let known; // gespeicherte Figur, falls es eine gibt
 function start(saved) {

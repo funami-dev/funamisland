@@ -7,6 +7,7 @@ import { room } from './objects/room.js';
 import { populate } from './routine.js';
 import { ducks } from './objects/ducks.js';
 import { fireflies } from './objects/fireflies.js';
+import { lookouts } from './objects/rest.js';
 import { lilies, rock } from './objects/shore.js';
 import { SEA, terrain, WATER_DEPTH } from './terrain.js';
 import { noise, rng } from './noise.js';
@@ -100,6 +101,7 @@ export function generate(seed) {
     const shady = objects.some((o) => o.kind === 'tree' && hypot(o.x - x, o.y - y) < 3.5);
     if (w > 0.3 && land.inland(x, y) > 0.5 && land.path(x, y) > 1 && (w < 3 || (shady && life.next() < 0.45))) objects.push(fireflies({ x, y, count: life.int(5, 8), seed: life.int(1, 1e6) }));
   }
+  objects.push(...lookouts(dice(seed * 1021 + 3), land, objects, HALF)); // zuletzt, damit sich sonst nichts verschiebt
   return { objects, land, fields: group(objects), gate: plan.gate.door };
 }
 

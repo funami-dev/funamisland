@@ -3,7 +3,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { onBits } from '../src/grid.js';
 import { cleanLook } from '../src/look.js';
-import { CLOSED, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
+import { cleanAct, CLOSED, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
 const SLACK = 1.25, RESERVE = 6; // Zuschlag aufs Lauftempo und Vorrat in Kacheln, falls Nachrichten gebündelt ankommen
 const RATE = 12, BURST = 40; // Nachrichten pro Sekunde und Vorrat
@@ -63,9 +63,12 @@ export class Island extends DurableObject {
         p.reach -= far; p.x = x; p.y = y;
         this.tell({ t: 'geh', id: p.id, x, y }, ws);
       } else this.send(ws, { t: 'halt', x: p.x, y: p.y });
+    } else if (msg.t === 'tut') {
+      p.act = cleanAct(msg.act, p.x, p.y);
+      this.tell({ t: 'tut', id: p.id, act: p.act }, ws);
     } else if (msg.t === 'look') {
       const look = cleanLook(msg.look);
-      if (look) { p.look = look; this.tell({ t: 'neu', id: p.id, look, x: p.x, y: p.y }, ws); }
+      if (look) { p.look = look; this.tell({ t: 'neu', id: p.id, look, x: p.x, y: p.y, act: p.act }, ws); }
     }
     ws.serializeAttachment(p);
   }
@@ -75,7 +78,7 @@ export class Island extends DurableObject {
     if (!look || key.length < 16 || !this.allowed(x, y)) return this.dismiss(ws, CLOSED.refused, 'abgelehnt');
     // Dieselbe Seite meldet sich nach einem Funkloch neu, bevor die alte Verbindung aufgefallen ist
     for (const [old, q] of this.players()) if (q.key === key) this.dismiss(old, CLOSED.replaced, 'ersetzt');
-    const others = this.players().map(([, q]) => ({ id: q.id, look: q.look, x: q.x, y: q.y }));
+    const others = this.players().map(([, q]) => ({ id: q.id, look: q.look, x: q.x, y: q.y, act: q.act }));
     if (others.length >= MAX_PLAYERS) return this.dismiss(ws, CLOSED.full, 'voll');
     let id = 1;
     while (others.some((o) => o.id === id)) id++;

@@ -13,6 +13,8 @@ python3 -m http.server 8000
 Dann http://localhost:8000 öffnen. Der Browser braucht WebGL 2.
 
 Steuerung: Antippen, Pfeiltasten oder `WASD` lassen die Figur laufen, Ziehen schaut sich um, `Q`/`E` dreht, Mausrad, zwei Finger oder `+`/`-` zoomt.
+
+In den Ecken sitzen vier kleine Bedienelemente: oben links das Menü (Figur, Zusammen spielen, Ton, neue Welt), oben rechts Karte und Zoom, unten links die Uhr mit Tageszeit, Wind und Wetter, unten rechts die Drehung. Es ist immer nur ein Kasten offen; `Esc` oder ein Tipp in die Welt schließt ihn, nur die Karte bleibt offen.
 Ein Klick auf die Karte springt an die Stelle.
 
 ## Welt
@@ -173,9 +175,17 @@ Lauffläche von selbst, `p.spot` und `p.stool` sind Plätze für Bewohner. Wer z
 dort. Ist die Hülle schmaler als die Grundfläche, nennt das Gebäude sie in `hall`. Leuchtturm und Windmühle haben
 keinen Raum.
 
+## Ausruhen und Angeln
+
+Bank, Stuhl oder Bett antippen: Die Figur geht hin und setzt oder legt sich. Wasser antippen: Sie geht ans Ufer oder auf den Steg und wirft die Angel aus. Ab und zu beißt ein Fisch, sie hält ihn kurz hoch und lässt ihn wieder frei; gezählt wird nichts. Jeder Schritt beendet die Pose.
+
+Alles dazu steht in `src/objects/rest.js`: `bench` ist die Bank, `lookouts` verteilt Bänke an See und Küste, `places` listet alle Plätze der Insel in fester Reihenfolge, `cast` sucht die Stelle für den Schwimmer, `bite` sagt, was der Fisch gerade macht.
+
+Beim Sitzen bleibt die Position der Figur die begehbare Stelle davor, nur gezeichnet wird sie auf dem Platz (`view`). Mitspieler bekommen die Nachricht `tut` mit der Nummer des Platzes oder dem Ort des Schwimmers.
+
 ## Klänge
 
-Der Ton ist aus, bis man ihn mit dem Lautsprecher-Knopf oder `M` einschaltet; das Spiel merkt sich die Wahl. Es gibt
+Der Ton ist aus, bis man ihn im Menü oder mit `M` einschaltet; das Spiel merkt sich die Wahl. Es gibt
 keine Tondateien, alles entsteht mit Web Audio aus Rauschen und Schwingungen.
 
 - `src/listen.js` rechnet aus, was an einer Stelle zu hören ist: Pegel für Meer, Wind, Laub, Bach, Regen, Feuer,

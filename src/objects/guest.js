@@ -10,6 +10,7 @@ export function guest(look, map, x, y) {
   body.put(x, y);
   return Object.assign(body, {
     kind: 'guest',
+    last: () => trail.at(-1), // zuletzt gemeldete Stelle
     heard(x, y, now) {
       const last = trail.at(-1);
       // Nach einer Pause beginnt der Schritt erst jetzt, nicht schon bei der letzten Meldung

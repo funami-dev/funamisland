@@ -98,7 +98,7 @@ const boards0 = (side, U, V, out) => { out.ramp = RAMP.bark; out.amb = 0.24; };
 export function table({ x = 0, y = 0, out: o = [0, 1] } = {}) {
   const f = frame(x, y, o), plank = (U, V, c) => { c.ramp = RAMP.bark; c.amb = U % 5 === 0 ? 0.18 : 0.34; };
   return {
-    x, y, r: 1.2, h: 0.8, kind: 'table',
+    x, y, out: o, r: 1.2, h: 0.8, kind: 'table',
     build(b) {
       for (const t of [-0.45, 0.45]) box(b, f, [-0.65, t - 0.09, 0], [1.3, 0.18, 0.2], plank, [RAMP.bark, 0.36]);
       for (const s of [-0.5, 0.42]) box(b, f, [s, -0.12, 0], [0.08, 0.24, 0.36], [RAMP.bark, 0.2]);

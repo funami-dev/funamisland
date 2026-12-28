@@ -88,6 +88,7 @@ export function sound(pan, ctx = new AudioContext()) {
   const chop = (t, o) => { puff(t, 'lowpass', 900, 1, 0.002, 0.09, 0.4, o); tone(t, [190, 110], 0.002, 0.08, 0.14, o); };
   function bell(t, o) { for (const [k, a, d] of [[0.5, 0.05, 5], [1, 0.07, 3.6], [1.19, 0.04, 2.6], [1.5, 0.025, 2], [2, 0.04, 1.5], [2.74, 0.015, 0.8]]) tone(t, [392 * k, 391.6 * k], 0.005, d, a, o); }
   function thunder(t) { const o = out(2.2); puff(t, 'lowpass', 160, 0.6, 0.12, 2.6, 0.9, o); puff(t + 0.25, 'lowpass', 90, 0.6, 0.4, 3.4, 1.1, o); puff(t, 'lowpass', 500, 0.5, 0.03, 0.5, 0.16, o); }
+  function plop(t, o) { tone(t, [420, 180, 640], 0.006, 0.13, 0.16, o); puff(t + 0.02, 'bandpass', 1500, 0.8, 0.01, 0.16, 0.08, o); }
   function door(t) { tone(t, [310, 420, 360], 0.05, 0.22, 0.02, inside, 'sawtooth'); puff(t + 0.26, 'lowpass', 320, 1, 0.003, 0.13, 0.5, inside); }
   const FEET = { grass: ['bandpass', 2100, 0.5, 0.07, 0.16], earth: ['bandpass', 900, 0.8, 0.06, 0.36], sand: ['bandpass', 1500, 0.4, 0.1, 0.17], stone: ['bandpass', 1900, 1.6, 0.035, 0.5], wood: ['lowpass', 420, 1.8, 0.07, 0.5] };
   function foot(t, on, o) { const [type, f, Q, fall, peak] = FEET[on]; puff(t, type, f * rnd(0.85, 1.15), Q, 0.004, fall, peak * rnd(0.7, 1), o); if (on === 'wood') tone(t, [150, 95], 0.003, 0.06, 0.09, o); }
@@ -119,6 +120,8 @@ export function sound(pan, ctx = new AudioContext()) {
       master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(on ? 1.6 : 0, ctx.currentTime, 0.12);
       return on ? ctx.resume() : new Promise((done) => setTimeout(() => done(on || ctx.suspend()), 700));
     },
+    /** Schwimmer fällt ins Wasser oder ein Fisch beißt. */
+    plop(at) { if (on) plop(ctx.currentTime + 0.02, out(1, at)); },
     /** Je Bild aufrufen: ear und me als [x, y], room ist der betretene Raum, jumped: Uhrzeit von Hand verstellt. */
     update({ ear, me, moving, room: now, hour: h, sky, force, jumped }) {
       const t = ctx.currentTime;

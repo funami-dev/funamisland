@@ -85,14 +85,18 @@ export function room(o) {
       }
     },
 
+    guests: [], // Stellen, an denen Spieler sitzen oder liegen
+    /** Hat ein Bewohner diesen Platz? */
+    taken: (x, y) => [...who.values()].some((s) => { const q = f.at([...p.spots[s.i].at, 0]); return Math.abs(q[0] - x) + Math.abs(q[1] - y) < 0.2; }),
     /** Platz für einen Bewohner: der Wirt hinter die Theke, Gäste auf die übrigen Stühle, nachts ins Bett. */
     seat(v, resident, asleep, dt) {
-      const fits = (s) => !!s.bed === asleep && (resident || !s.host);
+      const mine = (s) => { const [x, y] = f.at([...s.at, 0]); return this.guests.some((q) => Math.abs(q[0] - x) + Math.abs(q[1] - y) < 0.2); }; // da sitzt schon ein Spieler
+      const fits = (s) => !!s.bed === asleep && (resident || !s.host) && !mine(s), dozes = (s) => asleep && !s.bed && !s.host && s.act === 'sit' && !mine(s);
       let own = who.get(v);
-      if (own && !fits(p.spots[own.i])) { who.delete(v); own = undefined; }
+      if (own && !fits(p.spots[own.i]) && !dozes(p.spots[own.i])) { who.delete(v); own = undefined; }
       if (!own) {
         const taken = new Set([...who.values()].map((s) => s.i)), order = p.spots.map((s, i) => i).sort((m, n) => !!p.spots[n].host - !!p.spots[m].host);
-        const i = order.find((i) => !taken.has(i) && fits(p.spots[i]));
+        const i = order.find((i) => !taken.has(i) && fits(p.spots[i])) ?? (this.guests.length ? order.find((i) => !taken.has(i) && dozes(p.spots[i])) : undefined);
         if (i === undefined) return null;
         const at = dt === null ? f.at([...p.spots[i].at, 0]) : f.at([0, -0.4, 0]); // war er schon da oder kommt er gerade herein?
         who.set(v, own = { i, x: at[0], y: at[1] });

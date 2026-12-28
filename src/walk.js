@@ -5,7 +5,7 @@ import { SEA } from './terrain.js';
 import { CELL, HALF, N } from './grid.js';
 import { hypot } from './exact.js';
 
-const ROUND = { well: 0.8, stall: 0.8, table: 0.85, hay: 0.8 }; // runde Hindernisse nach Art
+const ROUND = { well: 0.8, stall: 0.8, table: 0.85, hay: 0.8, bench: 0.5 }; // runde Hindernisse nach Art
 const STEP_UP = 0.3; // höchste Stufe, die man nimmt
 
 /** Prüfsumme einer Insel über alles, was fest steht, und die Lauffläche. Gleiche Summe heißt gleiche Insel. */
@@ -138,7 +138,8 @@ export function walkable(objects, land, start) {
   /** Worauf zeigt ein Sehstrahl? p ist sein Punkt auf Höhe 0, F die Richtung zur Kamera. Häuser führen hinein, inside ist der Raum, in dem man gerade steht. */
   function pick(p, F, current = null) {
     let at = p;
-    if (current?.within(...p)) return p;
+    // Drinnen zählt auch, was vor der hinteren Wand steht oder an ihr hängt
+    if (current) for (let z = 0; z < current.high; z += 0.05) { const q = [p[0] + F[0] / F[2] * z, p[1] + F[1] / F[2] * z]; if (current.within(...q)) return q; }
     for (let z = 6; z > -SEA; z -= 0.08) {
       at = [p[0] + F[0] / F[2] * z, p[1] + F[1] / F[2] * z];
       const hit = buildings.find((o) => o !== current?.owner && inside(o, ...at, z));

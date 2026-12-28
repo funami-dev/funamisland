@@ -2,23 +2,35 @@ import { RAMP } from '../palette.js';
 import { figure, LANTERN } from '../look.js';
 import { SPEED } from '../protocol.js';
 import { sprite } from '../sprite.js';
+import { tackle } from './rest.js';
 import { cos, hypot, sin } from '../exact.js';
 
 const UMBRELLA = ['.....u.....', '...UUUUU...', '.UUUUUUUUU.', 'UUuUUUUUuUU', 'u....k....u', '.....k.....', '.....k.....'];
 
-/** Spielfigur. Sie wird von außen gesteuert: go() setzt eine Laufrichtung, walkTo() ein Ziel. */
+const DREAM = ['zzz', '.z.', 'zzz'];
+const SETTLE = 4; // so schnell setzt man sich, in Anteilen je Sekunde
+
+/**
+ * Spielfigur. Sie wird von außen gesteuert: go() setzt eine Laufrichtung, walkTo() ein Ziel.
+ * pose sagt, was sie im Stehen tut: ein Platz aus places() oder ein Schwimmer aus cast(). Ihre Position x, y
+ * bleibt dabei die begehbare Stelle davor, nur gezeichnet wird sie auf dem Platz (view).
+ */
 export function player(look, map, [sx, sy]) {
   let art = figure(look), heading = [1, 0], dir = null, path = [], gone = 0, moving = false, retries = 0;
+  let plan = null, seat = null, there = 0; // was sie am Ziel tun will, Platz und wie weit sie schon sitzt (0 bis 1)
   const [x0, y0] = map.nearest(sx, sy);
 
   return {
-    x: x0, y: y0, z: map.height(x0, y0), r: 1, h: 2, kind: 'player', look,
+    x: x0, y: y0, z: map.height(x0, y0), r: 1, h: 2, kind: 'player', look, pose: null,
+    /** Wo sie zu sehen ist: beim Sitzen und Liegen auf dem Platz. */
+    get view() { const k = seat ? there : 0; return k ? [this.x + (seat.x - this.x) * k, this.y + (seat.y - this.y) * k, this.z + (map.height(this.x, this.y) + seat.z - this.z) * k] : [this.x, this.y, this.z]; },
     get moving() { return moving; },
     get target() { return path.at(-1); },
     dress(next) { this.look = look = next; art = figure(next); },
     /** Läuft in Richtung (dx, dy) der Welt, null bleibt stehen. */
-    go(d) { dir = d; if (d) path = []; },
-    walkTo(p) { path = map.find([this.x, this.y], p); retries = 3; },
+    go(d) { dir = d; if (d) { path = []; this.pose = plan = null; } },
+    /** then: Pose, die sie am Ziel einnimmt. */
+    walkTo(p, then = null) { path = map.find([this.x, this.y], p); retries = 3; this.pose = null; plan = then && path.length ? { pose: then, at: path.at(-1) } : null; },
 
     step(dt) {
       const from = [this.x, this.y];
@@ -46,10 +58,11 @@ export function player(look, map, [sx, sy]) {
           [this.x, this.y] = path[0];
         }
       }
+      if (plan && !path.length) { if (hypot(this.x - plan.at[0], this.y - plan.at[1]) < 0.15) this.pose = plan.pose; plan = null; }
       return this.settle(from, dt);
     },
     /** Setzt die Figur an eine Stelle, ohne dass sie dorthin läuft. */
-    put(x, y) { this.x = x; this.y = y; this.z = map.height(x, y); path = []; moving = false; },
+    put(x, y) { this.x = x; this.y = y; this.z = map.height(x, y); path = []; moving = false; this.pose = plan = seat = null; },
     /** Bewegt eine Figur, die woanders gesteuert wird. */
     glide(x, y, dt) { const from = [this.x, this.y]; this.x = x; this.y = y; return this.settle(from, dt); },
 
@@ -59,19 +72,26 @@ export function player(look, map, [sx, sy]) {
       moving = far > 0.001;
       if (moving) { heading = [dx / far, dy / far]; gone += far; } else { gone = 0; if (dir) heading = dir; }
       const z = map.height(this.x, this.y); // kleine Stufen weich nehmen
+      const now = this.pose && !moving ? this.pose : null;
+      if (now) { heading = now.face; if (now.act !== 'fish') seat = now; }
+      there = Math.max(0, Math.min(1, there + (now && now === seat ? SETTLE : -SETTLE * 1.5) * dt));
+      if (!there && now !== seat) seat = null;
       this.z += (z - this.z) * Math.min(1, dt * 14);
       return moving;
     },
 
-    shadow(g) { for (const [up, r] of [[0.25, 0.12], [0.5, 0.17], [0.85, 0.16]]) g.cast(this.x, this.y, this.z + up, r); },
+    shadow(g) { for (const [up, r] of [[0.25, 0.12], [0.5, 0.17], [0.85, 0.16]]) { const [x, y, z] = this.view; g.cast(x, y, z + up, r); } },
 
     live(g, { time, sky }) {
       const toward = g.F[0] * heading[0] + g.F[1] * heading[1] > -0.05, left = g.sideways(...heading) < 0;
-      const phase = moving ? Math.floor(gone * 3.2) & 3 : 0, lift = moving ? phase & 1 : 0, p = [this.x, this.y, this.z], rows = art.rows(toward, phase);
+      const phase = moving ? Math.floor(gone * 3.2) & 3 : 0, lift = moving ? phase & 1 : 0, p = this.view;
+      const doing = !this.pose || moving ? '' : this.pose.act === 'fish' ? 'fish' : there === 1 && this.pose === seat ? seat.act : '', rows = art.rows(toward || doing === 'sleep', phase, doing);
       sprite(g, p, rows, art.colors, left, lift);
+      if (doing === 'fish') tackle(g, p, this.pose, time);
+      if (doing === 'sleep') for (const s of [0, 0.5]) { const t = (time * 0.35 + s) % 1; sprite(g, [p[0], p[1], p[2] + 0.6 + t * 0.7], DREAM, { z: [RAMP.white, 0.5 - t * 0.3] }, false, 0); }
       const rain = sky.rain > 0.3 && !map.roomAt(this.x, this.y);
       if (rain) sprite(g, p, UMBRELLA, { U: art.colors.T, u: art.colors.t, k: [RAMP.bark, 0.2] }, false, 14 + lift);
-      if (map.hidden([this.x, this.y, this.z + 0.5], g.F, g.room)) sprite(g, p, rows, art.colors, left, lift, true); // hinter Häusern als Schattenriss
+      if (map.hidden([p[0], p[1], p[2] + 0.5], g.F, g.room)) sprite(g, p, rows, art.colors, left, lift, true); // hinter Häusern als Schattenriss
       const goal = path.at(-1);
       if (goal) for (let i = 0; i < 16; i++) { // Ring am Ziel
         if ((i + Math.floor(time * 6)) % 4 === 0) continue;

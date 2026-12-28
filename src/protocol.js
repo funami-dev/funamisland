@@ -2,17 +2,19 @@
 // Alle Nachrichten sind JSON mit dem Feld t. Positionen sind Kacheln, auf Hundertstel gerundet.
 //
 // Server -> Spiel   insel {seed, epoch, now, sum, world}  gleich nach dem Verbinden
-//                   da    {id, x, y, others}           man ist auf der Insel, others: [{id, look, x, y}]
-//                   neu   {id, look, x, y}             jemand kommt dazu oder ändert sein Aussehen
+//                   da    {id, x, y, others}           man ist auf der Insel, others: [{id, look, x, y, act}]
+//                   neu   {id, look, x, y, act}        jemand kommt dazu oder ändert sein Aussehen
 //                   geh   {id, x, y}                   jemand ist gelaufen
+//                   tut   {id, act}                  jemand setzt sich, legt sich hin, angelt (act siehe cleanAct) oder steht auf (null)
 //                   weg   {id}                         jemand geht
 //                   halt  {x, y}                       Schritt abgelehnt, zurück an diese Stelle
 // Spiel -> Server   rein  {key, look, x, y}            Figur betritt die Insel, key ist geheim und je Seite neu
 //                   geh   {x, y}                       höchstens alle SEND_MS
+//                   tut   {act}
 //                   look  {look}
 
 /** Fassung der Weltgestaltung. Erhöhen, sobald derselbe Startwert eine andere Insel oder andere begehbare Stellen ergibt: Der Server vermisst dann neu. */
-export const WORLD = 3;
+export const WORLD = 4;
 export const MAX_PLAYERS = 20;
 export const SPEED = 3; // Kacheln pro Sekunde
 export const SEND_MS = 200;
@@ -28,3 +30,11 @@ export const hoursAt = (now, epoch) => START + Math.max(0, now - epoch) / MS_PER
 
 export const round = (v) => Math.round(v * 100) / 100;
 export const ISLAND = /^[a-z2-9]{12}$/; // Kennung im Einladungslink
+
+/** Was eine Figur im Stehen tut: {s} ist die Nummer eines Platzes aus places(), {x, y} ein Schwimmer in der Nähe, sonst null. */
+export function cleanAct(act, x, y) {
+  if (!act || typeof act !== 'object') return null;
+  if (Number.isInteger(act.s)) return act.s >= 0 && act.s < 2000 ? { s: act.s } : null;
+  const to = { x: round(Number(act.x)), y: round(Number(act.y)) };
+  return Math.hypot(to.x - x, to.y - y) < 5 ? to : null;
+}

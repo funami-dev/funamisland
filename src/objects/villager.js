@@ -157,7 +157,11 @@ export function villager({ home, tap, groups, way, line, step, beat, day, lanter
 
     live(g, env) {
       const { room } = g;
-      if (shown) return pose(g, env, this.x, this.y, z, heading, !!path && at < path.length - 1, place.act);
+      if (shown) {
+        const walking = !!path && at < path.length - 1, full = !walking && place.act === 'sit' && env.guests.some((q) => hypot(q[0] - this.x, q[1] - this.y) < 0.3);
+        // Sitzt dort schon ein Spieler, bleibt er dahinter stehen
+        return full ? pose(g, env, this.x - heading[0] * 0.5, this.y - heading[1] * 0.5, z, heading, false, '') : pose(g, env, this.x, this.y, z, heading, walking, place.act);
+      }
       if (!room || place.room !== room) return;
       const s = room.seat(this, place === home, place === home && (env.hour > room.bedtime || env.hour < 5.8), room.fresh ? null : beat.dt);
       if (s) pose(g, env, s.x, s.y, s.z, s.face, s.walking, s.act, true);
