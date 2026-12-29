@@ -92,8 +92,8 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 #info b{font:inherit;font-size:20px;color:#f7d65c}
 #info span:nth-child(2){color:#f6f3e2}
 #info i{font-style:normal;color:#a9d47c}
-#home,#shop{padding:0 14px;color:#fff;background:#3f7f45}
-:is(#home,#shop):hover{background:#4a9150}
+#home,#shop,#adopt{padding:0 14px;color:#fff;background:#3f7f45}
+:is(#home,#shop,#adopt):hover{background:#4a9150}
 #shop:disabled{background:#241a30cc;color:#c9bdd2}
 #eat,#play{padding:0 14px}
 #counter{position:fixed;z-index:2;left:50%;bottom:max(10px,env(safe-area-inset-bottom));translate:-50%;width:min(430px,calc(100% - 20px));padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
@@ -163,6 +163,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
   <button id="home" class="small" hidden></button>
   <button id="shop" class="small" hidden>Einkaufen</button>
   <button id="eat" class="small" hidden></button>
+  <button id="adopt" class="small" hidden></button>
   <button id="play" class="small" title="Taste T" hidden></button>
 </div>
 <div class="corner br">

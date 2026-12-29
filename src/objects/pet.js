@@ -22,6 +22,7 @@ const COATS = {
   dog: [[RAMP.umber, 0.08], [RAMP.amber, 0.26], [RAMP.bark, 0.1], [RAMP.white, 0.46], [RAMP.tile, 0.16]],
 };
 const SPELL = 2.4; // so viele Stunden nimmt es sich je Platz: erst hinlaufen, dann ausruhen
+const BED = 15; // Platznummer des Körbchens
 const PACE = { cat: 1.5, dog: 2 }, CLOSE = 1.25; // Kacheln je Sekunde; so nah bleibt es beim Mitlaufen
 
 /**
@@ -30,9 +31,10 @@ const PACE = { cat: 1.5, dog: 2 }, CLOSE = 1.25; // Kacheln je Sekunde; so nah b
  * @param {number[][]} spots  Lieblingsplätze, der erste liegt vor der eigenen Tür
  * @param {Function} way      Weg zwischen zwei Plätzen als Punktfolge [x, y, z]
  */
-export function pet({ type, name, female, house, spots, way, seed = 1 }) {
+export function pet({ type, name, female, house, spots: own, way, seed = 1 }) {
   const shape = SHAPES[type], coat = COATS[type][Math.floor(hash(seed, 1) * COATS[type].length)], phase = hash(seed, 2) * SPELL, ways = new Map();
   const colors = { C: coat, c: [coat[0], coat[1] - 0.24], w: [RAMP.white, 0.5], e: [coat[0] === RAMP.bark ? RAMP.yellow : RAMP.bark, coat[0] === RAMP.bark ? 0.5 : 0], K: [RAMP.umber, 0.62], k: [RAMP.umber, 0.3], n: [type === 'cat' ? RAMP.blossom : RAMP.bark, type === 'cat' ? 0.4 : 0] };
+  let spots = own, bed = null; // bed: Körbchen im Haus des Spielers
   let heading = [1, 0], moving = false, act = 'sit', gone = 0, spell = 0;
   let stray = null, asked = -1; // {x, y, until, path, next, still, hold, fetch}: läuft gerade jemandem nach, wartet bis hold oder holt ein Stöckchen; Zeitabschnitt, in dem es das schon einmal tat
 
@@ -45,11 +47,11 @@ export function pet({ type, name, female, house, spots, way, seed = 1 }) {
     return nights.get(n);
   }
   /** Welchen Platz sucht es sich in einem Abschnitt aus? */
-  const choice = (n, hour, together) => (resting(n, hour, together) ? 0 : Math.floor(hash(seed, n, 4) * spots.length));
+  const choice = (n, hour, together) => (resting(n, hour, together) ? (bed ? BED : 0) : Math.floor(hash(seed, n, 4) * spots.length));
   function track(a, b) {
     const id = a * 16 + b;
     if (!ways.has(id)) {
-      const points = way(spots[a], spots[b]), far = [0];
+      const points = way(spots[a] ?? bed, spots[b] ?? bed), far = [0];
       for (let i = 1; i < points.length; i++) far.push(far[i - 1] + hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
       ways.set(id, { points, far });
     }
@@ -60,7 +62,7 @@ export function pet({ type, name, female, house, spots, way, seed = 1 }) {
     const n = Math.floor((total + phase) / SPELL), since = total + phase - n * SPELL, day = (h) => ((h % 24) + 24) % 24;
     const together = Math.abs(day(total - hour + 12) - 12) < 0.01, now = day(hour - since), a = choice(n - 1, day(hour - since - SPELL), together), b = choice(n, now, together), { points, far } = track(a, b), s = since * 20 * PACE[type];
     spell = n;
-    if (a === b || s >= far.at(-1)) return { p: points.at(-1), act: resting(n, now, together) ? 'in' : hash(seed, n, 5) < (type === 'cat' ? 0.55 : 0.35) ? 'nap' : 'sit' };
+    if (a === b || s >= far.at(-1)) return { p: points.at(-1), act: resting(n, now, together) ? (bed ? 'bed' : 'in') : hash(seed, n, 5) < (type === 'cat' ? 0.55 : 0.35) ? 'nap' : 'sit' };
     let i = 1;
     while (far[i] < s) i++;
     const k = (s - far[i - 1]) / Math.max(1e-6, far[i] - far[i - 1]), p = points[i - 1], q = points[i];
@@ -72,7 +74,15 @@ export function pet({ type, name, female, house, spots, way, seed = 1 }) {
     who: { first: name, woman: female, house, get family() { return house.family; } },
     /** In der Form der Bewohner, damit Antippen und Kärtchen gleich gehen. */
     get place() { return { inside: !stray && act === 'in' }; },
-    get asleep() { return !stray && act === 'nap'; },
+    get asleep() { return !stray && (act === 'nap' || act === 'bed'); },
+    get abed() { return !stray && act === 'bed'; },
+    /** Wohnt es beim Spieler? */
+    get mine() { return !!bed; },
+    glad: false, // freut sich, dass man nach Hause kommt
+    /** Zieht beim Spieler ein: {spots, bed} aus lodge() in pets.js. null: zurück zur Familie. */
+    settle(home) { spots = home?.spots ?? own; bed = home?.bed ?? null; ways.clear(); },
+    /** Stellt es an eine Stelle, an der es niemand kommen sieht. */
+    appear(x, y) { if (stray) Object.assign(stray, { x, y, path: [], next: 0 }); this.x = x; this.y = y; },
     claim: null, holder: null, after: '', // wem es nachläuft, wer beim Spielen das Stöckchen bekommt, Name eines Mitspielers fürs Kärtchen; gesetzt von main.js
     petted: null, // 'sit' oder 'roll', solange es gestreichelt wird
     /** Holt es gerade ein Stöckchen, und hat es das schon im Maul? */
@@ -108,7 +118,7 @@ export function pet({ type, name, female, house, spots, way, seed = 1 }) {
     stroll(dt, now, me, map, seen) {
       const apart = hypot(me.x - this.x, me.y - this.y);
       if (!stray) {
-        if (act === 'in' || act === 'nap' || !this.spot || !me.moving || me.ride || asked === spell || apart > 1.8) return;
+        if (act === 'in' || this.asleep || !this.spot || !me.moving || me.ride || asked === spell || apart > 1.8) return;
         asked = spell;
         if (hash(seed, spell, 6) < (type === 'dog' ? 0.6 : 0.3)) this.invite(now, 14 + hash(seed, spell, 7) * 16);
         return;
@@ -137,17 +147,16 @@ export function pet({ type, name, female, house, spots, way, seed = 1 }) {
 
     shadow(g) { if (this.spot) g.cast(this.x, this.y, this.z + 0.2, 0.12); },
     live(g, { time }) {
-      if (!this.spot || (g.room && inside(g.room, this))) return;
+      if (!this.spot) return;
       const left = g.sideways(...heading) < 0, [body, legs] = shape.walk;
-      const stands = moving || (stray && stray.still < 1.5 && !this.petted), rest = !stray && act === 'nap' ? shape.nap : shape[this.petted] ?? shape.sit;
+      const stands = moving || (stray && stray.still < 1.5 && !this.petted), rest = this.asleep ? shape.nap : shape[this.petted] ?? shape.sit;
       const wag = type === 'dog' && !moving && !this.asleep && (stray || this.petted ? Math.floor(time * 7) & 1 : Math.floor(time * 2) % 5 === 0);
       let rows = stands ? [...body, ...legs[moving ? Math.floor(gone * 3.4) & 1 : 0]] : rest;
       if (wag) rows = stands ? ['.C' + rows[0].slice(2), ...rows.slice(1)] : [...rows.slice(0, -1), 'C.' + rows.at(-1).slice(2)];
       if (this.petted) rows = rows.map((r) => r.replaceAll('e', 'c')); // Augen zu
       if (this.carries) { const j = stands ? 4 : 3; rows = rows.map((r, i) => (i === j ? r.slice(0, -5) + 'KKKKK' : i === j + 1 ? r.slice(0, -5) + 'kkkkk' : r)); }
-      if (this.petted) for (const s of [0, 0.5]) { const t = (time * 0.45 + s) % 1; sprite(g, [this.x, this.y, this.z + 0.35 + t * 0.55], HEART, { h: [RAMP.blossom, 0.5 - t * 0.2] }, false, 0); }
-      sprite(g, this.spot, rows, colors, left, moving ? Math.floor(gone * 3.4) & 1 : 0);
+      if (this.petted || this.glad) for (const s of [0, 0.5]) { const t = (time * 0.45 + s) % 1; sprite(g, [this.x, this.y, this.z + 0.35 + t * 0.55], HEART, { h: [RAMP.blossom, 0.5 - t * 0.2] }, false, 0); }
+      sprite(g, this.abed ? [this.x, this.y, this.z + 0.06] : this.spot, rows, colors, left, moving ? Math.floor(gone * 3.4) & 1 : 0);
     },
   };
 }
-const inside = (room, { x, y }) => room.within?.(x, y);

@@ -70,3 +70,26 @@ test('Ein Raum lässt sich beliebig oft erneuern, ohne dass die Puffer wachsen',
   assert.ok(scene.quad.data.length > rest);
   assert.deepEqual(o.room.inner.start, scene.base.counts);
 });
+
+for (const seed of seeds(3)) test(`Insel ${seed}: ein Tier zieht ein`, () => {
+  const { objects, map } = island(seed), house = homes(seed)[1], beasts = objects.filter((o) => o.kind === 'pet'), items = [...STARTER.map((o) => ({ ...o }))];
+  const it = { k: 'basket', x: 0, y: 0, r: 0, c: 1 }; items.push(Object.assign(it, nearest(items, it, SPACE.R, SPACE.F)));
+  house.room.arrange(items); map.refit(house);
+  const bed = house.room.world(it.x, it.y), steps = [bed, ...map.find(bed, house.room.entry), house.door];
+  for (const v of [beasts.find((o) => o.type === 'dog'), beasts.find((o) => o.type === 'cat'), beasts.at(-1)]) {
+    const run = (check) => { let last = null, nights = 0, out = 0, stuck = 0; for (let i = 0; i < 48 * 160; i++) { const t = 30 + i / 160; v.update({ time: t * 20, hour: t % 24, day: Math.floor(t / 24), sail: t }); if (last) assert.ok(far(last, [v.x, v.y]) < 0.35, 'springt'); last = [v.x, v.y]; if (v.abed) { nights++; assert.ok(far(last, bed) < 1e-6 && v.asleep && v.spot, 'liegt daneben'); } if (check) { assert.ok(v.spot, 'verschwunden'); out++; if (!map.free(v.x, v.y)) stuck++; } } return { nights, out, stuck }; };
+    v.lodge(house, steps);
+    const { nights, out, stuck } = run(true);
+    assert.ok(nights > 160 * 3, `schläft nur ${nights} Schritte im Körbchen`);
+    assert.ok(stuck < out * 0.03, `${stuck} von ${out} in einem Hindernis`);
+    assert.ok(v.mine);
+    v.settle(null);
+    assert.ok(!v.mine && run(false).nights === 0);
+  }
+  house.room.arrange([]); map.refit(house);
+});
+test('Gemerktes Tier wird geprüft', () => {
+  const o = { seed: 5, n: 2, items: [] };
+  assert.deepEqual(cleanHome({ ...o, pet: { seed: 5, name: 'Minka', x: 1 } }), { ...o, pet: { seed: 5, name: 'Minka' } });
+  for (const pet of [null, 3, 'x', {}, { seed: 5 }, { seed: 'a', name: 'Minka' }, { seed: 5, name: 'x'.repeat(99) }]) assert.deepEqual(cleanHome({ ...o, pet }), o);
+});

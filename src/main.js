@@ -26,7 +26,7 @@ import { builder } from './builder.js';
 import { minimap } from './minimap.js';
 import { connect, createIsland } from './net.js';
 import { party } from './party.js';
-import { cleanHome, STARTER } from './home.js';
+import { cleanHome, MOST, nearest, SPACE, STARTER } from './home.js';
 import { decorator } from './decor.js';
 import { buy, cleanPurse, eat, GOODS, holds, hurdle, refill, serve } from './bakery.js';
 import { sound } from './sound.js';
@@ -109,7 +109,7 @@ function build(seed, keep = true) {
 let nest = null, wide = 0; // {seed, n, items}; Zoomstufe vor dem Einrichten
 try { nest = cleanHome(JSON.parse(recall(HOME))); } catch { /* unlesbar: noch kein Haus */ }
 const decor = decorator($('decor'), {
-  apply: (items) => furnish(ownHouse(), items), hint: (text) => hint(text),
+  apply: (items) => { furnish(ownHouse(), items); lodge(items); }, hint: (text) => hint(text),
   save: (items) => { nest.items = items.map((o) => ({ ...o })); remember(HOME, JSON.stringify(nest)); },
   done: () => { document.body.classList.remove('decor'); state.zoom = wide; resize(); follow(); canvas.focus(); },
 });
@@ -129,12 +129,62 @@ function settleIn() {
   const list = vacant(), house = !shared && nest?.seed === state.seed ? list[nest.n % list.length] : null;
   for (const o of list) if (o.owned && o !== house) { o.owned = null; furnish(o, []); }
   if (house) { house.owned = state.look.name || 'dir'; furnish(house, nest.items); }
+  lodge(house ? nest.items : []); missed = true;
   relit = true;
 }
 function moveIn(house) {
-  nest = { seed: state.seed, n: vacant().indexOf(house), items: nest?.items ?? STARTER.map((o) => ({ ...o })) };
+  nest = { seed: state.seed, n: vacant().indexOf(house), items: nest?.items ?? STARTER.map((o) => ({ ...o })), ...(nest?.pet && { pet: nest.pet }) };
   remember(HOME, JSON.stringify(nest));
-  settleIn(); hint('Willkommen zu Hause!');
+  settleIn();
+  hint(nest.pet && nest.pet.seed !== state.seed ? `Willkommen zu Hause! ${nest.pet.name} ist auf der alten Insel geblieben.` : 'Willkommen zu Hause!');
+}
+
+// --- Das eigene Tier: schläft im Körbchen und begrüßt einen ------------------------------------
+
+let missed = true, glad = 0; // war man weg? Bis wann freut es sich?
+const mine = () => beasts.find((v) => v.mine);
+/** Lässt das eigene Tier bei sich wohnen, solange ein Körbchen im Haus steht; sonst schläft es bei seiner Familie. */
+function lodge(items) {
+  const house = shared ? null : ownHouse(), basket = items.find((o) => o.k === 'basket'), was = mine();
+  const v = house && basket && nest?.pet?.seed === state.seed ? beasts.find((o) => o.who.first === nest.pet.name) : null;
+  if (was && was !== v) was.settle(null);
+  for (const o of vacant()) o.tenant = v && o === house ? v.who.first : null;
+  if (v) { const { room, door } = house, bed = room.world(basket.x, basket.y); v.lodge(house, [bed, ...map.find(bed, room.entry), door]); }
+  else if (was && decor.on) hint(`${was.who.first} schläft wieder bei Familie ${was.who.family}. Mit einem neuen Körbchen kommt ${was.who.woman ? 'sie' : 'er'} zurück.`);
+}
+/** Ein Tier, das bei einem einziehen möchte. */
+const suitor = () => (shared || decor.on || !ownHouse() || mine() ? undefined : beasts.find((v) => v.follows && !v.fetches && apart(v, me) < 2.5 && bonds.level(state.seed, v) === 3));
+function adopt(v) {
+  const house = ownHouse(), items = nest.items, it = { k: 'basket', x: 0, y: 0, r: 0, c: 0 };
+  if (!items.some((o) => o.k === 'basket')) {
+    const at = items.length < MOST && nearest(items, it, -0.5, SPACE.B);
+    if (!at) { hint('In deinem Haus ist kein Platz für ein Körbchen. Räum erst etwas weg.'); return; }
+    items.push(Object.assign(it, at));
+  }
+  nest.pet = { seed: state.seed, name: v.who.first };
+  remember(HOME, JSON.stringify(nest));
+  furnish(house, items); lodge(items); missed = false;
+  const now = performance.now();
+  glad = now + 5000; v.keep(now, 20);
+  say(me, `Magst du bei mir wohnen, ${v.who.first}?`, true); respond(v, [v.type === 'dog' ? 'Wuff! Wuff!' : 'Miau!'], now);
+  hint(`${v.who.first} wohnt jetzt bei dir. Das Körbchen steht schon im Haus.`);
+}
+$('adopt').onclick = () => { const v = suitor(); if (v) adopt(v); canvas.focus(); };
+/** Knopf zum Aufnehmen und die Begrüßung, wenn man nach Hause kommt. */
+function petNote(now) {
+  const v = mine(), house = v && ownHouse(), asks = suitor();
+  $('adopt').hidden = !asks;
+  if (asks) setText($('adopt'), `${asks.who.first} aufnehmen`);
+  if (!v) return;
+  const far = Math.hypot(house.door[0] - me.x, house.door[1] - me.y);
+  v.glad = now < glad;
+  if (far > 12) missed = true;
+  if (!missed || far > 4 || me.ride || v.abed || v.follows || stroke) return; // nachts schläft es weiter und begrüßt einen am Morgen
+  missed = false; glad = now + 5000;
+  v.invite(now, 25);
+  if (!g.sees(v) || apart(v, me) > 10) v.appear(...house.room.entry); // es hat drinnen an der Tür gewartet
+  if (v.type === 'dog') audio?.cry('dog', house.door);
+  respond(v, [v.type === 'dog' ? 'Wuff! Wuff!' : 'Miau!'], now);
 }
 /** Knopf unten links, sobald man in einem leeren oder im eigenen Haus steht. */
 function homeNote(here) {
@@ -326,6 +376,7 @@ function greet(v) {
   if (animal) { if (v.type === 'dog') audio?.cry('dog', [v.x, v.y]); petIt(v, level, now); }
   respond(v, animal ? purr(v, turn) : reply(v, level, turn, state.look.name, mood()), now);
   bonds.greet(state.seed, v);
+  if (animal && level === 3 && !turn && !shared && !ownHouse()) hint(`${v.who.first} würde gern bei dir wohnen. Dafür brauchst du auf dieser Insel ein eigenes Haus.`);
 }
 /** Lässt einen Bewohner gleich etwas antworten, Satz für Satz. */
 function respond(v, texts, now) {
@@ -345,7 +396,9 @@ function beside(v) {
   const l = Math.hypot(g.R[0], g.R[1]), away = v.type === 'cat' ? 0.56 : 0.62, sides = [1, -1].map((s) => [v.x + g.R[0] / l * away * s, v.y + g.R[1] / l * away * s]);
   const far = (p) => Math.hypot(p[0] - me.x, p[1] - me.y);
   sides.sort((a, b) => far(a) - far(b));
-  return sides.find((p) => map.free(...p) && !map.hidden([...p, v.z + 0.5], g.F, g.room)) ?? sides.find((p) => map.free(...p)) ?? map.nearest(v.x, v.y);
+  const room = map.roomAt(v.x, v.y), fits = (p) => map.free(...p) && map.roomAt(...p) === room;
+  const round = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [v.x + Math.cos(i * Math.PI / 4) * away, v.y + Math.sin(i * Math.PI / 4) * away]).sort((a, b) => far(a) - far(b)); // zur Not von oben oder unten
+  return sides.find((p) => fits(p) && !map.hidden([...p, v.z + 0.5], g.F, g.room)) ?? sides.find(fits) ?? round.find(fits) ?? map.nearest(v.x, v.y);
 }
 /** Geht zu einem Tier. Es wartet, sobald man nah ist. */
 function crouch(v, now) {
@@ -505,7 +558,7 @@ function draw(now) {
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
   if (fresh) { here?.clear(); g.enter(here); }
-  homeNote(here);
+  homeNote(here); petNote(now);
   if (fresh && shared && here?.owner.type === 'home') hint('Einziehen kannst du bisher nur, wenn du allein spielst.');
   const { feast, now: party } = feastAt(env), town = townAt(land.towns, me.x, me.y)?.name;
   const where = ferryNote() ?? here?.name ?? (town && party ? `${town}: ${feast.title}` : town) ?? '';

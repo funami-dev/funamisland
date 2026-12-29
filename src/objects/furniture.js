@@ -104,4 +104,14 @@ export const FURNITURE = {
     },
   },
 };
+// Darin schläft das eigene Tier, siehe lodge() in main.js
+FURNITURE.basket = {
+  name: 'Körbchen', w: 0.625, d: 0.5, h: 0.16, soft: true,
+  draw(b, f, c) {
+    const weave = (U, V, out) => set(out, RAMP.straw, (U + V) % 2 ? 0.2 : 0.32), rim = [RAMP.straw, 0.42];
+    quad(b, f, [-0.26, -0.2, 0.05], [0.52, 0, 0], [0, 0.4, 0], [0, 0, 1], (u, v, out) => set(out, c, Math.min(u, v, 1 - u, 1 - v) < 0.12 ? 0.26 : 0.4), [13, 10]);
+    box(b, f, [-0.31, -0.25, 0], [0.62, 0.06, 0.16], weave, rim); box(b, f, [-0.31, 0.19, 0], [0.62, 0.06, 0.09], weave, rim);
+    for (const x of [-0.31, 0.25]) box(b, f, [x, -0.19, 0], [0.06, 0.38, 0.13], weave, rim);
+  },
+};
 export const KINDS = Object.keys(FURNITURE);

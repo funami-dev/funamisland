@@ -22,15 +22,27 @@ export function pets(plan, land, stand, seed) {
     return { node: b.door, at: [b.door[0] + b.out[0] * away + b.out[1] * side, b.door[1] + b.out[1] * away - b.out[0] * side] };
   };
   const length = (road) => road.reduce((n, p, i) => (i ? n + hypot(p[0] - road[i - 1][0], p[1] - road[i - 1][1]) : 0), 0);
-  function add(type, house, others) {
-    const [name, female] = pick(names[type]), spots = [beside(house, 0.75)];
+  /** Lieblingsplätze rund um ein Haus. */
+  function around(house, others, side) {
+    const spots = [beside(house, 0.75)];
     for (const b of others) {
       if (spots.length > 4) break;
       const road = b !== house && land.route(house.door, b.door);
-      if (road && length(road) < RANGE) spots.push(beside(b, rand() < 0.5 ? 0.75 : -0.75));
+      if (road && length(road) < RANGE) spots.push(beside(b, side() < 0.5 ? 0.75 : -0.75));
     }
-    const way = (a, b) => (a === b ? [a.at] : [a.at, ...(a.node === b.node ? [a.node] : land.route(a.node, b.node)), b.at]).map(stand);
-    out.push(pet({ type, name, female: !!female, house, spots, way, seed: Math.floor(rand() * 1e6) }));
+    return spots;
+  }
+  function add(type, house, others) {
+    const [name, female] = pick(names[type]), spots = around(house, others, rand);
+    const way = (a, b) => (a === b ? [a.at] : [...(a.steps ?? [a.at]), ...(a.node === b.node ? [a.node] : land.route(a.node, b.node)), ...(b.steps ? [...b.steps].reverse() : [b.at])]).map(stand);
+    const v = pet({ type, name, female: !!female, house, spots, way, seed: Math.floor(rand() * 1e6) });
+    /** Zieht in das Haus eines Spielers. steps: Weg vom Körbchen bis zur Tür. */
+    v.lodge = (home, steps) => {
+      const next = plan.buildings.filter((b) => b !== home && b.type !== 'church' && near(b, home) < RANGE).sort((a, b) => near(a, home) - near(b, home));
+      let n = 0;
+      v.settle({ spots: around(home, next, () => ++n % 2), bed: { node: home.door, at: steps[0], steps } });
+    };
+    out.push(v);
   }
   for (const town of land.towns) {
     const homes = plan.buildings.filter((b) => near(b, town) < VILLAGE + 2 && b.type !== 'church'), free = homes.filter((b) => b.type === 'house');
@@ -44,8 +56,8 @@ const WORDS = { cat: ['Kater', 'Katze'], dog: ['Hund', 'Hündin'] };
 const CLOSENESS = ['Kennt dich noch nicht', 'Hat dich schon beschnuppert', 'Mag dich', 'Hat dich sehr gern'];
 /** Karteikarte. level: wie gut man sich kennt, 0 bis 3. */
 export function aboutPet(v, level) {
-  const { who, type } = v, doing = v.petted ? 'lässt sich streicheln' : v.fetches ? 'holt das Stöckchen' : v.follows ? `läuft ${v.after || 'dir'} nach` : v.asleep ? 'macht ein Nickerchen' : v.moving ? 'streift umher' : type === 'cat' ? 'putzt sich' : 'schaut sich um';
-  return { title: who.first, sub: WORDS[type][who.woman ? 1 : 0], lines: [doing, `Gehört Familie ${who.family}`], bond: CLOSENESS[level] };
+  const { who, type } = v, doing = v.petted ? 'lässt sich streicheln' : v.abed ? 'schläft im Körbchen' : v.fetches ? 'holt das Stöckchen' : v.follows ? `läuft ${v.after || 'dir'} nach` : v.asleep ? 'macht ein Nickerchen' : v.moving ? 'streift umher' : type === 'cat' ? 'putzt sich' : 'schaut sich um';
+  return { title: who.first, sub: WORDS[type][who.woman ? 1 : 0], lines: [doing, v.mine ? 'Wohnt bei dir' : `Gehört Familie ${who.family}`], bond: CLOSENESS[level] };
 }
 const SOUNDS = { cat: ['Miau!', 'Schnurrr ...', 'Mrrau?', 'Schnurr, schnurr.'], dog: ['Wuff!', 'Wuff, wuff!', 'Hechel, hechel.', 'Wau!'] };
 /** Antwort auf eine Streicheleinheit. */

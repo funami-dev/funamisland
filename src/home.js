@@ -51,8 +51,9 @@ export function cleanItems(list) {
   }
   return out;
 }
-/** Gespeichertes Haus: {seed, n: welches der leeren Häuser, items} oder null. */
+/** Gespeichertes Haus: {seed, n: welches der leeren Häuser, items, pet: {seed, name} falls ein Tier eingezogen ist} oder null. */
 export function cleanHome(o) {
   if (!o || typeof o !== 'object' || !Number.isInteger(o.seed) || o.seed < 1 || !Number.isInteger(o.n) || o.n < 0) return null;
-  return { seed: o.seed, n: o.n, items: cleanItems(o.items) };
+  const { pet } = o, tame = pet && Number.isInteger(pet.seed) && typeof pet.name === 'string' && pet.name.length < 20;
+  return { seed: o.seed, n: o.n, items: cleanItems(o.items), ...(tame && { pet: { seed: pet.seed, name: pet.name } }) };
 }

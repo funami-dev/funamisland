@@ -275,6 +275,11 @@ Auf gemeinsamen Inseln sind alle leer, denn der Server kennt sie nur so.
 Nach jeder Änderung bauen `room.arrange`, `map.refit`, `scene.refit` und `gpu.refit` nur diesen Raum neu. Er liegt dafür am Ende der Puffer,
 es kann also nur ein veränderlicher Raum zugleich da sein.
 
+Ein Hund oder eine Katze, die einen sehr gern hat, kann einziehen (Knopf „… aufnehmen“, `adopt` in `main.js`). Das Tier bleibt dasselbe, nur seine
+Lieblingsplätze liegen dann um das eigene Haus, und nachts schläft es im Körbchen (`lodge` in `src/pets.js`, `settle` in `src/objects/pet.js`).
+Kommt man heim, läuft es einem entgegen (`petNote`). Es wohnt nur da, solange ein Körbchen im Haus steht. Gemerkt werden Insel und Name im selben
+Eintrag wie das Haus. Zieht man auf eine andere Insel, bleibt es zurück und wartet dort.
+
 ## Bäckerei
 
 In jeder Bäckerei kann man einkaufen, solange dort jemand verkauft. `src/bakery.js` enthält Waren (`GOODS`), Geldbeutel und die Sätze des
