@@ -109,6 +109,10 @@ export function gardens(buildings, land, objects) {
       if (cost < least) { best = { x, y, turned, house }; least = cost; }
     }
     if (best) { const o = garden(best); out.push(o); solid.push(o); }
+    // Der Briefkasten steht neben der Tür: a quer dazu (positiv ist die Seite mit dem Schild), b nach vorn
+    const clear = ([x, y]) => solid.every((o) => o === house || (o.kind === 'house' || o.kind === 'garden' ? Math.max(Math.abs(o.x - x) - o.w / 2, Math.abs(o.y - y) - o.d / 2) > 0.25 : hypot(o.x - x, o.y - y) > (o.kind === 'tree' ? 0.7 : o.r + 0.2)));
+    const beside = [[-0.95, 0.6], [-0.8, 0.45], [-0.75, 0.9], [-1.2, 0.5], [1.75, 0.6], [0.72, 1.1]].map(([a, b]) => [px + oy * a + ox * b, py - ox * a + oy * b]);
+    house.postbox = beside.find(clear) ?? beside[0];
   }
   return out;
 }

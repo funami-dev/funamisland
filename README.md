@@ -201,7 +201,7 @@ Der Server (`server/`) läuft bei Cloudflare: ein Worker nimmt Anfragen an, jede
 
 Ändert sich die Gestaltung der Welt oder die Lauffläche (auch durch Möbel), muss `WORLD` in `src/protocol.js` um eins steigen. Der Server vermisst bestehende Inseln dann neu.
 
-Nachrichten und gemeinsame Regeln stehen in `src/protocol.js`. Der Server prüft Lauftempo, begehbare Stellen, Aussehen, Größe und Zahl der Nachrichten. Gespeichert werden nur Startwert, Beginn und Vermessung einer Insel, keine Namen oder Figuren.
+Nachrichten und gemeinsame Regeln stehen in `src/protocol.js`. Der Server prüft Lauftempo, begehbare Stellen, Aussehen, Größe und Zahl der Nachrichten. Gespeichert werden Startwert, Beginn und Vermessung einer Insel, laufende Besuche und die Häuser der Spieler: Name, geheime Kennung, Einrichtung, Garten, Topf und noch nicht abgeholte Zettel.
 
 Mit dem Knopf oben links oder der Eingabetaste sagt man etwas (`sag`): bis zu 80 Zeichen, sie stehen ein paar Sekunden als Sprechblase über der Figur. Der Server säubert den Text mit `cleanText`, bremst Dauerreden und reicht ihn an alle im Umkreis von `HEAR` Kacheln weiter. Gespeichert wird nichts davon.
 
@@ -308,6 +308,11 @@ Die Ernte kommt in einen Korb (`src/harvest.js`, gemerkt im Browser als `funamis
 - Klopft man dort tagsüber an, kommt er heim (`host` in `calls.js`, Hausnummer `HOME`). Drinnen führt er herum und erzählt von Familie und Freunden (`tour`, `tourNote`, Stellen aus `sights` in `room.js`). Den Rundgang sieht nur, wer eingeladen ist.
 - Manchmal schenkt er Samen für Mondblumen (`rare` in `garden.js`). Die gibt es nur so, und sie leuchten nachts, auch in der Vase.
 - Einladung und Samen merkt sich der Browser als `funamisland.einladung` und `funamisland.samen`.
+
+**Briefe** (`src/post.js`): Neben der Tür jedes bewohnten Hauses der Spieler steht ein gelber Briefkasten (`postbox`). Liegt Post darin, steht das Fähnchen hoch.
+
+- Bewohner schreiben zum Einzug, als Dank für Blumen, Suppe und Besuche, vor einem Fest oder einfach so. Diese Briefe entstehen im Browser und bleiben dort (`funamisland.post`, höchstens 20).
+- Auf gemeinsamen Inseln wirft man anderen Zettel ein, auch wenn sie nicht da sind (Nachricht `zettel`). Der Server hebt höchstens acht je Haus auf, drei je Absender, schickt sie nur dem Besitzer und vergisst sie, sobald dessen Browser sie hat (Nachricht `post`).
 
 ## Bäckerei
 

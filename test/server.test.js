@@ -57,6 +57,31 @@ test('Prüfsumme wie im Spiel', { skip }, async () => {
   assert.equal(p.of('insel')[0].sum, fingerprint(objects, map.bits()));
   p.ws.close();
 });
+test('Zettel im Briefkasten', { skip }, async () => {
+  const fresh = (await (await post('?seed=4242')).json()).id, keys = ['a', 'b', 'c'].map((k) => k.repeat(32)), enter = (i) => join(start, undefined, fresh, keys[i]);
+  const a = await enter(0), b = await enter(1), c = await enter(2), slips = (p) => p.of('post').at(-1)?.slips;
+  a.send({ t: 'haus', n: 2, items: [] });
+  await until(() => b.of('haus').some((m) => m.n === 2 && m.name), 'Einzug');
+  a.send({ t: 'zettel', n: 2, text: 'an mich' }); b.send({ t: 'zettel', n: 1, text: 'leeres Haus' }); b.send({ t: 'zettel', n: 2, text: '  ' });
+  b.send({ t: 'zettel', n: 2, text: `Hallo\n${'x'.repeat(300)}` });
+  await until(() => slips(a), 'Zettel beim Besitzer');
+  assert.equal(slips(a).length, 1); assert.equal(slips(a)[0].text.length, 120); assert.deepEqual(Object.keys(slips(a)[0]).sort(), ['at', 'name', 'text']);
+  a.ws.close();
+  for (let i = 0; i < 3; i++) b.send({ t: 'zettel', n: 2, text: `Nummer ${i}` });
+  await until(() => b.of('post').length === 4, 'Antworten');
+  assert.deepEqual(b.of('post').map((m) => m.ok), [true, true, true, false], 'höchstens drei von einem Absender');
+  assert.ok(!c.of('post').length && !JSON.stringify([...b.log, ...c.log]).includes('Nummer'), 'nur der Besitzer liest mit');
+  const back = await enter(0);
+  await until(() => slips(back), 'Post beim Wiederkommen');
+  assert.deepEqual(slips(back).map((o) => o.text.slice(0, 8)), ['Hallo xx', 'Nummer 0', 'Nummer 1']);
+  back.send({ t: 'haus', n: 3, items: [] }); await until(() => c.of('haus').some((m) => m.n === 3 && m.name), 'Umzug'); // die Post zieht mit
+  c.send({ t: 'post', at: 9e15 }); back.send({ t: 'post', at: slips(back)[1].at });
+  await wait(300); back.ws.close();
+  const last = await enter(0);
+  await until(() => slips(last), 'Rest der Post');
+  assert.deepEqual(slips(last).map((o) => o.text), ['Nummer 1']);
+  for (const p of [last, b, c]) p.ws.close();
+});
 test('Laufen, sprechen, Unsinn', { skip }, async () => {
   const a = await join(start), b = await join(start), next = map.find(start, [0, 0])[0], d = far(start, next), k = Math.min(1, 0.5 / d);
   const step = [start[0] + (next[0] - start[0]) * k, start[1] + (next[1] - start[1]) * k];

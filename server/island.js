@@ -7,6 +7,7 @@ import { claim, HOMES, OWNER, pack, unpack, vacate } from '../src/home.js';
 import { cleanBeds, tend } from '../src/garden.js';
 import { cleanSoup, stew } from '../src/harvest.js';
 import { cleanCalls, host, invite } from '../src/calls.js';
+import { cleanSlips, collect, slip, SLIP } from '../src/post.js';
 import { BOARD, timetable } from '../src/ferry.js';
 import { cleanAct, cleanHeld, cleanPet, cleanText, CLOSED, HEAR, hoursAt, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
@@ -121,6 +122,16 @@ export class Island extends DurableObject {
       const often = msg.heim && total < (p.knocked ?? 0) + 1, calls = (n < 0 && !msg.heim) || often ? null : msg.heim ? host(this.calls, msg, total) : invite(this.calls, { v: msg.v, n, way: msg.way }, total);
       if (calls && msg.heim) p.knocked = total;
       if (calls) { this.calls = calls; this.ctx.storage.kv.put('calls', calls); this.tell({ t: 'besuch', calls }); }
+    } else if (msg.t === 'zettel' && p.own) {
+      const h = Number.isInteger(msg.n) ? this.homes[msg.n] : null, text = cleanText(msg.text, SLIP);
+      if (h && text && h.own !== p.own) {
+        const ok = slip(h, { own: p.own, name: p.look.name || 'Unbekannt', text }, now);
+        if (ok) { this.ctx.storage.kv.put('homes', this.homes); for (const [other, q] of this.players()) if (q.own === h.own) this.deliver(other, h); }
+        this.send(ws, { t: 'post', n: msg.n, ok });
+      }
+    } else if (msg.t === 'post' && p.own) {
+      const h = this.homes.find((o) => o?.own === p.own);
+      if (h && collect(h, Number(msg.at))) this.ctx.storage.kv.put('homes', this.homes);
     } else if (msg.t === 'look') {
       const look = cleanLook(msg.look), n = this.homes.findIndex((h) => h && h.own === p.own);
       if (look && n >= 0 && look.name && look.name !== this.homes[n].name) { this.homes[n].name = look.name; this.settled([n]); }
@@ -145,8 +156,12 @@ export class Island extends DurableObject {
     if (free.length) this.settled(free); else if (mine) this.ctx.storage.kv.put('homes', this.homes);
     ws.serializeAttachment({ ...p, id, key, own, look, x, y, act, reach: RESERVE });
     this.send(ws, { t: 'da', id, x, y, others, homes: this.homes.flatMap((h, n) => (h ? [this.homeAt(n, own)] : [])), calls: this.calls });
+    if (mine) this.deliver(ws, mine);
     this.tell({ t: 'neu', id, look, x, y, act }, ws);
   }
+
+  /** Schickt dem Besitzer die Zettel aus seinem Kasten. Aufgehoben werden sie, bis er sie bestätigt. */
+  deliver(ws, home) { const slips = cleanSlips(home.slips).map(({ name, text, at }) => ({ name, text, at })); if (slips.length) this.send(ws, { t: 'post', slips }); }
 
   /** Umgang mit einem Tier. Gemerkt wird je Spieler nur das letzte, für alle, die später kommen; d: hat das Stöckchen. */
   petting(ws, p, pet) {

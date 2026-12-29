@@ -2,6 +2,7 @@
 // Ein Möbel ist {k: Art, x, y: Mitte im Raum, r: Vierteldrehungen, c: Farbe}. Der Raum liegt wie in room.js: y = 0 ist die Türwand, x = 0 die Tür.
 import { COLORS, FURNITURE } from './objects/furniture.js';
 import { cleanBeds } from './garden.js';
+import { cleanSlips } from './post.js';
 import { cleanSoup } from './harvest.js';
 
 export const MOST = 24; // so viele Möbel passen hinein
@@ -68,7 +69,7 @@ export function cleanHome(o) {
   return { seed: o.seed, n: o.n, items: cleanItems(o.items), beds: cleanBeds(o.beds), soup: cleanSoup(o.soup), ...(tame && { pet: { seed: pet.seed, name: pet.name } }) };
 }
 
-// --- Häuser auf gemeinsamen Inseln. Der Server führt die Liste, je Haus {own, name, items, pet, beds, soup, seen} oder null; pet ist der Name des Tiers, das im Körbchen schläft -----------
+// --- Häuser auf gemeinsamen Inseln. Der Server führt die Liste, je Haus {own, name, items, pet, beds, soup, slips, seen} oder null; pet ist der Name des Tiers, das im Körbchen schläft -----------
 
 export const HOMES = 4; // so viele leere Häuser hat jede Insel
 export const AWAY_DAYS = 30; // so lange bleibt ein Haus stehen, ohne dass sein Besitzer vorbeikommt
@@ -91,7 +92,7 @@ export function claim(homes, { own, name, n, items, pet }, now) {
   if (!Number.isInteger(n) || n < 0 || n >= HOMES || (homes[n] && homes[n].own !== own)) return [];
   const old = homes.findIndex((h) => h?.own === own);
   const tame = typeof pet === 'string' && pet && pet.length < 20 ? pet : homes[old]?.pet ?? null, taken = basket(items) && homes.some((h) => h && h.own !== own && h.pet === tame && basket(h.items));
-  homes[n] = { own, name, items, pet: taken ? null : tame, beds: cleanBeds(homes[old]?.beds), soup: cleanSoup(homes[old]?.soup), seen: now }; // Garten und Topf ziehen mit um
+  homes[n] = { own, name, items, pet: taken ? null : tame, beds: cleanBeds(homes[old]?.beds), soup: cleanSoup(homes[old]?.soup), slips: cleanSlips(homes[old]?.slips), seen: now }; // Garten, Topf und Post ziehen mit um
   if (old < 0 || old === n) return [n];
   homes[old] = null;
   return [old, n];

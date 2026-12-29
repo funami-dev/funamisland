@@ -92,16 +92,18 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 #info b{font:inherit;font-size:20px;color:#f7d65c}
 #info span:nth-child(2){color:#f6f3e2}
 #info i{font-style:normal;color:#a9d47c}
-#home,#shop,#adopt,#garden,#cook,#knock,#gift{padding:0 14px;color:#fff;background:#3f7f45}
+#home,#shop,#adopt,#garden,#cook,#knock,#mail,#gift{padding:0 14px;color:#fff;background:#3f7f45}
 :is(#home,#shop,#adopt,#garden,#cook,#knock,#gift):hover{background:#4a9150}
 :is(#shop,#cook):disabled{background:#241a30cc;color:#c9bdd2}
 #eat,#play{padding:0 14px}
-#counter,#patch{position:fixed;z-index:2;left:50%;bottom:max(10px,env(safe-area-inset-bottom));translate:-50%;width:min(430px,calc(100% - 20px));padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
-:is(#counter,#patch) p{margin:0;padding:2px 4px 6px;color:#f7d65c;font-size:19px}
-:is(#counter,#patch) button{width:auto;height:54px;padding:0 4px;font:inherit;line-height:1.05;white-space:pre-line}
+#counter,#patch,#letters{position:fixed;z-index:2;left:50%;bottom:max(10px,env(safe-area-inset-bottom));translate:-50%;width:min(430px,calc(100% - 20px));padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
+:is(#counter,#patch,#letters) p{margin:0;padding:2px 4px 6px;color:#f7d65c;font-size:19px}
+:is(#counter,#patch,#letters) button{width:auto;height:54px;padding:0 4px;font:inherit;line-height:1.05;white-space:pre-line}
 #counter .tools{grid-template-columns:3fr 3fr 2fr}
 #patch .tools{grid-template-columns:repeat(3,1fr)}
-#patch button{height:44px}
+#patch button,#letters button{height:44px}
+#letters .tools{grid-template-columns:repeat(3,1fr)}
+#letters [data-text]{margin-bottom:6px;padding:10px 12px 12px;min-height:66px;background:#f6f3e2;color:#241a30;font-size:20px;line-height:1.15;overflow-wrap:anywhere}
 #patch.rare button{height:38px}
 #patch button[data-k=moonflower]{grid-column:1/-1;order:0}#patch .tools>[data-water],#patch .tools>[data-pick],#patch .tools>[data-leave-patch]{order:1}
 .buying :is(.bl,.br){display:none}
@@ -170,6 +172,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
   <button id="adopt" class="small" hidden></button>
   <button id="cook" class="small" hidden></button>
   <button id="knock" class="small" hidden>Anklopfen</button>
+  <button id="mail" class="small" hidden></button>
   <button id="gift" class="small" hidden></button>
   <button id="garden" class="small" hidden></button>
   <button id="play" class="small" title="Taste T" hidden></button>
@@ -191,6 +194,11 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 <div id="patch" role="group" aria-label="Garten" hidden>
   <p data-beds role="status"></p>
   <div class="tools"><button type="button" data-water>Gießen</button><button type="button" data-pick>Ernten</button><button type="button" data-leave-patch class="quiet" title="Esc">Fertig</button></div>
+</div>
+<div id="letters" role="group" aria-label="Briefkasten" hidden>
+  <p data-from></p>
+  <p data-text role="status"></p>
+  <div class="tools"><button type="button" data-next>Nächster</button><button type="button" data-toss>Wegwerfen</button><button type="button" data-leave-post class="quiet" title="Esc">Fertig</button></div>
 </div>
 <p id="view" class="unseen" aria-live="polite"></p>
 <p id="heard" class="unseen" aria-live="polite"></p>

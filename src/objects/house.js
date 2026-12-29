@@ -3,6 +3,7 @@ import { hash } from '../noise.js';
 import { windowLit } from '../env.js';
 import { smoke as puff, thatch } from '../kit.js';
 import { hypot } from '../exact.js';
+import { sprite } from '../sprite.js';
 
 // Wandtexturen rechnen in Bildpixeln: 16 pro Kachel waagerecht, 19.6 pro Einheit Höhe.
 const PX = 16, PZ = 19.6;
@@ -149,6 +150,7 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   return {
     x, y, w: swap ? d : w, d: swap ? w : d, door: [doorX, doorY], out: [outX, outY], r: hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house', type, floors, farm: roof === 'straw',
 
+    postbox: null, mail: 0, // Stelle des Briefkastens (siehe gardens() in garden.js), ungelesene Briefe
     owned: null, yours: false, // Name des Spielers, der hier wohnt; ist man das selbst?
 
     build(g) {
@@ -169,6 +171,8 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
         g.addBall(...post, 0, 0.05, RAMP.bark, 0.3);
         for (const [ex, ey, nx, ny] of [[0.06, 0, 0, 1], [0.06, 0, 0, -1], [0, 0.06, 1, 0], [0, 0.06, -1, 0]]) g.addQuad([post[0] - ex / 2 + nx * 0.03, post[1] - ey / 2 + ny * 0.03, 0], [ex, ey, 0], [0, 0, 1], [nx, ny, 0], [RAMP.bark, 0.26]);
         sign.free = g.image(board(['########', '#ooooooo', '#ooohhoo', '#oohhhho', '#ohhhhhh', '#oowwwwo', '#oow##wo', '########'].map((r) => r.slice(0, 7) + '#')), [8, 8]);
+        for (const [k, look] of Object.entries({ side: [RAMP.yellow, 0.34], lid: [RAMP.yellow, 0.5], pole: [RAMP.bark, 0.26], flag: [RAMP.tile, 0.5] })) sign[k] = g.image((u, v, out) => { [out.ramp, out.amb] = look; }, [1, 1]);
+        sign.slot = g.image((u, v, out) => { const V = Math.floor(v * 6), U = Math.floor(u * 6); [out.ramp, out.amb] = V === 4 && U > 0 && U < 5 ? [RAMP.bark, 0.1] : V === 0 ? [RAMP.yellow, 0.3] : [RAMP.yellow, 0.46]; }, [6, 6]);
         sign.taken = g.image(board(['########', '#wwwwww#', '#whwwhw#', '#hhhhhh#', '#whhhhw#', '#wwhhww#', '#wwwwww#', '########']), [8, 8]);
       }
     },
@@ -192,9 +196,26 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
         const rect = this.owned ? sign.taken : sign.free, side = [outY * 0.72, -outX * 0.72];
         for (const k of [1, -1]) g.quad([post[0] - side[0] / 2 + outX * 0.035 * k, post[1] - side[1] / 2 + outY * 0.035 * k, 0.42], [...side, 0], [0, 0, 0.6], [outX * k, outY * k, 0], rect);
         if (!this.owned) return;
+        if (this.postbox) mailbox(g, this.postbox, [outX, outY], sign, this.mail, env.calm ? 0 : env.time);
         for (const { s, rect: r } of lively) g.quad(at(s.o.map((v, i) => v + s.n[i] * 0.012)), dir(s.e), [0, 0, s.gable ? top : H], dir(s.n), r);
       }
       if (smoke) puff(g, at(flue), env, seed);
     },
   };
+}
+
+const ENVELOPE = ['ddddddddd', 'dwbbbbbwd', 'dbwbbbwbd', 'dbbwrwbbd', 'dbbbbbbbd', 'ddddddddd'], PAPER = { b: [RAMP.white, 0.58], w: [RAMP.stone, 0.3], d: [RAMP.bark, 0.12], r: [RAMP.tile, 0.5] };
+/** Briefkasten auf einem Pfahl, Schlitz nach vorn. Liegt Post darin, steht das Fähnchen hoch und ein Umschlag schwebt darüber. */
+function mailbox(g, [x, y], [ox, oy], art, mail, time) {
+  const cuboid = (w, d, z, h, sides, lid) => { // w quer zur Tür, d nach vorn
+    const [ex, ey] = ox ? [d, w] : [w, d], a = [x - ex / 2, y - ey / 2, z], up = [0, 0, h];
+    for (const [o, e, n] of [[[a[0], a[1] + ey, z], [ex, 0, 0], [0, 1, 0]], [a, [ex, 0, 0], [0, -1, 0]], [[a[0] + ex, a[1], z], [0, ey, 0], [1, 0, 0]], [a, [0, ey, 0], [-1, 0, 0]]]) g.quad(o, e, up, n, n[0] === ox && n[1] === oy ? sides[0] : sides[1]);
+    if (lid) g.quad([a[0], a[1], z + h], [ex, 0, 0], [0, ey, 0], [0, 0, 1], lid);
+  };
+  cuboid(0.08, 0.08, 0, 0.5, [art.pole, art.pole]);
+  cuboid(0.36, 0.28, 0.48, 0.3, [art.slot, art.side], art.lid);
+  if (!mail) return;
+  const side = [oy * 0.21, -ox * 0.21];
+  for (const k of [1, -1]) g.quad([x + side[0] - ox * 0.07, y + side[1] - oy * 0.07, 0.74], [ox * 0.16, oy * 0.16, 0], [0, 0, 0.22], [oy * k, -ox * k, 0], art.flag);
+  sprite(g, [x, y, 1.12 + Math.sin(time * 2.4) * 0.05], ENVELOPE, PAPER);
 }

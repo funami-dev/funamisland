@@ -31,10 +31,11 @@ import { cleanBeds, PLANTS, PLOTS, plots, tend } from './garden.js';
 import { cleanBasket, cleanSoup, contents, FLOWERS, put, ready, recipe, soupName, stew, take, thanks } from './harvest.js';
 import { cleanCalls, HOME as OWN_HOME, host as awaitHome, invite as announce, knock, murmur, PARTING, tasty, welcome as awaits } from './calls.js';
 import { cleanInvitation, cleanSeeds, fullName, GIFT, RARE, tour } from './invited.js';
+import { cleanLetters, drop, grateful, inBox, news as gossip, pending, SLIP, welcome as greeting } from './post.js';
 import { decorator } from './decor.js';
 import { buy, cleanPurse, eat, GOODS, holds, hurdle, refill, serve } from './bakery.js';
 import { sound } from './sound.js';
-import { cleanAct, cleanHeld, cleanPet, cleanText, HEAR, hoursAt, ISLAND, WORLD } from './protocol.js';
+import { cleanAct, cleanHeld, cleanPet, cleanText, HEAR, hoursAt, ISLAND, SAY_MAX, WORLD } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world'), g = new Gpu(canvas);
@@ -46,7 +47,7 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen';
+const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', POST = 'funamisland.post', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
@@ -488,6 +489,7 @@ $('gift').onclick = () => {
   const { v } = near;
   keepBasket(); giving = now + 2200; near = null;
   say(me, `Für dich, ${v.who.first}!`, true);
+  thank(v, 'flowers');
   respond(v, thanks(v, k, gifts++, state.look.name, !bonds.gift(state.seed, v)), now);
   canvas.focus();
 };
@@ -509,7 +511,7 @@ function callNote(here, now) {
     }
   }
   for (const { call, guest: v, house } of callNow()) if (v.called && house.yours && here === house.room && v.lodging.room && v.asked !== call.from && (call.to - now24()) * 20 < PARTING) {
-    v.asked = call.from; invitation = { seed: state.seed, name: fullName(v) }; remember(INVITED, JSON.stringify(invitation));
+    v.asked = call.from; thank(v, v.fed === call.from ? 'soup' : 'visit'); invitation = { seed: state.seed, name: fullName(v) }; remember(INVITED, JSON.stringify(invitation));
     hint(`${v.who.first} lädt dich ein. Das Haus ist auf der Karte rosa markiert.`);
   }
   for (const v of folk) if (v.sips && now > v.sips) v.sips = 0;
@@ -571,6 +573,76 @@ $('knock').onclick = () => {
   }
   canvas.focus();
 };
+
+// --- Post: Briefe der Bewohner und Zettel der Mitspieler, siehe post.js. Gelesen wird am Briefkasten neben der eigenen Tür ----
+
+const LULL = 6 * 60e3; // so lange schreibt nach einem Brief ohne Anlass keiner mehr
+const letters = $('letters');
+let post = cleanLetters(null), sorted = 0, chatty = Date.now() + LULL / 3, rung = 0, reading = null; // sorted: wann zuletzt nachgesehen; chatty: ab wann wieder geplaudert wird; rung: so viel Ungelesenes ist schon gemeldet; reading: Brief, den man liest
+try { post = cleanLetters(JSON.parse(recall(POST))); } catch { /* unlesbar: leerer Kasten */ }
+const keepPost = () => remember(POST, JSON.stringify(post));
+function write(v, text, wait) { if (drop(post, { seed: state.seed, from: fullName(v), text, at: Date.now() + wait })) keepPost(); }
+/** Ein Bewohner bedankt sich, der Brief kommt etwas später. */
+function thank(v, why) { if (ownHouse() && !pending(post, state.seed, fullName(v))) write(v, grateful(why, Math.random()), 9e4); }
+/** Zettel vom Server: gut aufheben, dann darf er sie vergessen. */
+function slipsCame(slips) {
+  for (const { name, text, at } of slips) drop(post, { seed: state.seed, from: cleanText(name) || 'Unbekannt', text, at: Date.now(), id: at });
+  keepPost(); sorted = 0; shared.net.received(slips.at(-1).at);
+}
+/** Briefkasten eines bewohnten Hauses, neben dem man steht. */
+const boxHere = (here) => (here || decor.on || me.ride || (shared && !shared.inside) ? undefined : vacant().find((o) => o.owned && o.postbox && (o.yours || shared) && Math.hypot(o.postbox[0] - me.x, o.postbox[1] - me.y) < 1.3));
+/** Schreibt heute jemand ohne Anlass? */
+function gossipNote(house) {
+  const now = Date.now();
+  if (!post.met.includes(state.seed)) { // zum Einzug grüßt, wer am nächsten wohnt
+    const far = (v) => Math.hypot(v.who.house.x - house.x, v.who.house.y - house.y), v = folk.reduce((a, b) => (far(b) < far(a) ? b : a));
+    post.met.push(state.seed); write(v, greeting(Math.random()), 2e4); keepPost();
+    return;
+  }
+  if (now < chatty) return;
+  chatty = now + LULL;
+  const list = folk.filter((v) => bonds.level(state.seed, v) >= 2 && !pending(post, state.seed, fullName(v))), v = list[Math.floor(Math.random() * list.length)];
+  if (!v) return;
+  const { feast, now: party } = feastAt({ day: state.day, hour: state.hour, season: year }), soon = !party && state.hour >= 6 && state.hour < feast.from, plot = patches.find((o) => o.house === house);
+  write(v, gossip(Math.random(), soon ? feast.id : null, !!plot && ripe(plot)), 0);
+}
+function leaveLetters() { if (letters.hidden) return; letters.hidden = true; reading = null; document.body.classList.remove('buying'); if (letters.contains(document.activeElement)) canvas.focus(); }
+/** Zeigt den nächsten Brief, Ungelesenes zuerst. */
+function read(next) {
+  const list = inBox(post, state.seed, Date.now());
+  reading = next ?? list[0];
+  if (!reading) { leaveLetters(); return; }
+  reading.seen = true; keepPost(); sorted = 0;
+  setText(letters.querySelector('[data-from]'), `Von ${reading.from}`); setText(letters.querySelector('[data-text]'), reading.text);
+  letters.querySelector('[data-next]').disabled = list.length < 2;
+}
+function postNote(here, now) {
+  const house = ownHouse(), at = boxHere(here);
+  if (now > sorted) {
+    sorted = now + 1000;
+    if (house) gossipNote(house);
+    const mail = house ? inBox(post, state.seed, Date.now()).filter((o) => !o.seen).length : 0;
+    for (const o of vacant()) o.mail = o === house ? mail : 0;
+    if (mail > rung) hint(mail === 1 ? 'Du hast Post! Sie liegt im Briefkasten an deinem Haus.' : `Du hast Post! ${mail} Briefe liegen im Briefkasten.`);
+    rung = mail;
+  }
+  if (!letters.hidden && !at?.yours) leaveLetters();
+  const any = at?.yours && inBox(post, state.seed, Date.now()).length, word = !at ? '' : !at.yours ? 'Zettel einwerfen' : at.mail ? `Post lesen (${at.mail})` : any ? 'Briefkasten' : '';
+  $('mail').hidden = !word;
+  if (word) setText($('mail'), word);
+}
+$('mail').onclick = () => {
+  const at = boxHere(map.roomAt(me.x, me.y));
+  if (!at) return;
+  if (!at.yours) { talk(true, at); return; }
+  showBox(null); held.clear(); letters.hidden = false; document.body.classList.add('buying'); follow(); me.walkTo([me.x, me.y]);
+  read();
+  letters.querySelector('[data-leave-post]').focus({ preventScroll: true });
+};
+letters.querySelector('[data-next]').onclick = () => { const list = inBox(post, state.seed, Date.now()), i = list.indexOf(reading); read(list.find((o) => !o.seen) ?? list[(i + 1) % list.length]); };
+letters.querySelector('[data-toss]').onclick = () => { post.list = post.list.filter((o) => o !== reading); keepPost(); read(); };
+letters.querySelector('[data-leave-post]').onclick = leaveLetters;
+addEventListener('keydown', (e) => { if (e.key === 'Escape') leaveLetters(); });
 
 // --- Einkaufen: in der Bäckerei, siehe bakery.js. Beutel und Brot merkt sich der Browser ----
 
@@ -829,7 +901,7 @@ function draw(now) {
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
   if (fresh) { here?.clear(); if (here?.owner.type === 'home') fit(here.owner); g.enter(here); }
-  homeNote(here); petNote(now); gardenNote(here, now); kitchenNote(here, now); callNote(here, now); tourNote(here, now);
+  homeNote(here); petNote(now); gardenNote(here, now); kitchenNote(here, now); callNote(here, now); tourNote(here, now); postNote(here, now);
   const { feast, now: party } = feastAt(env), town = townAt(land.towns, me.x, me.y)?.name;
   const where = ferryNote() ?? here?.name ?? (town && party ? `${town}: ${feast.title}` : town) ?? '';
   const news = `Heute ${feast.title}, ${Math.floor(feast.from)}${feast.from % 1 ? ':30' : ''} Uhr`;
@@ -1084,6 +1156,7 @@ function join(id) {
       if (house.yours && guests.has(id)) hint(`${guests.get(id).look.name || 'Jemand'} hat deine Beete gegossen.`);
     },
     besuch({ calls }) { callers.calls = cleanCalls(calls); },
+    post({ slips, n, ok }) { if (slips) slipsCame(slips); else { const house = vacant()[n]; hint(ok ? `Dein Zettel liegt im Briefkasten von ${house?.owned ?? 'nebenan'}.` : 'In den Briefkasten passt gerade nichts mehr von dir.'); } },
     topf({ n, soup, a, id, v }) { const house = vacant()[n]; if (house) served(house, cleanSoup(soup), a, id === shared.id ? me : guests.get(id), folk.find((o) => o.id === v)); },
     weg({ id }) { depart(id); roster(); },
     halt({ x, y }) { me.put(x, y); shared.net.settled(x, y); },
@@ -1094,15 +1167,25 @@ function join(id) {
 /** Kurzer Hinweis, der von selbst verschwindet. */
 function hint(text) { note(text); setTimeout(() => { if ($('note').textContent === text) note(''); }, 3000); }
 // Sprechen: Knopf oder Eingabetaste öffnet die Zeile, Absenden schließt sie wieder
-function talk(open) {
+function talk(open, to = null) { // to: Haus, in dessen Briefkasten der Text als Zettel kommt
   held.clear(); showBox(null);
+  if (slipTo !== to) $('words').value = '';
+  slipTo = to;
+  const word = slipTo ? `Zettel an ${slipTo.owned}` : 'Was möchtest du sagen?';
+  $('words').maxLength = slipTo ? SLIP : SAY_MAX; $('words').placeholder = slipTo ? `${word} ...` : 'Sag etwas ...'; $('words').setAttribute('aria-label', word);
+  setText($('talk').querySelector('button'), slipTo ? 'Einwerfen' : 'Sagen');
   $('talk').hidden = !open; $('speak').setAttribute('aria-expanded', open);
   if (open) $('words').focus(); else canvas.focus();
 }
+let slipTo = null;
 $('speak').onclick = () => talk($('talk').hidden);
 $('talk').onsubmit = (e) => {
   e.preventDefault();
-  const text = cleanText($('words').value);
+  const text = cleanText($('words').value, slipTo ? SLIP : SAY_MAX);
+  if (slipTo) {
+    if (text && !shared.net.slip(vacant().indexOf(slipTo), text)) { hint('Gerade keine Verbindung.'); return; }
+    talk(false); return;
+  }
   if (text && !shared.net.say(text)) { hint('Gerade keine Verbindung.'); return; } // der Text bleibt stehen
   if (text && ![...guests.values()].some((o) => Math.hypot(o.x - me.x, o.y - me.y) <= HEAR)) hint('Hier hört dich gerade niemand.');
   $('words').value = '';
