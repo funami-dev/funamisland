@@ -4,6 +4,7 @@ import { RAMP } from '../palette.js';
 import { hash } from '../noise.js';
 import { FURNITURE, COLORS } from './furniture.js';
 import { arched, boards, box, disc, frame, masonry, pane, quad, round } from '../kit.js';
+import { lift } from '../home.js';
 import { cos, sin } from '../exact.js';
 
 const T = 0.1; // Wandstärke
@@ -83,6 +84,12 @@ export function room(o) {
       for (const [x, y, wide = 0.2] of p.fires) for (let i = 0; i < 10; i++) {
         const t = calm ? i / 10 : (time * 1.4 + i / 10) % 1, s = (hash(i, 3, seed) - 0.5) * 2 * wide;
         g.ball(...f.at([x + s * (1 - t * 0.6), y, 0.14 + t * 0.34]), 0.08 * (1 - t) + 0.02, RAMP.glow, 0.62 - t * 0.45);
+      }
+      if (p.pot && o.soup) { // Suppentopf über dem Feuer
+        const q = f.at([...p.pot, 0]);
+        g.ball(q[0], q[1], 0.4, 0.14, RAMP.slate, 0.3);
+        g.ball(q[0], q[1], 0.47, 0.105, RAMP.amber, 0.5);
+        for (let i = 0; i < 4; i++) { const t = calm ? i / 4 : (time * 0.35 + i / 4) % 1; g.ball(q[0] + (hash(i, 6) - 0.5) * 0.12 + (calm ? 0 : Math.sin(time * 2 + i * 2) * 0.03), q[1], 0.56 + t * 0.45, 0.05 * (1 - t) + 0.012, RAMP.white, 0.5); }
       }
       for (const [x, y, z] of p.candles) {
         const q = f.at([x, y, z]);
@@ -168,7 +175,7 @@ const INNER = { back: 'front', front: 'back', left: 'right', right: 'left' };
 
 /** Sammelt Möbel, belegte Flächen und Plätze eines Raums. B ist die Rückwand, y wächst zur Tür. */
 function plan(L, R, B, f, seed) {
-  const p = { L, R, B, f, seed, blocks: [], draws: [], spots: [], fires: [], lights: [], candles: [], bare: new Set() };
+  const p = { L, R, B, f, seed, blocks: [], draws: [], spots: [], fires: [], lights: [], candles: [], pot: null, bare: new Set() };
   const wood = boards(RAMP.bark, 0.34, seed), block = (...r) => { p.blocks.push(r); };
   const put = (draw) => { p.draws.push(draw); };
   /** Schnittfläche in einem hohen Möbel, sichtbar nur, wenn es abgeschnitten ist. */
@@ -263,7 +270,9 @@ function own(p, o, items) {
     const it = FURNITURE[k], turn = [[0, 1], [1, 0], [0, -1], [-1, 0]][r], q = frame(x, y, turn), [w, d] = r % 2 ? [it.d, it.w] : [it.w, it.d];
     const here = (list, to) => { for (const [a, b, ...more] of list ?? []) to.push([...q.at([a, b, 0]).slice(0, 2), ...more]); };
     if (!it.flat && !it.soft) p.block(x - w / 2, y - d / 2, w, d);
-    p.put((b) => it.draw(b, frame(...p.f.at([x, y, 0]).slice(0, 2), p.f.dir([...turn, 0]).slice(0, 2)), COLORS[c][1], 7));
+    const z = it.small ? lift(items, items.find((q) => q.k === k && q.x === x && q.y === y)) : 0;
+    if (k === 'stove') p.pot = q.at([0, 0.3, 0]).slice(0, 2);
+    p.put((b) => it.draw(b, frame(...p.f.at([x, y, 0]).slice(0, 2), p.f.dir([...turn, 0]).slice(0, 2), z), COLORS[c][1], 7));
     if (it.spot) { const { at, ...more } = it.spot; p.spot(...q.at([...at, 0]).slice(0, 2), turn, more); }
     here(it.lights, p.lights); here(it.candles, p.candles); here(it.fires, p.fires);
   }

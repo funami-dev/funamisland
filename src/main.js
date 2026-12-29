@@ -28,6 +28,7 @@ import { connect, createIsland } from './net.js';
 import { party } from './party.js';
 import { cleanHome, MOST, nearest, OWNER, SPACE, STARTER, unpack } from './home.js';
 import { cleanBeds, PLANTS, PLOTS, plots, tend } from './garden.js';
+import { cleanBasket, cleanSoup, contents, FLOWERS, put, ready, recipe, soupName, stew, take, thanks } from './harvest.js';
 import { decorator } from './decor.js';
 import { buy, cleanPurse, eat, GOODS, holds, hurdle, refill, serve } from './bakery.js';
 import { sound } from './sound.js';
@@ -43,7 +44,7 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung';
+const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
@@ -112,9 +113,13 @@ let nest = null, wide = 0, fitted = null; // {seed, n, items}; Zoomstufe vor dem
 try { nest = cleanHome(JSON.parse(recall(HOME))); } catch { /* unlesbar: noch kein Haus */ }
 /** Das Haus, um das es hier geht: {n, items}. */
 const lair = () => (shared ? shared.nest : nest);
+let basket = cleanBasket(null); // die Ernte, siehe harvest.js
+try { basket = cleanBasket(JSON.parse(recall(BASKET))); } catch { /* unlesbar: leerer Korb */ }
+const keepBasket = () => remember(BASKET, JSON.stringify(basket));
 const decor = decorator($('decor'), {
   apply: (items) => { furnish(ownHouse(), items); lodge(); }, hint: (text) => hint(text),
   save: (items) => { lair().items = items.map((o) => ({ ...o })); if (shared) report(400); else remember(HOME, JSON.stringify(nest)); },
+  stock: { count: (k) => basket[k], take: (k) => { const ok = take(basket, [k]); keepBasket(); return ok; }, give: (k) => { put(basket, k); keepBasket(); } },
   done: () => { if (shared?.late) report(0); document.body.classList.remove('decor'); state.zoom = wide; resize(); follow(); canvas.focus(); },
 });
 const vacant = () => world.filter((o) => o.type === 'home');
@@ -147,14 +152,14 @@ function settleIn() {
   decor.close();
   const list = vacant(), house = !shared && nest?.seed === state.seed ? list[nest.n % list.length] : null;
   for (const o of list) if (o !== house) inhabit(o, null, false, []);
-  for (const o of list) o.beds = o === house ? nest.beds : null;
+  for (const o of list) { o.beds = o === house ? nest.beds : null; o.soup = o === house ? nest.soup : null; }
   if (house) inhabit(house, state.look.name || 'dir', true, nest.items, nest.pet?.seed === state.seed ? nest.pet.name : null);
   lodge(); missed = true;
 }
 function moveIn(house) {
   const items = (lair() ?? nest)?.items ?? STARTER, n = vacant().indexOf(house);
   if (shared) { if (shared.net.home(n, items)) shared.wants = n; else hint('Gerade keine Verbindung.'); return; }
-  nest = { seed: state.seed, n, items: items.map((o) => ({ ...o })), beds: cleanBeds(nest?.beds), ...(nest?.pet && { pet: nest.pet }) };
+  nest = { seed: state.seed, n, items: items.map((o) => ({ ...o })), beds: cleanBeds(nest?.beds), soup: cleanSoup(nest?.soup), ...(nest?.pet && { pet: nest.pet }) };
   remember(HOME, JSON.stringify(nest));
   settleIn();
   hint(nest.pet && nest.pet.seed !== state.seed ? `Willkommen zu Hause! ${nest.pet.name} ist auf der alten Insel geblieben.` : 'Willkommen zu Hause! Draußen am Haus liegen deine Beete.');
@@ -166,10 +171,10 @@ function report(ms) {
   here.late = setTimeout(() => { if (here.nest && here.net.home(here.nest.n, here.nest.items, here.nest.pet)) { here.late = null; here.sent++; } }, ms);
 }
 /** Stand eines Hauses vom Server. */
-function lived({ n, name, items, pet, beds, mine: yours }) {
+function lived({ n, name, items, pet, beds, soup, mine: yours }) {
   const house = vacant()[n], asked = shared.wants === n;
   if (!house) return;
-  house.beds = cleanBeds(beds); grown = 0;
+  house.beds = cleanBeds(beds); house.soup = cleanSoup(soup); grown = 0;
   if (asked) shared.wants = null;
   if (yours) {
     if (shared.nest?.n === n) { // Antwort auf eigenes Umräumen: hier ist es schon so oder gar neuer
@@ -384,20 +389,25 @@ function sprout() {
   const rain = shared ? (ms) => wetSky(forecast(hoursAt(ms, shared.epoch), state.seed)) : undefined;
   for (const o of patches) o.plots = o.house.owned && o.house.beds ? plots(o.house.beds, now, rain, shared?.epoch) : Array(PLOTS).fill(null);
 }
+/** Geerntetes kommt in den Korb. */
+function gather(list) {
+  if (!list.length) return;
+  for (const { k } of list) put(basket, k);
+  keepBasket(); hint(`Im Korb: ${contents(basket)}`);
+}
 /** Eine Handlung am Garten, neben dem man steht: a und k wie bei tend(). */
 function garden(a, k) {
   const o = patchHere();
   if (!o) return;
   const list = a === 'saat' || a === 'giess' ? [-1] : o.plots.flatMap((p, i) => (p?.stage === 3 ? [i] : []));
   if (a === 'saat' && !o.plots.includes(null)) { hint('Alle Beete sind bepflanzt.'); return; }
-  const what = [...new Set(list.map((i) => o.plots[i]).filter(Boolean).map((p) => PLANTS[p.k].name))];
+  if (a === 'ernte' && !shared) gather(list.map((i) => o.house.beds[i]));
   for (const i of list) {
     if (!shared) tend(o.house.beds, { i, a, k }, clock(), true);
     else if (!shared.net.tend(vacant().indexOf(o.house), { i, a, k })) { hint('Gerade keine Verbindung.'); return; }
   }
   if (!shared) { remember(HOME, JSON.stringify(nest)); grown = 0; }
   if (a === 'giess') { pouring = performance.now() + 1600; me.walkTo([me.x, me.y]); audio?.plop([o.x, o.y]); }
-  if (a === 'ernte') hint(`Geerntet: ${what.join(', ')}`);
 }
 function leavePatch() { if (patch.hidden) return; patch.hidden = true; document.body.classList.remove('buying'); if (patch.contains(document.activeElement)) canvas.focus(); }
 /** Knopf unten links und die Leiste, einmal je Bild. */
@@ -409,7 +419,7 @@ function gardenNote(here, now) {
   if (patch.hidden) return;
   if (!o?.house.yours) { leavePatch(); return; }
   const free = o.plots.filter((p) => !p).length, thirsty = dry(o);
-  setText(patch.querySelector('[data-beds]'), `${free ? `${free} von ${PLOTS} Beeten frei` : 'Alle Beete bepflanzt'}${thirsty ? ', die Erde ist trocken' : ripe(o) ? ', etwas ist reif' : ''}`);
+  setText(patch.querySelector('[data-beds]'), `${free ? `${free} von ${PLOTS} Beeten frei` : 'Alle Beete bepflanzt'}${thirsty ? ', die Erde ist trocken' : ripe(o) ? ', etwas ist reif' : ''}${contents(basket) ? `. Im Korb: ${contents(basket)}` : ''}`);
   for (const b of seeds) b.disabled = !free;
   patch.querySelector('[data-water]').disabled = !thirsty; patch.querySelector('[data-pick]').disabled = !ripe(o);
 }
@@ -424,6 +434,54 @@ patch.querySelector('[data-water]').onclick = () => garden('giess');
 patch.querySelector('[data-pick]').onclick = () => garden('ernte');
 patch.querySelector('[data-leave-patch]').onclick = leavePatch;
 addEventListener('keydown', (e) => { if (e.key === 'Escape') leavePatch(); });
+
+// --- Suppe kochen am eigenen Ofen und Blumen verschenken, siehe harvest.js ----
+
+let sipping = 0, giving = 0, near = null, gifts = 0; // bis wann Teller und Strauß zu sehen sind; wen man gerade gegrüßt hat
+/** Ofen, vor dem man in einem bewohnten Haus steht. */
+function stoveHere(here) {
+  const house = here?.owner, stove = !decor.on && house?.type === 'home' && house.owned && (!shared || shared.inside) && house.items.find((o) => o.k === 'stove');
+  if (!stove) return null;
+  const [x, y] = here.world(stove.x, stove.y);
+  return Math.hypot(x - me.x, y - me.y) < 1.6 ? house : null;
+}
+function kitchenNote(here, now) {
+  const house = stoveHere(here), hot = house && ready(house.soup, clock());
+  const word = !house ? '' : house.soup ? (hot ? `${soupName(house.soup)} essen (${house.soup.n})` : 'Die Suppe kocht ...') : house.yours && recipe(basket) ? 'Suppe kochen' : '';
+  $('cook').hidden = !word; $('cook').disabled = !!house?.soup && (!hot || now < sipping);
+  if (word) setText($('cook'), word);
+}
+$('cook').onclick = () => {
+  const house = stoveHere(map.roomAt(me.x, me.y)), deed = house && (house.soup ? { a: 'iss' } : { a: 'koch', v: recipe(basket) });
+  if (!house) return;
+  if (shared) { if (!shared.net.stew(vacant().indexOf(house), deed)) hint('Gerade keine Verbindung.'); }
+  else if (stew(nest, deed, clock(), true)) { remember(HOME, JSON.stringify(nest)); served(house, nest.soup, deed.a, me); }
+  canvas.focus();
+};
+/** Jemand hat gekocht oder gegessen. */
+function served(house, soup, a, who) {
+  const was = house.soup;
+  house.soup = soup;
+  if (who === me && a === 'koch') { take(basket, soup.v); keepBasket(); hint(`${soupName(soup)} für vier, gleich ist sie fertig.`); }
+  else if (who === me) { sipping = performance.now() + 5000; me.walkTo([me.x, me.y]); hint(soup ? 'Mmh, schön heiß!' : 'Mmh! Jetzt ist der Topf leer.'); }
+  else if (house.yours && who && was && a === 'iss') hint(`${who.look.name || 'Jemand'} isst einen Teller ${soupName(was)} mit.`);
+}
+/** Nach einem Gruß kann man Blumen verschenken. */
+function giftNote(now) {
+  const k = FLOWERS.find((q) => basket[q]);
+  if (near && (now > near.until || !reachable(near.v) || near.v.asleep)) near = null;
+  $('gift').hidden = !near || !k;
+  if (near && k) setText($('gift'), `${PLANTS[k].name} schenken`);
+}
+$('gift').onclick = () => {
+  const k = FLOWERS.find((q) => basket[q]), now = performance.now();
+  if (!near || !k || !take(basket, [k])) return;
+  const { v } = near;
+  keepBasket(); giving = now + 2200; near = null;
+  say(me, `Für dich, ${v.who.first}!`, true);
+  respond(v, thanks(v, k, gifts++, state.look.name, !bonds.gift(state.seed, v)), now);
+  canvas.focus();
+};
 
 // --- Einkaufen: in der Bäckerei, siehe bakery.js. Beutel und Brot merkt sich der Browser ----
 
@@ -445,7 +503,7 @@ function shopNote(here, now) {
   $('shop').hidden = !shop; $('shop').disabled = !open;
   setText($('shop'), open ? 'Einkaufen' : 'Gerade geschlossen');
   const k = holds(purse);
-  const own = now < pouring ? 'can' : now < chewing ? 'eat' : k ?? '';
+  const own = now < pouring ? 'can' : now < giving ? 'posy' : now < sipping ? 'bowl' : now < chewing ? 'eat' : k ?? '';
   if (own !== shownHeld && shared?.inside) { shownHeld = own; shared.net.hold(own); }
   me.held = toyHeld(me, now) ?? own;
   $('eat').hidden = !k;
@@ -499,6 +557,7 @@ function greet(v) {
   if (animal) { if (v.type === 'dog') audio?.cry('dog', [v.x, v.y]); petIt(v, level, now); }
   respond(v, animal ? purr(v, turn) : reply(v, level, turn, state.look.name, mood()), now);
   bonds.greet(state.seed, v);
+  if (!animal) near = { v, until: now + 15000 };
   if (animal && level === 3 && !turn && !v.host && !ownHouse()) hint(`${v.who.first} würde gern bei dir wohnen. Dafür brauchst du auf dieser Insel ein eigenes Haus.`);
 }
 /** Lässt einen Bewohner gleich etwas antworten, Satz für Satz. */
@@ -672,7 +731,7 @@ function draw(now) {
   const env = { time, travel, wind: force, hour: state.hour, day: state.day, calm: calm.matches, sky, season: year, sail: ferryClock(), shared: !!shared, seats: new Set([me, ...guests.values()].filter((o) => o.ride).map((o) => `${o.ride.ferry.index}:${o.ride.seat}`)), guests: [me, ...guests.values()].filter((o) => o.pose && o.pose.act !== 'fish').map((o) => [o.pose.x, o.pose.y]) };
   const others = [...guests.values()];
   if (relit) { lamps = world.flatMap((o) => o.lamps?.(env) ?? []); relit = false; }
-  neighbourly(now);
+  neighbourly(now); giftNote(now); // vor update(), danach weiß bis zum Zeichnen niemand, wo die Bewohner stehen
   const dt = Math.min(0.2, (now - (trod ?? now)) / 1000); trod = now;
   for (const o of beasts) o.stroll(dt, now, leader(o), map, g.sees(o));
   for (const o of world) o.update?.(env);
@@ -681,7 +740,7 @@ function draw(now) {
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
   if (fresh) { here?.clear(); if (here?.owner.type === 'home') fit(here.owner); g.enter(here); }
-  homeNote(here); petNote(now); gardenNote(here, now);
+  homeNote(here); petNote(now); gardenNote(here, now); kitchenNote(here, now);
   const { feast, now: party } = feastAt(env), town = townAt(land.towns, me.x, me.y)?.name;
   const where = ferryNote() ?? here?.name ?? (town && party ? `${town}: ${feast.title}` : town) ?? '';
   const news = `Heute ${feast.title}, ${Math.floor(feast.from)}${feast.from % 1 ? ':30' : ''} Uhr`;
@@ -926,9 +985,12 @@ function join(id) {
     beet({ n, beds, id }) {
       const house = vacant()[n];
       if (!house) return;
+      const was = house.beds;
       house.beds = cleanBeds(beds); grown = 0;
+      if (house.yours && id === shared.id) gather(was.filter((b, i) => b && !house.beds[i]));
       if (house.yours && guests.has(id)) hint(`${guests.get(id).look.name || 'Jemand'} hat deine Beete gegossen.`);
     },
+    topf({ n, soup, a, id }) { const house = vacant()[n]; if (house) served(house, cleanSoup(soup), a, id === shared.id ? me : guests.get(id)); },
     weg({ id }) { depart(id); roster(); },
     halt({ x, y }) { me.put(x, y); shared.net.settled(x, y); },
     lost() { shared.inside = false; note('Verbindung weg, neuer Versuch läuft ...'); },

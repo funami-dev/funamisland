@@ -1,20 +1,24 @@
 // Einrichten: Möbel im eigenen Haus aussuchen, verschieben, drehen, umfärben und wegräumen.
 import { RAMP } from './palette.js';
 import { COLORS, FURNITURE, KINDS } from './objects/furniture.js';
-import { fits, MOST, nearest, size, snap, SPACE } from './home.js';
+import { carries, fits, lift, MOST, nearest, size, snap, SPACE } from './home.js';
 
 const CUT = 0.5; // an den vorderen Wänden sind Möbel in dieser Höhe abgeschnitten (room.js)
 
 /**
  * bar: Leiste aus index.html. apply(items): neue Einrichtung zeigen, save(items): merken, hint(text): Hinweis.
- * done() wird nach dem Schließen gerufen.
+ * stock: Sträuße im Korb, count(Art), take(Art) und give(Art). done() wird nach dem Schließen gerufen.
  */
-export function decorator(bar, { apply, save, hint, done }) {
+export function decorator(bar, { apply, save, hint, stock, done }) {
   const $ = (name) => bar.querySelector(`[data-${name}]`), list = $('list');
   let room = null, items = [], chosen = null, drag = null;
 
-  for (const k of KINDS) list.append(Object.assign(document.createElement('button'), { type: 'button', textContent: FURNITURE[k].name, onclick: () => add(k) }));
-  const open = (on) => { list.hidden = !on; $('new').setAttribute('aria-expanded', on); };
+  const entries = KINDS.map((k) => [k, Object.assign(document.createElement('button'), { type: 'button', textContent: FURNITURE[k].name, onclick: () => add(k) })]);
+  list.append(...entries.map(([, b]) => b));
+  const open = (on) => {
+    for (const [k, b] of entries) { const { bloom, name } = FURNITURE[k]; if (bloom) { b.hidden = !stock.count(bloom); b.textContent = `${name.replace('Vase mit ', '')} (${stock.count(bloom)})`; } }
+    list.hidden = !on; $('new').setAttribute('aria-expanded', on);
+  };
   function show() {
     $('what').textContent = chosen ? `${FURNITURE[chosen.k].name}, ${COLORS[chosen.c][0]}` : items.length ? 'Möbel antippen oder ziehen' : 'Such dir etwas aus';
     for (const name of ['turn', 'paint', 'away']) $(name).disabled = !chosen;
@@ -23,8 +27,10 @@ export function decorator(bar, { apply, save, hint, done }) {
   function change() { apply(items); save(items); show(); }
   function add(k) {
     if (items.length >= MOST) { hint(`Mehr als ${MOST} Möbel passen nicht hinein.`); return; }
-    const it = { k, x: 0, y: 0, r: 0, c: chosen?.c ?? 0 }, at = nearest(items, it, 0, FURNITURE[k].wall ? SPACE.B : -1.7); // Regal und Ofen gleich an die Wand
+    const { bloom, small, wall } = FURNITURE[k], it = { k, x: 0, y: 0, r: 0, c: bloom ? COLORS.findIndex(([n]) => n === 'Weiß') : chosen?.c ?? 0 };
+    const table = small && items.find((o) => FURNITURE[o.k].top), at = table ? nearest(items, it, table.x, table.y) : nearest(items, it, 0, wall ? SPACE.B : -1.7); // Vasen auf den Tisch, Regal und Ofen gleich an die Wand
     if (!at) { hint('Dafür ist kein Platz mehr.'); return; }
+    if (bloom && !stock.take(bloom)) return;
     items.push(Object.assign(it, at)); chosen = it; open(false); change();
   }
   function turn() {
@@ -33,12 +39,16 @@ export function decorator(bar, { apply, save, hint, done }) {
     Object.assign(chosen, next, at); change();
   }
   function paint() { chosen.c = (chosen.c + 1) % COLORS.length; change(); }
-  function away() { items = items.filter((o) => o !== chosen); chosen = null; change(); $('new').focus(); }
+  function away() { const { bloom } = FURNITURE[chosen.k]; if (bloom) stock.give(bloom); items = items.filter((o) => o !== chosen); chosen = null; change(); $('new').focus(); }
   /** Rückt das gewählte Möbel in die Nähe von (x, y), sofern dort Platz ist. */
   function move(x, y) {
     const at = snap(chosen, x, y);
-    if ((at.x === chosen.x && at.y === chosen.y) || !fits(items.filter((o) => o !== chosen), { ...chosen, ...at })) return false;
-    Object.assign(chosen, at); apply(items);
+    if (at.x === chosen.x && at.y === chosen.y) return false;
+    // Was auf dem Tisch steht, kommt mit
+    const load = items.filter((o) => o !== chosen && carries(chosen, o)), rest = items.filter((o) => o !== chosen && !load.includes(o)), dx = at.x - chosen.x, dy = at.y - chosen.y;
+    const next = { ...chosen, ...at }, moved = load.map((o) => ({ ...o, x: Math.round((o.x + dx) * 1000) / 1000, y: Math.round((o.y + dy) * 1000) / 1000 }));
+    if (!fits(rest, next) || moved.some((o) => !fits([...rest, next], o))) return false;
+    Object.assign(chosen, at); load.forEach((o, i) => Object.assign(o, moved[i])); apply(items);
     return true;
   }
   $('new').onclick = () => open(list.hidden);
@@ -55,7 +65,7 @@ export function decorator(bar, { apply, save, hint, done }) {
     for (let z = 1.15; z >= 0; z -= 0.03) {
       const [x, y] = at(z), w = [p[0] + F[0] / F[2] * z, p[1] + F[1] / F[2] * z];
       if (z > CUT && Math.min(F[0] > 0 ? x1 - w[0] : w[0] - x0, F[1] > 0 ? y1 - w[1] : w[1] - y0) < 0.5) continue;
-      const hit = items.find((o) => { const [a, b] = size(o); return z <= Math.max(0.05, FURNITURE[o.k].h) && !(FURNITURE[o.k].flat && z > 0.05) && Math.abs(o.x - x) < a / 2 + 0.02 && Math.abs(o.y - y) < b / 2 + 0.02 && (!FURNITURE[o.k].flat || !items.some((q) => q !== o && !FURNITURE[q.k].flat && Math.abs(q.x - x) < size(q)[0] / 2 && Math.abs(q.y - y) < size(q)[1] / 2)); });
+      const hit = items.find((o) => { const [a, b] = size(o), up = lift(items, o); return z >= up && z <= up + Math.max(0.05, FURNITURE[o.k].h) && !(FURNITURE[o.k].flat && z > 0.05) && Math.abs(o.x - x) < a / 2 + 0.02 && Math.abs(o.y - y) < b / 2 + 0.02 && (!FURNITURE[o.k].flat || !items.some((q) => q !== o && !FURNITURE[q.k].flat && Math.abs(q.x - x) < size(q)[0] / 2 && Math.abs(q.y - y) < size(q)[1] / 2)); });
       if (hit) return hit;
     }
     return null;
@@ -95,10 +105,10 @@ export function decorator(bar, { apply, save, hint, done }) {
     /** Rahmen um das gewählte Möbel. */
     draw(g) {
       if (!chosen) return;
-      const [w, d] = size(chosen), c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => room.world(chosen.x + a * (w / 2 + 0.03), chosen.y + b * (d / 2 + 0.03)));
+      const [w, d] = size(chosen), z = 0.05 + lift(items, chosen), c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => room.world(chosen.x + a * (w / 2 + 0.03), chosen.y + b * (d / 2 + 0.03)));
       c.forEach((p, i) => {
         const q = c[(i + 1) % 4], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) * 26);
-        for (let k = 0; k <= n; k++) { g.project(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n, 0.05); g.put(Math.round(g.px), Math.round(g.py), g.pc + 0.25, RAMP.yellow, 0.6, 0.6); }
+        for (let k = 0; k <= n; k++) { g.project(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n, z); g.put(Math.round(g.px), Math.round(g.py), g.pc + 0.25, RAMP.yellow, 0.6, 0.6); }
       });
     },
   };

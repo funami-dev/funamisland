@@ -27,7 +27,7 @@ test('Möbel passen: innerhalb der Wände, nicht übereinander, Tür frei', () =
 test('Kaputt Gespeichertes schadet nicht', () => {
   for (const o of [null, 7, 'x', [], {}, { seed: 1 }, { seed: -1, n: 0 }, { seed: 1, n: 0.5 }]) assert.equal(cleanHome(o), null);
   const bad = [null, 3, { k: 'toString' }, { k: 'bed' }, { k: 'bed', x: 99, y: 0 }, { k: 'lamp', x: 0, y: -2, r: -7, c: 99 }, { k: 'lamp', x: 0, y: -2, r: 0, c: 0 }];
-  assert.deepEqual(cleanHome({ seed: 5, n: 2, items: bad }), { seed: 5, n: 2, items: [{ k: 'lamp', x: 0, y: -2, r: 1, c: 0 }], beds: cleanBeds() });
+  assert.deepEqual(cleanHome({ seed: 5, n: 2, items: bad }), { seed: 5, n: 2, items: [{ k: 'lamp', x: 0, y: -2, r: 1, c: 0 }], beds: cleanBeds(), soup: null });
   assert.ok(cleanItems(Array.from({ length: 900 }, (_, i) => ({ k: 'plant', x: (i % 9) * 0.5 - 2, y: -Math.floor(i / 9) * 0.5 - 1, r: 0, c: 0 }))).length <= MOST);
 });
 
@@ -81,7 +81,7 @@ for (const seed of seeds(3)) test(`Insel ${seed}: ein Tier zieht ein`, () => {
   house.room.arrange([]); map.refit(house);
 });
 test('Gemerktes Tier wird geprüft', () => {
-  const o = { seed: 5, n: 2, items: [], beds: cleanBeds() };
+  const o = { seed: 5, n: 2, items: [], beds: cleanBeds(), soup: null };
   assert.deepEqual(cleanHome({ ...o, pet: { seed: 5, name: 'Minka', x: 1 } }), { ...o, pet: { seed: 5, name: 'Minka' } });
   for (const pet of [null, 3, 'x', {}, { seed: 5 }, { seed: 'a', name: 'Minka' }, { seed: 5, name: 'x'.repeat(99) }]) assert.deepEqual(cleanHome({ ...o, pet }), o);
 });

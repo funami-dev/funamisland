@@ -2,6 +2,7 @@
 // Ein Möbel ist {k: Art, x, y: Mitte im Raum, r: Vierteldrehungen, c: Farbe}. Der Raum liegt wie in room.js: y = 0 ist die Türwand, x = 0 die Tür.
 import { COLORS, FURNITURE } from './objects/furniture.js';
 import { cleanBeds } from './garden.js';
+import { cleanSoup } from './harvest.js';
 
 export const MOST = 24; // so viele Möbel passen hinein
 export const SPACE = { L: -2.3, R: 2.3, B: -3.3, F: -0.1 }; // Innenmaß; alle leeren Häuser sind gleich groß, so zieht die Einrichtung mit um
@@ -16,12 +17,20 @@ export const STARTER = [{ k: 'bed', x: -1.925, y: -2.65, r: 0, c: 1 }, { k: 'rug
 export const size = ({ k, r }) => { const { w, d } = FURNITURE[k]; return r % 2 ? [d, w] : [w, d]; };
 const within = (it) => { const [w, d] = size(it); return it.x - w / 2 > SPACE.L - EPS && it.x + w / 2 < SPACE.R + EPS && it.y - d / 2 > SPACE.B - EPS && it.y + d / 2 < SPACE.F + EPS; };
 const overlap = (a, b) => { const [w, d] = size(a), [v, e] = size(b); return Math.abs(a.x - b.x) < (w + v) / 2 - EPS && Math.abs(a.y - b.y) < (d + e) / 2 - EPS; };
-/** Darf es dort stehen? Teppiche liegen unter allem anderen, aber nicht aufeinander. */
+/** Steht b auf der Tischplatte von a? */
+export function carries(a, b) {
+  if (!FURNITURE[a.k].top || !FURNITURE[b.k].small) return false;
+  const [w, d] = size(a), [v, e] = size(b);
+  return Math.abs(a.x - b.x) < (w - v) / 2 + EPS && Math.abs(a.y - b.y) < (d - e) / 2 + EPS;
+}
+/** Höhe, auf der es steht. */
+export const lift = (items, it) => { const under = items.find((o) => o !== it && carries(o, it)); return under ? FURNITURE[under.k].top : 0; };
+/** Darf es dort stehen? Teppiche liegen unter allem anderen, aber nicht aufeinander. Vasen dürfen auf den Tisch. */
 export function fits(items, it) {
   if (!within(it)) return false;
   const flat = !!FURNITURE[it.k].flat, [w, d] = size(it);
   if (!flat && Math.abs(it.x) - w / 2 < DOOR.x && it.y + d / 2 > DOOR.y) return false;
-  return !items.some((o) => o !== it && !!FURNITURE[o.k].flat === flat && overlap(o, it));
+  return !items.some((o) => o !== it && !!FURNITURE[o.k].flat === flat && overlap(o, it) && !carries(o, it) && !carries(it, o));
 }
 /** Rückt die Mitte ins Raster, von den Wänden aus gemessen, damit Möbel bündig stehen. */
 export function snap(it, x, y) {
@@ -52,14 +61,14 @@ export function cleanItems(list) {
   }
   return out;
 }
-/** Gespeichertes Haus: {seed, n: welches der leeren Häuser, items, beds: Beete, pet: {seed, name} falls ein Tier eingezogen ist} oder null. */
+/** Gespeichertes Haus: {seed, n: welches der leeren Häuser, items, beds: Beete, soup: Topf, pet: {seed, name} falls ein Tier eingezogen ist} oder null. */
 export function cleanHome(o) {
   if (!o || typeof o !== 'object' || !Number.isInteger(o.seed) || o.seed < 1 || !Number.isInteger(o.n) || o.n < 0) return null;
   const { pet } = o, tame = pet && Number.isInteger(pet.seed) && typeof pet.name === 'string' && pet.name.length < 20;
-  return { seed: o.seed, n: o.n, items: cleanItems(o.items), beds: cleanBeds(o.beds), ...(tame && { pet: { seed: pet.seed, name: pet.name } }) };
+  return { seed: o.seed, n: o.n, items: cleanItems(o.items), beds: cleanBeds(o.beds), soup: cleanSoup(o.soup), ...(tame && { pet: { seed: pet.seed, name: pet.name } }) };
 }
 
-// --- Häuser auf gemeinsamen Inseln. Der Server führt die Liste, je Haus {own, name, items, pet, beds, seen} oder null; pet ist der Name des Tiers, das im Körbchen schläft -----------
+// --- Häuser auf gemeinsamen Inseln. Der Server führt die Liste, je Haus {own, name, items, pet, beds, soup, seen} oder null; pet ist der Name des Tiers, das im Körbchen schläft -----------
 
 export const HOMES = 4; // so viele leere Häuser hat jede Insel
 export const AWAY_DAYS = 30; // so lange bleibt ein Haus stehen, ohne dass sein Besitzer vorbeikommt
@@ -82,7 +91,7 @@ export function claim(homes, { own, name, n, items, pet }, now) {
   if (!Number.isInteger(n) || n < 0 || n >= HOMES || (homes[n] && homes[n].own !== own)) return [];
   const old = homes.findIndex((h) => h?.own === own);
   const tame = typeof pet === 'string' && pet && pet.length < 20 ? pet : homes[old]?.pet ?? null, taken = basket(items) && homes.some((h) => h && h.own !== own && h.pet === tame && basket(h.items));
-  homes[n] = { own, name, items, pet: taken ? null : tame, beds: cleanBeds(homes[old]?.beds), seen: now }; // der Garten zieht mit um
+  homes[n] = { own, name, items, pet: taken ? null : tame, beds: cleanBeds(homes[old]?.beds), soup: cleanSoup(homes[old]?.soup), seen: now }; // Garten und Topf ziehen mit um
   if (old < 0 || old === n) return [n];
   homes[old] = null;
   return [old, n];

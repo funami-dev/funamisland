@@ -97,7 +97,7 @@ test('Häuser: einziehen, umräumen, umziehen, wiederkommen', { skip }, async ()
   const a = await join(start, undefined, own, A), b = await join(start, undefined, own, B), last = (p) => p.of('haus').at(-1), told = (p, k) => until(() => p.of('haus').length >= k, 'Haus');
   a.send({ t: 'haus', n: 2, items: [bed, ['quatsch', 0, 0, 0, 0], bed] });
   await told(a, 1); await told(b, 1);
-  assert.deepEqual(last(a), { t: 'haus', n: 2, name: LOOK.name || 'Unbekannt', items: [bed], pet: '', beds: cleanBeds(), mine: true });
+  assert.deepEqual(last(a), { t: 'haus', n: 2, name: LOOK.name || 'Unbekannt', items: [bed], pet: '', beds: cleanBeds(), soup: null, mine: true });
   assert.equal(last(b).mine, false);
   b.send({ t: 'haus', n: 2, items: [] }); await told(b, 2); // besetzt: Nur er selbst erfährt den wahren Stand
   assert.deepEqual(last(b).items, [bed]); assert.equal(a.of('haus').length, 1);
@@ -137,5 +137,17 @@ test('Garten: Nachbarn gießen, ernten darf nur der Besitzer', { skip }, async (
   assert.equal((await until(() => b.of('haus').find((m) => m.n === 0), 'Umzug')).beds[1].k, 'carrot');
   const c = await join(start, undefined, isle), home = c.of('da')[0].homes[0];
   assert.equal(home.beds[1].k, 'carrot'); assert.ok(!JSON.stringify(c.log).includes(key), 'Kennung verraten');
+  for (const p of [a, b, c]) p.ws.close();
+});
+test('Suppe: der Besitzer kocht, Gäste essen mit', { skip }, async () => {
+  const isle = (await (await post('?seed=4242')).json()).id, a = await join(start, undefined, isle, 'd'.repeat(32)), b = await join(start, undefined, isle), v = ['carrot', 'cabbage'];
+  a.send({ t: 'haus', n: 2, items: [['stove', 0, -3, 0, 0]] }); assert.equal((await until(() => b.of('haus')[0], 'Einzug')).items.length, 1);
+  b.send({ t: 'topf', n: 2, a: 'koch', v }); b.send({ t: 'topf', n: 1, a: 'iss' }); a.send({ t: 'topf', n: 2, a: 'koch', v });
+  const pot = await until(() => b.of('topf')[0], 'Topf');
+  assert.equal(pot.id, a.of('da')[0].id); assert.equal(pot.soup.n, 4);
+  b.send({ t: 'topf', n: 2, a: 'iss' }); await wait(300); assert.equal(b.of('topf').length, 1, 'schon fertig?');
+  await wait(10000); b.send({ t: 'topf', n: 2, a: 'iss' });
+  assert.equal((await until(() => a.of('topf')[1], 'Teller')).soup.n, 3);
+  const c = await join(start, undefined, isle); assert.equal(c.of('da')[0].homes[0].soup.n, 3);
   for (const p of [a, b, c]) p.ws.close();
 });

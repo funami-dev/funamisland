@@ -292,6 +292,12 @@ wächst nur in feuchter Erde: Einmal gießen reicht für einen Spieltag, nach dr
 Pflanz- und Gießzeiten, den Stand rechnet jeder selbst aus. Auf gemeinsamen Inseln zählt auch der Regen, während man weg ist, und Nachbarn dürfen
 gießen, aber nichts ernten. Der Garten zieht mit um.
 
+Die Ernte kommt in einen Korb (`src/harvest.js`, gemerkt im Browser als `funamisland.korb`):
+
+- **Vasen:** Sträuße stehen beim Einrichten in der Liste, solange welche im Korb sind (`bloom` in `furniture.js`). Sie passen auf den Boden oder auf den Tisch (`small`, `top`, `carries` in `home.js`) und gehen beim Wegräumen zurück in den Korb.
+- **Verschenken:** Nach dem Grüßen eines Bewohners erscheint ein Knopf (`giftNote` in `main.js`). Einmal je Spieltag zählt das mehr als ein Gruß (`gift` in `people.js`).
+- **Suppe:** Aus zwei Gemüsen wird am eigenen Ofen ein Topf für vier Teller (`stew`, `kitchenNote`). Der Topf gehört zum Haus, auf gemeinsamen Inseln können Gäste mitessen.
+
 ## Bäckerei
 
 In jeder Bäckerei kann man einkaufen, solange dort jemand verkauft. `src/bakery.js` enthält Waren (`GOODS`), Geldbeutel und die Sätze des

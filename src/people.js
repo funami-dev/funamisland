@@ -95,16 +95,24 @@ export function acquaintances() {
         if (!v.spot || Math.hypot(v.spot[0] - me.x, v.spot[1] - me.y) > NEAR) continue;
         const known = (all[seed] ??= {}), [met, last] = known[id(v)] ?? [0, -Infinity];
         if (now - last < PAUSE) continue;
-        known[id(v)] = [met + 1, now, known[id(v)]?.[2] ?? 0]; news = true;
+        known[id(v)] = [met + 1, now, known[id(v)]?.[2] ?? 0, known[id(v)]?.[3] ?? 0]; news = true;
       }
       if (news) this.save();
     },
     /** Ein Gruß zählt mehr als bloßes Vorbeigehen, aber auch nur einmal je Spieltag. */
     greet(seed, v, now = Date.now()) {
-      const known = (all[seed] ??= {}), [met, last, hailed = 0] = known[id(v)] ?? [0, 0];
+      const known = (all[seed] ??= {}), [met, last, hailed = 0, given = 0] = known[id(v)] ?? [0, 0];
       if (now - hailed < PAUSE) return;
-      known[id(v)] = [met + 2, last, now];
+      known[id(v)] = [met + 2, last, now, given];
       this.save();
+    },
+    /** Ein Geschenk zählt am meisten, auch einmal je Spieltag. false: heute gab es schon eins. */
+    gift(seed, v, now = Date.now()) {
+      const known = (all[seed] ??= {}), [met, last, hailed = 0, given = 0] = known[id(v)] ?? [0, 0];
+      if (now - given < PAUSE) return false;
+      known[id(v)] = [met + 3, last, hailed, now];
+      this.save();
+      return true;
     },
     save() {
       all = Object.fromEntries(Object.entries(all).sort((a, b) => latest(a[1]) - latest(b[1])).slice(-20)); // nur die letzten Inseln behalten

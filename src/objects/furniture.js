@@ -14,6 +14,7 @@ const lid = (b, f, w, d) => quad(b, f, [-w / 2, -d / 2, CUT - 0.005], [w, 0, 0],
 
 /**
  * w, d: Stellfläche; h: Höhe; flat: man kann darauf stehen und etwas darüberstellen; soft: man kann hindurchgehen.
+ * top: so hoch liegt die Platte, darauf passt, was small ist; bloom: braucht einen Strauß dieser Art aus dem Garten.
  * spot: Platz zum Sitzen oder Liegen; lights, candles, fires: [x, y, ...] wie in room.js.
  */
 export const FURNITURE = {
@@ -26,7 +27,7 @@ export const FURNITURE = {
     },
   },
   table: {
-    name: 'Tisch', w: 0.85, d: 0.6, h: 0.45, candles: [[0, 0, 0.42]], lights: [[0, 0, 2]],
+    name: 'Tisch', w: 0.85, d: 0.6, h: 0.45, top: 0.41, candles: [[0, 0, 0.42]], lights: [[0, 0, 2]],
     draw(b, f, c) {
       feet(b, f, 0.8, 0.55, 0.36);
       box(b, f, [-0.41, -0.28, 0.36], [0.82, 0.56, 0.05], wood, (u, v, out) => (u > 0.3 && u < 0.7 ? set(out, c, Math.abs(u - 0.5) > 0.15 ? 0.48 : 0.36) : set(out, RAMP.bark, 0.46)));
@@ -112,6 +113,23 @@ FURNITURE.basket = {
     quad(b, f, [-0.26, -0.2, 0.05], [0.52, 0, 0], [0, 0.4, 0], [0, 0, 1], (u, v, out) => set(out, c, Math.min(u, v, 1 - u, 1 - v) < 0.12 ? 0.26 : 0.4), [13, 10]);
     box(b, f, [-0.31, -0.25, 0], [0.62, 0.06, 0.16], weave, rim); box(b, f, [-0.31, 0.19, 0], [0.62, 0.06, 0.09], weave, rim);
     for (const x of [-0.31, 0.25]) box(b, f, [x, -0.19, 0], [0.06, 0.38, 0.13], weave, rim);
+  },
+};
+// Sträuße aus dem Garten; die Farbe ist die der Vase
+const BLOOMS = {
+  tulips: ['tulip', 'Tulpen', (b, p) => { b.addBall(...p, 0.05, RAMP.tile, 0.5); }],
+  sunflowers: ['sunflower', 'Sonnenblumen', (b, [x, y, z]) => { b.addBall(x, y, z, 0.068, RAMP.yellow, 0.5); b.addBall(x + 0.012, y + 0.012, z + 0.045, 0.036, RAMP.bark, 0.22); }],
+  lavenders: ['lavender', 'Lavendel', (b, [x, y, z]) => { for (const up of [-0.05, 0, 0.05]) b.addBall(x, y, z + up, 0.032 - up * 0.15, RAMP.paint, 0.5 + up); }],
+};
+for (const [k, [bloom, name, flower]] of Object.entries(BLOOMS)) FURNITURE[k] = {
+  name: `Vase mit ${name}`, bloom, small: true, w: 0.25, d: 0.25, h: 0.45,
+  draw(b, f, c) {
+    round(b, f, [0, 0], 0, 0.17, (z) => (z < 0.09 ? 0.06 + z * 0.35 : 0.0915 - (z - 0.09) * 0.4), (a, z, out) => set(out, c, z > 0.07 && z < 0.1 ? 0.52 : 0.38), { sides: 8, cap: [c, 0.2] });
+    for (let i = 0; i < 6; i++) {
+      const r = i ? 0.095 : 0, x = cos(i * 1.257) * r, y = sin(i * 1.257) * r, z = i ? 0.31 + (i % 2) * 0.03 : 0.38;
+      for (const t of [0.35, 0.7]) b.addBall(...f.at([x * t, y * t, 0.16 + (z - 0.16) * t]), 0.026, RAMP.leaf, 0.4);
+      flower(b, f.at([x, y, z]));
+    }
   },
 };
 export const KINDS = Object.keys(FURNITURE);
