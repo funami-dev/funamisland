@@ -42,13 +42,13 @@ const COLORS = {
   wolf: { w: [RAMP.stone, 0.02], W: [RAMP.stone, -0.08], t: [RAMP.stone, -0.08], l: [RAMP.stone, 0.16], e: [RAMP.yellow, 0.4], n: eye },
 };
 const NIGHT_EYES = { ...COLORS.wolf, e: [RAMP.glow, 0.55] };
-/** name: Kärtchen, size: Schattenradius, gait: Schritte je Kachel, hop: Sprunghöhe, fly: Flughöhe. */
+/** name: Kärtchen, size: Schattenradius, gait: Schritte je Kachel, hop: Sprunghöhe, fly: Flughöhe, print: Spur im Schnee als [Form, Schrittlänge, Abstand von der Mitte]. */
 const KINDS = {
-  squirrel: { name: 'Eichhörnchen', size: 0.09, gait: 2.4, hop: 0.12 }, hedgehog: { name: 'Igel', size: 0.1, gait: 7 }, frog: { name: 'Frosch', size: 0.07, gait: 2, hop: 0.3 },
-  sparrow: { name: 'Spatz', size: 0.05, fly: 4.5 }, blackbird: { name: 'Amsel', size: 0.06, fly: 4 }, tit: { name: 'Blaumeise', size: 0.05, fly: 4.5 }, robin: { name: 'Rotkehlchen', size: 0.05, fly: 3.5 },
-  buck: { name: 'Rehbock', size: 0.2, gait: 1.8 }, doe: { name: 'Reh', size: 0.2, gait: 1.8 }, fawn: { name: 'Rehkitz', size: 0.13, gait: 2.6 },
-  boar: { name: 'Keiler', size: 0.24, gait: 2.2 }, sow: { name: 'Bache', size: 0.22, gait: 2.4 }, piglet: { name: 'Frischling', size: 0.1, gait: 4 },
-  wolf: { name: 'Wolf', size: 0.2, gait: 1.7 },
+  squirrel: { name: 'Eichhörnchen', size: 0.09, gait: 2.4, hop: 0.12, print: ['hop', 0.83, 0] }, hedgehog: { name: 'Igel', size: 0.1, gait: 7 }, frog: { name: 'Frosch', size: 0.07, gait: 2, hop: 0.3 },
+  sparrow: { name: 'Spatz', size: 0.05, fly: 4.5, print: ['bird'] }, blackbird: { name: 'Amsel', size: 0.06, fly: 4, print: ['bird'] }, tit: { name: 'Blaumeise', size: 0.05, fly: 4.5, print: ['bird'] }, robin: { name: 'Rotkehlchen', size: 0.05, fly: 3.5, print: ['bird'] },
+  buck: { name: 'Rehbock', size: 0.2, gait: 1.8, print: ['hoof', 0.34, 0.06] }, doe: { name: 'Reh', size: 0.2, gait: 1.8, print: ['hoof', 0.34, 0.06] }, fawn: { name: 'Rehkitz', size: 0.13, gait: 2.6, print: ['dot', 0.24, 0.05] },
+  boar: { name: 'Keiler', size: 0.24, gait: 2.2, print: ['trotter', 0.32, 0.09] }, sow: { name: 'Bache', size: 0.22, gait: 2.4, print: ['trotter', 0.3, 0.08] }, piglet: { name: 'Frischling', size: 0.1, gait: 4, print: ['dot', 0.18, 0.05] },
+  wolf: { name: 'Wolf', size: 0.2, gait: 1.7, print: ['paw', 0.42, 0.02] },
 };
 const HOUR = 20; // Sekunden je Spielstunde
 
@@ -82,6 +82,45 @@ export function wild({ members, stops, speed, rest, lag = 0, awake = () => true,
     const { from, to, len, lasts } = legs[k], done = len[i] < 0.01 ? 1 : Math.min(1, u * speed / len[i]), a = from[i], b = to[i];
     return { p: [a[0] + (b[0] - a[0]) * done, a[1] + (b[1] - a[1]) * done], to: [b[0] - a[0], b[1] - a[1]], k, u, done, gone: done * len[i], still: u - len[i] / speed, left: lasts - u };
   }
+  /** War Tier i auf dem Weg draußen, der vor ago Sekunden begann? */
+  const out = (i, ago, hour, season) => awake((((hour - (ago - lag * i) / HOUR) % 24) + 24) % 24, season);
+  /** Beim Picken hüpft ein Vogel von Stelle zu Stelle, so weit liegt die j-te vom Halt entfernt. */
+  const peck = (id, j) => [(hash(id, j, 5) - 0.5) * 0.8, (hash(id, j, 6) - 0.5) * 0.8];
+
+  /** Wege der letzten Sekunden: {k: Nummer, ago: vor so vielen Sekunden begonnen}. */
+  function walks(sail, seconds) {
+    const list = [];
+    let ago = (((sail * HOUR + shift) % total) + total) % total, k = legs.length - 1;
+    while (legs[k].start > ago) k--;
+    for (ago -= legs[k].start; list.length < 60; ago += legs[k].lasts) { list.push({ k, ago }); if (ago > seconds) break; k = (k + n - 1) % n; }
+    return list;
+  }
+  const steps = new Map();
+  /** Alle Abdrücke von Tier i auf Weg k: {t: Sekunden nach Beginn, x, y, along: Laufrichtung}. Sie hängen nur vom Weg ab und werden einmal gerechnet. */
+  function footfalls(i, k) {
+    const key = i * 1000 + k;
+    if (steps.has(key)) return steps.get(key);
+    const { print, fly } = KINDS[members[i]], { from, to, len, lasts } = legs[k], [a, b, l] = [from[i], to[i], len[i]], list = [], id = seed + i * 7;
+    steps.set(key, list);
+    if (!print || l < 0.01) return list;
+    const dir = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], here = lag * i + l / speed;
+    if (fly) {
+      const phase = hash(id) * 5;
+      let last = [0, 0];
+      for (let s = Math.floor(phase); ; s++) {
+        const still = Math.max(0, (s + 0.2 - phase) * 1.7);
+        if (here + still > lasts + lag * i) break;
+        const p = lasts + lag * i - here - still < 1.8 ? [0, 0] : peck(id, s), d = [p[0] - last[0], p[1] - last[1]], far = hypot(...d);
+        if (far > 0.05) for (const side of [-0.045, 0.045]) list.push({ t: here + still, x: b[0] + p[0] - d[1] / far * side, y: b[1] + p[1] + d[0] / far * side, along: [d[0] / far, d[1] / far] });
+        last = p;
+      }
+    } else for (let m = 0; m * print[1] <= l; m++) {
+      const gone = m * print[1], t = lag * i + gone / speed, x = a[0] + dir[0] * gone, y = a[1] + dir[1] * gone, put = (side, ahead) => list.push({ t, x: x - dir[1] * side + dir[0] * ahead, y: y + dir[0] * side + dir[1] * ahead, along: dir });
+      if (print[0] === 'hop') { put(-0.1, 0.08); put(0.1, 0.08); put(-0.045, -0.06); put(0.045, -0.06); } // Hinterfüße landen vor den Vorderfüßen
+      else put(m % 2 ? print[2] : -print[2], (hash(id, k, m) - 0.5) * 0.06);
+    }
+    return list;
+  }
   /** Was zu sehen ist: {p: [x, y, z], rows, left} oder null. */
   function pose(i, { sail, hour, season }) {
     const type = members[i], { gait, hop = 0, fly } = KINDS[type], shape = SHAPES[type], o = at(i, sail), id = seed + i * 7;
@@ -96,7 +135,7 @@ export function wild({ members, stops, speed, rest, lag = 0, awake = () => true,
     } else {
       const s = Math.floor(o.still / 1.7 + hash(id) * 5), what = hash(id, s, o.k); // alle paar Sekunden etwas anderes
       if (fly) { // hüpft beim Picken umher
-        const spot = (j) => [(hash(id, j, 5) - 0.5) * 0.8, (hash(id, j, 6) - 0.5) * 0.8], f = o.still / 1.7 + hash(id) * 5 - s, q = Math.min(1, f * 5), a = o.still < 1.7 ? [0, 0] : spot(s - 1), b = o.left < 1.8 ? [0, 0] : spot(s);
+        const f = o.still / 1.7 + hash(id) * 5 - s, q = Math.min(1, f * 5), a = o.still < 1.7 ? [0, 0] : peck(id, s - 1), b = o.left < 1.8 ? [0, 0] : peck(id, s);
         x += a[0] + (b[0] - a[0]) * q; y += a[1] + (b[1] - a[1]) * q; z += q < 1 ? 0.1 * Math.sin(Math.PI * q) : 0; to = [b[0] - a[0], b[1] - a[1]];
       }
       const lies = shape.lie && o.still > 3 && o.left > 3 && (type === 'wolf' || hash(seed, o.k, 4) < (hour > 9 && hour < 17 ? 0.75 : 0.2));
@@ -108,7 +147,7 @@ export function wild({ members, stops, speed, rest, lag = 0, awake = () => true,
   }
 
   return {
-    x: mid[0], y: mid[1], r: Math.max(...points.map((p) => hypot(p[0] - mid[0], p[1] - mid[1]))) + 1, h: KINDS[members[0]].fly ? 6 : 2, kind: 'wild', type: members[0], members, stops, at, pose,
+    x: mid[0], y: mid[1], r: Math.max(...points.map((p) => hypot(p[0] - mid[0], p[1] - mid[1]))) + 1, h: KINDS[members[0]].fly ? 6 : 2, kind: 'wild', type: members[0], members, stops, at, pose, walks, footfalls, out, prints: members.map((m) => KINDS[m].print?.[0]), names: members.map((m) => KINDS[m].name),
     seen: [], // was gerade gezeichnet ist: {p, name, wide, high}, für das Kärtchen
     shadow(g, env) { members.forEach((type, i) => { const o = this.pose(i, env), { size } = KINDS[type]; if (o && o.p[2] >= 0) for (const k of size > 0.15 ? [-0.2, 0.2] : [0]) g.cast(o.p[0] + k, o.p[1], o.p[2] + size + 0.08, size); }); },
     live(g, env) {

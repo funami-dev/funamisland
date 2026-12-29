@@ -175,6 +175,10 @@ Jeder Spieltag hat seinen Anlass: Markttag, Musikabend, Erntefest oder Winterfes
 `src/tracks.js` merkt sich Fußabdrücke von Spielern und Bewohnern in der Nähe. Sie halten zweieinhalb Minuten, bei Schneefall nur etwa eine halbe, und verschwinden bei Tauwetter.
 Jeder sieht nur Spuren, die entstanden sind, seit er zuschaut. Die Formel in `cover` muss zu `snowy()` in `src/shaders.js` passen.
 
+**Fährten wilder Tiere:** Die Wege der Tiere folgen aus der Uhr der Insel. `walks()` und `footfalls()` in `src/objects/wild.js` rechnen daraus, wo sie zuletzt gelaufen sind.
+Darum liegen die Fährten der letzten sechs Minuten schon da, wenn man hinkommt, und alle sehen dieselben. Jede Art hat eine eigene Form (`SHAPES`):
+Pfoten, Hufe, Vogelfüße oder die Sprünge der Eichhörnchen. Beim Überfahren steht dort zum Beispiel „Fährte: Wolf“.
+
 ## Hunde und Katzen
 
 In jedem Dorf leben fünf Tiere, auf jedem Hof ein Hund (`src/pets.js`, `src/objects/pet.js`). Sie streifen zwischen Haustüren umher und schlafen nachts im eigenen Haus. Wo sie sind, folgt allein aus der Uhr, alle Mitspieler sehen sie also am selben Ort.

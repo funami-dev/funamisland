@@ -23,7 +23,7 @@ function walls(o, x, y, z) {
  * Sucht das Vorderste am Bildpixel (px, py). ground ist der Punkt auf Höhe 0 darunter.
  * margin macht Figuren für den Finger größer. Liefert {o, plain} oder null.
  */
-export function under({ g, world, land, map, guests, time }, px, py, ground, margin = 0) {
+export function under({ g, world, land, map, guests, time, snow }, px, py, ground, margin = 0) {
   const { F } = g, at = (z) => [ground[0] + F[0] / F[2] * z, ground[1] + F[1] / F[2] * z], room = g.room;
   const near = world.filter((o) => { // Abstand vom Blickstrahl, von oben gesehen
     if (o.kind === 'house' ? o === room?.owner : !(o.kind in THINGS || o.kind === 'boat' || o.kind === 'herd' || o.kind === 'ducks' || o.kind === 'acre' || o.kind === 'garden')) return false;
@@ -69,6 +69,7 @@ export function under({ g, world, land, map, guests, time }, px, py, ground, mar
     else if (near.includes(o) && (o.kind === 'herd' || o.kind === 'ducks')) for (let i = 0; i < (o.count ?? 0); i++) figure(o, [...(o.kind === 'herd' ? o.at(i, time) : o.swim(i, time)), 0], o.kind === 'herd' ? 13 : 7, o.kind === 'herd' ? 18 : 9);
   }
   for (const o of guests) if (o.view) figure(o, o.view);
+  best ??= snow?.find(px, py, found?.o.kind === 'tree' ? -Infinity : depth, margin); // Fährte im Schnee, auch unter kahlen Kronen
   if (best) return { o: best };
   return found && { ...found, plain: PLAIN.has(found.o.kind) };
 }
@@ -93,6 +94,7 @@ export function describe(o, { world, land, bond, level }) {
     case 'pier': return { title: `Steg ${land.towns.reduce((a, t) => (Math.hypot(t.x - o.x, t.y - o.y) < Math.hypot(a.x - o.x, a.y - o.y) ? t : a)).name}`, lines: [] };
     case 'herd': return { title: pets[o.type], lines: [] };
     case 'wild': return { title: o.name, lines: [] };
+    case 'track': return { title: `Fährte: ${o.name}`, lines: [] };
     case 'ducks': return { title: 'Ente', lines: [] };
     case 'bridge': return { title: 'Brücke', lines: [] };
     case 'acre': return { title: CROPS[o.crop] ?? 'Feld', lines: [] };

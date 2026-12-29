@@ -357,7 +357,7 @@ function inform(now) {
   if (!off) {
     g.project(state.x, state.y, 0);
     const [x, y] = g.ground(point.x * k - g.px, point.y * k - g.py);
-    find = under({ g, world, land, map, guests: guests.values(), time }, point.x * k, point.y * k, [state.x + x, state.y + y]);
+    find = under({ g, world, land, map, guests: guests.values(), time, snow }, point.x * k, point.y * k, [state.x + x, state.y + y]);
     if (find?.plain && !point.touch && now - point.since < 500) find = null;
   }
   card.hidden = !find;
@@ -920,7 +920,7 @@ function draw(now) {
   }
   here?.sweep(); playNote(now); shopNote(here, now); for (const toy of toys.values()) toy.draw(g, now); // erst jetzt steht fest, wer im Raum ist
   snow.step(dt, [me, ...others, ...folk, ...beasts], { snow: year.snow, rain: sky.rain, land, map, eye: [state.x, state.y] });
-  if (year.snow > 0) snow.draw(g, year.snow);
+  if (year.snow > 0) { snow.beasts(g, year.snow, world, land, env); snow.draw(g, year.snow); }
   decor.draw(g);
   g.render(env);
   if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year, goal: inviter()?.who.house }, me, others);

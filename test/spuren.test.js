@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { island } from './hilfe.js';
+import { seasonOf } from '../src/season.js';
 import { cover, tracks } from '../src/tracks.js';
 
 const { land, map, gate, towns } = island(4242);
@@ -44,4 +45,40 @@ test('Abdrücke werden flacher und verschwinden, bei Schneefall schneller', () =
 test('Kein Schnee auf Strand und Wasser', () => {
   assert.equal(cover(land, 9999, 0), Infinity);
   assert.ok(cover(land, towns[0].x + 6, towns[0].y) < 1.2);
+});
+
+// --- Fährten wilder Tiere ---
+const { objects } = island(4242), wild = objects.filter((o) => o.kind === 'wild'), winter = seasonOf('winter');
+const screen = (o) => ({ sun: [0, 0, 1], w: 4e4, h: 4e4, n: 0, sees: (q) => q === o, project(x, y) { this.px = 2e4 + (x - o.x) * 20; this.py = 2e4 + (y - o.y) * 20; this.pc = 0; }, put() { this.n++; } });
+const lay = (o, t, sail, hour = 12, snow = 1) => { const g = screen(o); t.beasts(g, snow, objects, land, { sail, hour, season: winter }); return g.n; };
+
+test('Fährten führen genau dorthin, wo das Tier gelaufen ist', () => {
+  for (const type of ['wolf', 'sow', 'doe', 'squirrel']) {
+    const o = wild.find((w) => w.type === type), [now] = o.walks(77, 0), start = 77 - now.ago / 20;
+    o.members.forEach((_, i) => {
+      const list = o.footfalls(i, now.k);
+      assert.ok(list.length > 3, type);
+      for (const { t, x, y } of list) { const { p } = o.at(i, start + t / 20); assert.ok(Math.hypot(p[0] - x, p[1] - y) < 0.2, `${type} ${i} nach ${t}`); }
+    });
+  }
+});
+test('Vögel hinterlassen nur Abdrücke, wo sie am Boden hüpfen', () => {
+  const o = wild.find((w) => w.type === 'sparrow'), [now] = o.walks(77, 0), start = 77 - now.ago / 20, list = o.footfalls(0, now.k);
+  assert.ok(list.length > 3);
+  for (const { t, x, y } of list) { const { p } = o.pose(0, { sail: start + (t + 0.05) / 20, hour: 12, season: winter }); assert.ok(p[2] < 0.05 && Math.hypot(p[0] - x, p[1] - y) < 0.1); }
+});
+test('Fährten liegen schon da, wenn man hinkommt, aber nur im Schnee', () => {
+  const pack = wild.find((o) => o.type === 'wolf');
+  for (let sail = 0; sail < 300; sail += 23) assert.ok(lay(pack, tracks(), sail) > 30, `keine Fährte um ${sail}`);
+  assert.equal(lay(pack, tracks(), 50, 12, 0), 0);
+  assert.equal(lay(wild.find((o) => o.type === 'hedgehog'), tracks(), 50, 0.5), 0, 'Igel schlafen im Winter');
+  const t = tracks(), later = 50 + 3; // 60 Sekunden sind drei Stunden
+  for (let k = 0; k < 300; k++) t.step(0.2, [], { ...still, rain: 1 });
+  assert.ok(lay(pack, t, later) < lay(pack, tracks(), later) / 2, 'Schneefall deckt Fährten zu');
+});
+test('Die Fährte lässt sich am Bild finden', () => {
+  const pack = wild.find((o) => o.type === 'wolf'), t = tracks(), g = screen(pack); lay(pack, t, 50);
+  const p = pack.walks(50, 360).flatMap(({ k, ago }) => pack.footfalls(0, k).filter((q) => ago - q.t > 0 && ago - q.t < 200 && cover(land, q.x, q.y) < 1))[0];
+  g.project(p.x, p.y);
+  assert.equal(t.find(g.px, g.py, 0).name, 'Wolf'); assert.equal(t.find(g.px, g.py, 5), null, 'verdeckt'); assert.equal(t.find(0, 0, 0), null);
 });
