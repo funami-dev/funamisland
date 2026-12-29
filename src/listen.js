@@ -6,16 +6,16 @@ const night = (hour) => hour > 20.5 || hour < 4.8;
 
 /**
  * Sortiert, was in einer Welt klingt. Die Rückgabe wird für jeden Moment aufgerufen:
- * @param {object} s  ear: Ort des Ohrs, room: Raum, in dem man steht, oder null, hour, sky, season, force: Wind
+ * @param {object} s  ear: Ort des Ohrs, room: Raum, in dem man steht, oder null, hour, sky, season, force: Wind, sail: Uhr der Insel
  * @returns {{levels: object, spots: object}}  levels: Lautstärken 0 bis 1 der Dauerklänge.
  *   spots: Quellen einzelner Laute, je {level, at}, null wenn keine in der Nähe ist.
  */
 export function listen(objects, land, map) {
   const of = (...kinds) => objects.filter((o) => kinds.includes(o.kind)), type = (t) => objects.filter((o) => o.type === t);
-  const trees = of('tree'), people = of('villager'), gulls = of('gulls'), animals = of('pet'), ducks = of('ducks'), herds = of('herd');
+  const trees = of('tree'), people = of('villager'), gulls = of('gulls'), animals = of('pet'), ducks = of('ducks'), herds = of('herd'), wild = of('wild').filter((o) => o.members);
   const all = Object.fromEntries(['inn', 'church', 'smithy', 'cabin', 'ruin', 'watermill'].map((t) => [t, type(t)]));
 
-  return function hear({ ear: [x, y], room, hour, sky, force, season }) {
+  return function hear({ ear: [x, y], room, hour, sky, force, season, sail = 0 }) {
     const far = (o) => (o ? Math.hypot(o.x - x, o.y - y) : Infinity);
     const next = (list) => list.reduce((a, o) => (far(o) < far(a) ? o : a), null);
     const [inn, church, smithy, cabin, ruin, mill] = Object.values(all).map(next); // jeweils das nächste
@@ -38,6 +38,13 @@ export function listen(objects, land, map) {
     const player = people.filter((v) => v.plays && (!room || !v.place.inside || v.place.room === room)).sort((a, b) => far(a) - far(b))[0];
     const music = !player ? null : room && player.place.room === room ? { level: 0.8, at: null, inside: true } : spot(player, 22, player.place.inside ? 0.35 : 1);
 
+    /** Das nächste wache Tier dieser Arten. Wer im Baum oder im Bau steckt, ist still. */
+    function beast(reach, loud, ...types) {
+      const list = wild.filter((o) => far(o) < reach + o.r && o.members.some((m) => types.includes(m)));
+      return closest(list.flatMap((o) => o.members.map((m, i) => types.includes(m) && o.pose(i, { sail, hour, season })).filter(Boolean).map(({ p }) => ({ x: p[0], y: p[1] }))), reach, loud);
+    }
+    const pack = wild.find((o) => o.type === 'wolf'), late = hour > 17 || hour < 7;
+
     return {
       levels: {
         sea: near(coast, 20) * (0.55 + 0.45 * sky.storm),
@@ -58,6 +65,17 @@ export function listen(objects, land, map) {
         sheep: !dark ? closest(herds.filter((h) => h.type === 'sheep'), 16) : null,
         cat: closest(animals.filter((p) => p.type === 'cat' && p.spot && !p.asleep), 9),
         dog: closest(animals.filter((p) => p.type === 'dog' && p.spot && !p.asleep), 18),
+        sparrow: beast(12, 0.8, 'sparrow'),
+        tit: beast(12, 0.8, 'tit'),
+        robin: beast(14, 0.8, 'robin'),
+        blackbird: beast(20, late ? 1 : 0.5, 'blackbird'), // singt vor allem morgens und abends
+        frog: beast(15, dark ? 1 : late || sky.rain > 0.3 ? 0.7 : 0.35, 'frog'),
+        hedgehog: beast(6, 0.8, 'hedgehog'),
+        squirrel: beast(8, 0.7, 'squirrel'),
+        boar: beast(12, 0.9, 'boar', 'sow'),
+        piglet: beast(9, 0.7, 'piglet'),
+        deer: beast(22, 0.7, 'buck'),
+        wolf: dark && pack && dry > 0.6 ? { level: 0.12 + 0.5 * near(far(pack), 110), at: null } : null, // ohne Richtung, das Versteck bleibt geheim
         hammer: smithy && at(smithy, 'hoe') ? spot(smithy, 18) : null,
         axe: cabin && at(cabin, 'hoe') ? spot(cabin, 16) : null,
         bell: spot(church, 60),

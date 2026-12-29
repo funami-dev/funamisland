@@ -347,6 +347,10 @@ keine Tondateien, alles entsteht mit Web Audio aus Rauschen und Schwingungen.
 - `src/sound.js` macht daraus Klang. Dauerklänge laufen in `loop`, einzelne Laute stehen in `CALLS`. Wer im Haus ist,
   hört draußen nur gedämpft und den Regen auf dem Dach.
 
+**Tierstimmen:** Jedes wilde Tier außer dem Maulwurf hat einen eigenen Laut und ist nur zu hören, wo gerade eines wach ist (`beast()`).
+Amseln singen morgens und abends am lautesten, Frösche nachts und bei Regen. Selten heult nachts das Rudel, auf der ganzen Insel,
+aber ohne Richtung, damit das Versteck geheim bleibt.
+
 Gehört wird, wo die Kamera ist. Ein neuer Laut ist ein Eintrag in `CALLS` und eine Quelle in `spots`.
 
 ## Haus

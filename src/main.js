@@ -1051,7 +1051,7 @@ function loop(now) {
   moveCamera(dt);
   draw(now);
   // Gehört wird, wo die Kamera ist; wer sich vom Haus aus umsieht, hört draußen
-  audio?.update({ ear: [state.x, state.y], me: [me.x, me.y], moving: me.moving, room: state.follow ? g.room : null, hour: state.hour, sky, force, season: year, jumped: dragging });
+  audio?.update({ ear: [state.x, state.y], me: [me.x, me.y], moving: me.moving, room: state.follow ? g.room : null, hour: state.hour, sky, force, season: year, sail: ferryClock(), jumped: dragging });
 }
 
 // --- Gemeinsame Insel ----------------------------------------------------------

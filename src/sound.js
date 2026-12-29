@@ -64,6 +64,13 @@ export function sound(pan, ctx = new AudioContext()) {
     o.start(t); o.stop(t + len);
     return o;
   }
+  /** Lang gehaltener Ton: schwillt an, bleibt stehen, klingt aus. Dazu ein leises Zittern der Stimme. */
+  function sing(t, hz, len, peak, to) {
+    const g = node('Gain', { gain: 0 }, to), o = node('Oscillator', {}, g), w = node('Oscillator', { frequency: 5 }, node('Gain', { gain: hz[0] * 0.012 }, o.frequency));
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + len * 0.25); g.gain.setValueAtTime(peak, t + len * 0.65); g.gain.linearRampToValueAtTime(0, t + len);
+    o.frequency.setValueAtTime(hz[0], t); hz.slice(1).forEach((f, i) => o.frequency.exponentialRampToValueAtTime(f, t + len * [0.16, 0.4, 0.7, 1][i]));
+    for (const n of [o, w]) { n.start(t); n.stop(t + len); }
+  }
   /** Kurzes gefiltertes Rauschen. */
   function puff(t, type, frequency, Q, rise, fall, peak, to) {
     const src = node('BufferSource', { buffer: white, loop: true }, node('BiquadFilter', { type, frequency, Q }, shape(t, rise, fall, peak, to)));
@@ -85,7 +92,28 @@ export function sound(pan, ctx = new AudioContext()) {
     cat: { every: 22, call: (t, o) => { const f = node('BiquadFilter', { type: 'bandpass', frequency: 1500, Q: 1.2 }, o), k = rnd(0.9, 1.15); tone(t, [520 * k, 760 * k, 700 * k, 470 * k], 0.09, 0.42, 0.2, f, 'sawtooth'); } },
     dog: { every: 26, call: (t, o) => { const f = node('BiquadFilter', { type: 'lowpass', frequency: 1100, Q: 1.5 }, o), k = rnd(0.85, 1.2); for (let i = 0, n = Math.floor(rnd(1, 4)); i < n; i++) { tone(t + i * 0.27, [250 * k, 340 * k, 170 * k], 0.012, 0.12, 0.3, f, 'sawtooth'); puff(t + i * 0.27, 'bandpass', 800, 1, 0.005, 0.07, 0.12, f); } } },
     sheep: { every: 12, call: (t, o) => { const f = node('BiquadFilter', { type: 'bandpass', frequency: 950, Q: 1.4 }, o), k = rnd(0.9, 1.15), v = tone(t, [390 * k, 410 * k, 340 * k], 0.05, 0.75, 0.25, f, 'sawtooth'), wobble = node('Oscillator', { frequency: 11 }, node('Gain', { gain: 28 }, v.frequency)); wobble.start(t); wobble.stop(t + 0.8); } },
+    // wilde Tiere
+    sparrow: { every: 1.6, call: (t, o) => { for (let i = 0, n = Math.floor(rnd(1, 5)); i < n; i++) { const f = rnd(3000, 3700); tone(t + i * rnd(0.13, 0.19), [f, f * 1.3, f * 0.9], 0.006, 0.06, 0.1, o, 'triangle'); } } }, // Tschilpen
+    tit: { every: 4, call: (t, o) => { const f = rnd(5600, 6200); for (const d of [0, 0.13]) tone(t + d, [f, f * 0.98], 0.01, 0.09, 0.07, o); for (let i = 0; i < 9; i++) tone(t + 0.3 + i * 0.05, [f * 0.78, f * 0.74], 0.005, 0.035, 0.07, o); } }, // zwei hohe Töne, dann ein Triller
+    robin: { every: 6, call: (t, o) => { let d = 0; for (let i = 0; i < 9; i++) { const f = rnd(3000, 6400), len = rnd(0.05, 0.16); tone(t + d, [f, f * rnd(0.7, 1.3), f * rnd(0.8, 1.15)], 0.012, len, 0.07, o); d += len + rnd(0.02, 0.07); } } }, // perlende Kette
+    blackbird: { every: 7, call: (t, o) => { const f = rnd(1700, 2100); let d = 0; for (let i = 0, n = Math.floor(rnd(4, 7)); i < n; i++) { const k = pick([1, 1.12, 1.26, 1.5, 0.84]), len = rnd(0.12, 0.28); tone(t + d, [f * k, f * k * rnd(0.88, 1.14), f * k], 0.03, len, 0.1, o); d += len + 0.04; } for (let i = 0; i < 5; i++) tone(t + d + i * 0.045, [rnd(4200, 5600), rnd(3600, 5000)], 0.005, 0.035, 0.035, o); } }, // Flöten mit Schnörkel
+    frog: { every: 3.2, call: (t, o) => { const f = node('BiquadFilter', { type: 'bandpass', frequency: rnd(900, 1300), Q: 2.2 }, o), k = rnd(0.85, 1.2); for (let i = 0, n = Math.floor(rnd(2, 6)); i < n; i++) for (let j = 0; j < 6; j++) tone(t + i * 0.36 + j * 0.026, [190 * k, 215 * k], 0.004, 0.024, 0.25 + 0.11 * j, f, 'sawtooth'); } }, // jedes Quaken aus schnellen Stößen
+    hedgehog: { every: 5, call: (t, o) => { for (let i = 0, n = Math.floor(rnd(3, 8)); i < n; i++) puff(t + i * 0.16, 'bandpass', i % 2 ? 1300 : 1900, 1.6, 0.03, 0.09, 0.3, o); } }, // Schnaufen
+    squirrel: { every: 14, call: (t, o) => { for (let i = 0, n = Math.floor(rnd(3, 7)); i < n; i++) { tone(t + i * 0.17, [1900, 2600, 1500], 0.004, 0.045, 0.12, o, 'triangle'); puff(t + i * 0.17, 'bandpass', 2600, 2, 0.002, 0.03, 0.12, o); } } }, // Tjuk, tjuk
+    boar: { every: 6, call: (t, o) => { const f = node('BiquadFilter', { type: 'lowpass', frequency: 620, Q: 2 }, o); for (let i = 0, n = Math.floor(rnd(1, 4)); i < n; i++) { const k = rnd(0.85, 1.15); tone(t + i * 0.3, [82 * k, 96 * k, 70 * k], 0.03, 0.17, 0.28, f, 'sawtooth'); puff(t + i * 0.3, 'bandpass', 420, 1.2, 0.02, 0.15, 0.4, f); } } }, // Grunzen
+    piglet: { every: 9, call: (t, o) => { const f = node('BiquadFilter', { type: 'bandpass', frequency: 1700, Q: 1.3 }, o); for (let i = 0, n = Math.floor(rnd(1, 4)); i < n; i++) { const k = rnd(0.85, 1.2); tone(t + i * 0.21, [620 * k, 940 * k, 700 * k], 0.015, 0.12, 0.24, f, 'sawtooth'); } } }, // Quieken
+    deer: { every: 80, call: (t, o) => { const f = node('BiquadFilter', { type: 'bandpass', frequency: 620, Q: 1.1 }, o); for (let i = 0, n = Math.floor(rnd(1, 4)); i < n; i++) { tone(t + i * 0.75, [230, 330, 180], 0.015, 0.2, 0.4, f, 'sawtooth'); puff(t + i * 0.75, 'bandpass', 700, 0.8, 0.01, 0.16, 0.3, f); } } }, // Schrecken, fast wie Bellen
+    wolf: { every: 260, call: howl },
   };
+  /** Fernes Heulen: ein Wolf fängt an, die anderen beiden fallen ein. Der Wald nimmt die Höhen weg und wirft ein Echo zurück. */
+  function howl(t, o) {
+    const far = node('BiquadFilter', { type: 'lowpass', frequency: 1100, Q: 0.5 }, o);
+    far.connect(node('Delay', { delayTime: 0.62 }, node('Gain', { gain: 0.35 }, o)));
+    [[0, 1, 4.2], [1.7, 1.19, 3.6], [2.9, 0.89, 4.4]].forEach(([d, k, len]) => {
+      const f = 365 * k * rnd(0.97, 1.03);
+      for (const [m, peak] of [[1, 0.08], [2, 0.02], [3, 0.008]]) sing(t + d, [f * 0.62 * m, f * m, f * 1.04 * m, f * m, f * 0.7 * m], len, peak, far);
+    });
+  }
   const strike = (t, o) => { for (const [f, a, d] of [[1870, 0.075, 0.5], [2710, 0.05, 0.35], [4130, 0.03, 0.2]]) tone(t, [f, f * 0.998], 0.002, d, a, o); puff(t, 'bandpass', 3000, 1, 0.001, 0.03, 0.08, o); };
   const chop = (t, o) => { puff(t, 'lowpass', 900, 1, 0.002, 0.09, 0.4, o); tone(t, [190, 110], 0.002, 0.08, 0.14, o); };
   function bell(t, o) { for (const [k, a, d] of [[0.5, 0.05, 5], [1, 0.07, 3.6], [1.19, 0.04, 2.6], [1.5, 0.025, 2], [2, 0.04, 1.5], [2.74, 0.015, 0.8]]) tone(t, [392 * k, 391.6 * k], 0.005, d, a, o); }
@@ -158,11 +186,11 @@ export function sound(pan, ctx = new AudioContext()) {
     /** Es klopft an der Tür. */
     knock(at) { if (on) { const o = out(1, at); for (const s of [0, 0.17, 0.34]) { const t = ctx.currentTime + 0.02 + s; puff(t, 'lowpass', 520, 2, 0.002, 0.07, 0.7, o); tone(t, [190, 120], 0.002, 0.07, 0.14, o); } } },
     /** Je Bild aufrufen: ear und me als [x, y], room ist der betretene Raum, jumped: Uhrzeit von Hand verstellt. */
-    update({ ear, me, moving, room: now, hour: h, sky, force, season, jumped }) {
+    update({ ear, me, moving, room: now, hour: h, sky, force, season, sail, jumped }) {
       const t = ctx.currentTime;
       if (!on || !hear || (t - last < STEP && last >= 0)) return;
       last = t;
-      const { levels, spots } = hear({ ear, room: now, hour: h, sky, force, season }), soon = t + 0.02;
+      const { levels, spots } = hear({ ear, room: now, hour: h, sky, force, season, sail }), soon = t + 0.02;
 
       if (now !== room) { if (hour !== null) door(soon); room = now; }
       wall.frequency.setTargetAtTime(room ? 480 : 18000, t, 0.08); outside.gain.setTargetAtTime(room ? 0.55 : 1, t, 0.08);
