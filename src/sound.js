@@ -151,6 +151,8 @@ export function sound(pan, ctx = new AudioContext()) {
     chirp(at) { if (on) { const t = ctx.currentTime + 0.02, o = out(1, at); tone(t, [520, 660], 0.004, 0.06, 0.07, o); tone(t + 0.08, [700, 780], 0.004, 0.07, 0.06, o); } },
     /** Ein Tier meldet sich: 'cat' oder 'dog'. */
     cry(type, at) { if (on) CALLS[type].call(ctx.currentTime + 0.02, out(1, at)); },
+    /** Schnurren aus nächster Nähe. */
+    purr(at) { if (on) { const t = ctx.currentTime + 0.02, o = out(1, at); for (let i = 0; i < 30; i++) puff(t + i * 0.042, 'lowpass', i < 16 ? 210 : 170, 1.5, 0.006, 0.03, 0.3 * Math.sin((i + 1) / 31 * Math.PI), o); } },
     /** Schwimmer fällt ins Wasser oder ein Fisch beißt. */
     plop(at) { if (on) plop(ctx.currentTime + 0.02, out(1, at)); },
     /** Je Bild aufrufen: ear und me als [x, y], room ist der betretene Raum, jumped: Uhrzeit von Hand verstellt. */

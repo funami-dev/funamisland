@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { far, island, of, seeds } from './hilfe.js';
 import { aboutPet, purr } from '../src/pets.js';
+import { aim, fetching } from '../src/play.js';
+import { figure } from '../src/look.js';
+import { LOOK } from './hilfe.js';
 
 const env = (t) => ({ time: t * 20, hour: t % 24, day: Math.floor(t / 24), sail: t });
 for (const seed of seeds(4)) test(`Insel ${seed}: Tiere`, () => {
@@ -58,4 +61,50 @@ test('Bei angehaltener oder verstellter Uhr springt kein Tier', () => {
     if (was.has(p)) assert.ok(far(was.get(p), [p.x, p.y]) < 0.35, 'springt');
     was.set(p, [p.x, p.y]);
   }
+});
+
+/** Ein waches Tier und eine Stelle daneben. */
+function meet(seed, type) {
+  const { objects, map } = island(seed), p = of(objects, 'pet').find((o) => o.type === type);
+  let t = 34;
+  while (p.update(env(t)), !p.spot || p.asleep) t += 0.1;
+  const [x, y] = map.nearest(p.x + 0.6, p.y);
+  return { p, map, t, me: { x, y, z: map.height(x, y), moving: false, ride: null } };
+}
+test('Ein Hund holt das Stöckchen und bringt es zurück, immer wieder', () => {
+  for (const seed of [4242, 7919, 1000]) {
+    const { p, map, t, me } = meet(seed, 'dog'), game = fetching(p, map);
+    let now = 0, i = 0, last = [p.x, p.y];
+    p.invite(now, 30);
+    const frame = () => { now = ++i * 1000 / 30; game.step() && back++; p.stroll(1 / 30, now, me, map, true); p.update(env(t + i / 600)); assert.ok(far(last, [p.x, p.y]) < 0.4, 'springt'); last = [p.x, p.y]; };
+    let back = 0, thrown = 0;
+    for (let a = 0; a < 6.28; a += 0.7) {
+      const to = aim(map, me, [me.x + Math.cos(a) * 9, me.y + Math.sin(a) * 9]);
+      if (!to) continue;
+      assert.ok(map.free(...to) && !map.roomAt(...to) && far([me.x, me.y], to) <= 7.01);
+      assert.ok(game.ready); game.throw(me, to, now); thrown++;
+      assert.ok(!game.ready && p.fetches);
+      let had = 0, near = 9;
+      for (let k = 0; k < 30 * 16 && !game.ready; k++) { frame(); if (p.carries && !had++) near = far([p.x, p.y], to); }
+      assert.ok(had && near < 0.4, `${seed}: Hund war nicht beim Stöckchen`);
+      assert.ok(game.ready && far([p.x, p.y], [me.x, me.y]) < 1.6, `${seed}: nicht zurückgebracht`);
+    }
+    assert.ok(thrown >= 4 && back === thrown, `${seed}: ${back} von ${thrown}`);
+    for (let k = 0; k < 30 * 90; k++) frame();
+    assert.ok(!p.follows, 'geht danach nicht nach Hause');
+  }
+});
+test('Beim Streicheln bleibt eine Katze da und läuft danach mit', () => {
+  const { p, map, t, me } = meet(4242, 'cat'), at = [p.x, p.y];
+  p.invite(0, 20, 6); p.petted = 'sit';
+  for (let i = 1; i < 30 * 5; i++) { p.stroll(1 / 30, i * 1000 / 30, me, map, true); p.update(env(t + i / 600)); }
+  assert.deepEqual([p.x, p.y], at); assert.match(aboutPet(p, 1).lines[0], /streicheln/);
+  p.petted = null; me.x += 3;
+  for (let i = 30 * 6; i < 30 * 9; i++) { p.stroll(1 / 30, i * 1000 / 30, me, map, true); p.update(env(t + i / 600)); }
+  assert.ok(far([p.x, p.y], at) > 0.5, 'läuft nicht mit');
+});
+test('Knien, Stöckchen und Wurf sind an der Figur zu sehen', () => {
+  const { rows } = figure(LOOK), see = (...a) => rows(true, 0, ...a).join('');
+  assert.equal(new Set([see(), see('stroke'), see('', 'stick'), see('', 'throw')]).size, 4);
+  assert.notEqual(rows(true, 0, 'stroke').join(''), rows(true, 1, 'stroke').join(''));
 });

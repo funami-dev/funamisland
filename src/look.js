@@ -69,6 +69,8 @@ const BOTTOMS = [
 const HELD = {
   roll: [[['.NN.', 'NnNN', '.nn.'], 9, 4], [['NN', 'nN', 'nn'], 9, 0]],
   bread: [[['.NNNNN.', 'NNnNnNN', 'nnnnnnn'], 9, 2], [['NN', 'nN', 'NN', 'nn'], 8, -1]],
+  stick: [[['...qQ', '..qQ.', '.qQ..', 'qQ...'], 6, 6], [['...qQ', '..qQ.', '.qQ..', 'qQ...'], 6, 6]],
+  throw: [[['..s', '.T.', 'T..'], 4, 7], [['..s', '.T.', 'T..'], 4, 7]],
   eat: [[['NN', 'nN'], 5, 7], [null, 0, 0]],
 };
 const W = 13, H = 19, LEFT = 2, TOP = 4;
@@ -80,11 +82,11 @@ export function figure(look) {
     s: color(SKIN, look.skin), e: [RAMP.bark, -0.3], H: color(HAIR, look.hairColor), h: color(HAIR, look.hairColor, -0.1),
     U: color(CLOTH, look.hatColor), u: color(CLOTH, look.hatColor, -0.14), Y: [RAMP.straw, 0.42], y: [RAMP.tile, 0.26], F: [RAMP.blossom, 0.42], g: [RAMP.leaf, 0.4],
     T: color(CLOTH, look.topColor), t: color(CLOTH, look.topColor, -0.13), W: [RAMP.white, 0.44], w: [RAMP.white, 0.3], P: color(CLOTH, look.bottomColor, -0.05), B: [RAMP.bark, 0.05],
-    x: color(SKIN, look.skin, -0.2), N: [RAMP.straw, 0.5], n: [RAMP.timber, 0.36], K: [RAMP.bark, 0.4], k: [RAMP.bark, 0.22], G: [RAMP.glow, 0.85],
+    x: color(SKIN, look.skin, -0.2), N: [RAMP.straw, 0.5], n: [RAMP.timber, 0.36], Q: [RAMP.umber, 0.62], q: [RAMP.umber, 0.36], K: [RAMP.bark, 0.4], k: [RAMP.bark, 0.22], G: [RAMP.glow, 0.85],
   };
   /** held: was sie trägt, siehe HELD. */
   function rows(toward, phase, pose = '', held = '') {
-    const id = `${pose}${phase}${toward}${held}`, sit = pose === 'sit', sleep = pose === 'sleep';
+    const id = `${pose}${phase}${toward}${held}`, sit = pose === 'sit' || pose === 'stroke', sleep = pose === 'sleep';
     if (cache.has(id)) return cache.get(id);
     const grid = Array.from({ length: H }, () => Array(W).fill('.')), side = toward ? 0 : 1;
     const stamp = (list, y, x = 0) => list?.forEach((row, j) => [...row].forEach((c, i) => { if (c !== '.' && grid[y + j + TOP]?.[x + i + LEFT]) grid[y + j + TOP][x + i + LEFT] = c; }));
@@ -102,6 +104,7 @@ export function figure(look) {
     if (look.item === 2) stamp(['kk', 'GG', 'GG', 'kk'], 10, 8);
     if (look.item === 3 && !pose) stamp(['.........k', '........k.', '.......k..', '......k...', '.....k....', '....k.....', '...k......', '..k.......'], 1, 1);
     if (look.item === 4) stamp(['FGF', 'gFg', '.g.'], 8, 7);
+    if (pose === 'stroke') stamp(['tTs'], 9 + (phase & 1), 7); // die Hand streicht auf und ab
     if (HELD[held] && !sleep) stamp(...HELD[held][side]);
     let out = grid.map((r) => r.join(''));
     if (sit) out = out.slice(0, -1);

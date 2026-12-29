@@ -9,6 +9,7 @@ import { acquaintances } from './people.js';
 import { chatter } from './talk.js';
 import { feastAt } from './feast.js';
 import { purr } from './pets.js';
+import { aim, fetching } from './play.js';
 import { hello, reply } from './greet.js';
 import { tracks } from './tracks.js';
 import { describe, under } from './inspect.js';
@@ -91,7 +92,7 @@ function build(seed, keep = true) {
   me = player(state.look, map, state.me ?? made.gate);
   spots = places(made.objects);
   world = [...made.objects, me];
-  folk = made.objects.filter((o) => o.kind === 'villager'); beasts = made.objects.filter((o) => o.kind === 'pet');
+  folk = made.objects.filter((o) => o.kind === 'villager'); beasts = made.objects.filter((o) => o.kind === 'pet'); game = stroke = visit = null;
   ferries = world.filter((o) => o.type === 'ferry'); boarding = null;
   line = made.ferry && { ...made.ferry, ...timetable(made.ferry) };
   sailOn();
@@ -228,7 +229,7 @@ function friendsNear(now) {
 function inform(now) {
   if (point && now - asked < 120) return;
   asked = now;
-  const card = $('info'), off = !point || turnStart >= 0 || (fingers.size && !point.touch) || document.querySelector('dialog[open]');
+  const card = $('info'), off = !point || game || stroke || turnStart >= 0 || (fingers.size && !point.touch) || document.querySelector('dialog[open]');
   const k = (devicePixelRatio || 1) / scale;
   let find = null;
   if (!off) {
@@ -270,7 +271,7 @@ function shopNote(here, now) {
   $('shop').hidden = !shop; $('shop').disabled = !open;
   setText($('shop'), open ? 'Einkaufen' : 'Gerade geschlossen');
   const k = holds(purse);
-  me.held = now < chewing ? 'eat' : k ?? '';
+  me.held = now < chewing ? 'eat' : game?.held(now) ?? k ?? '';
   $('eat').hidden = !k;
   if (k) setText($('eat'), `${GOODS[k].eat} (${purse.bag[k]})`);
   if (counter.hidden) return;
@@ -309,7 +310,8 @@ const answers = new Map(), hailed = new Map(), waved = new Map(); // Bewohner ->
 const reachable = (v) => v.spot && Math.hypot(v.spot[0] - me.x, v.spot[1] - me.y) < TALKING;
 const mood = () => ({ people: world.filter((o) => o.kind === 'villager'), kind, season: year, total: state.day * 24 + state.hour, seed: state.seed, towns: land.towns, ferry: ferries.length > 0 });
 function approachTo(v) {
-  if (reachable(v)) { greet(v); return; }
+  if (v.kind === 'pet') stopStroke();
+  if (v.kind !== 'pet' && reachable(v)) { greet(v); return; }
   if (me.ride && !ashore()) return;
   boarding = null; visit = { v, until: performance.now() + 25000, next: 0 }; follow();
 }
@@ -318,7 +320,7 @@ function greet(v) {
   visit = null; hailed.set(v, turn + 1);
   const animal = v.kind === 'pet';
   say(me, animal ? `Na, ${v.who.first}!` : hello(v, level, state.hour), true);
-  if (animal) { audio?.cry(v.type, [v.x, v.y]); if (!v.asleep) v.invite(now, 25 + level * 10); }
+  if (animal) { if (v.type === 'dog') audio?.cry('dog', [v.x, v.y]); petIt(v, level, now); }
   respond(v, animal ? purr(v, turn) : reply(v, level, turn, state.look.name, mood()), now);
   bonds.greet(state.seed, v);
 }
@@ -328,11 +330,68 @@ function respond(v, texts, now) {
   answers.get(v)?.bubble?.el.remove();
   answers.set(v, { shown: null, bubble: null, lines: texts.map((text) => { const from = at; at += 1600 + text.length * 55; return { text, from, until: at }; }) });
 }
+/** Streicheln: hinknien, das Tier genießt es und läuft danach eine Weile mit. */
+let stroke = null; // {v, until, next}
+function petIt(v, level, now) {
+  const long = 5 + level;
+  stroke = { v, until: now + long * 1000, next: now + 500 };
+  me.kneel = [v.x, v.y]; v.petted = v.type === 'cat' && level > 1 ? 'roll' : 'sit';
+  if (!v.asleep) v.invite(now, long + 25 + level * 10, long);
+}
+function stopStroke() { if (!stroke) return; stroke.v.petted = me.kneel = null; if (stroke.v.follows) stroke.v.invite(performance.now(), 30); stroke = null; }
+/** Platz neben einem Tier, im Bild links oder rechts davon, damit man die Hand sieht. */
+function beside(v) {
+  const l = Math.hypot(g.R[0], g.R[1]), away = v.type === 'cat' ? 0.56 : 0.62, sides = [1, -1].map((s) => [v.x + g.R[0] / l * away * s, v.y + g.R[1] / l * away * s]);
+  const far = (p) => Math.hypot(p[0] - me.x, p[1] - me.y);
+  sides.sort((a, b) => far(a) - far(b));
+  return sides.find((p) => map.free(...p) && !map.hidden([...p, v.z + 0.5], g.F, g.room)) ?? sides.find((p) => map.free(...p)) ?? map.nearest(v.x, v.y);
+}
+/** Geht zu einem Tier. Es wartet, sobald man nah ist. */
+function crouch(v, now) {
+  const near = Math.hypot(v.x - me.x, v.y - me.y);
+  if (now > visit.until) { hint(`${v.who.first} mag gerade nicht.`); visit = null; return; }
+  if (near < TALKING && !v.asleep) v.invite(now, 25, 2);
+  if (near < 1.3 && visit.next && !me.target && !me.moving) { greet(v); return; }
+  if (now > visit.next) { visit.next = now + 500; me.walkTo(beside(v)); }
+}
+
+// --- Apportieren, siehe play.js. Wie das Mitlaufen sieht das nur, wer spielt -----------------
+
+let game = null; // läuft gerade ein Spiel, und mit welchem Hund
+const playmate = () => (g.room || me.ride ? undefined : beasts.filter((o) => o.type === 'dog' && o.follows && !o.petted && Math.hypot(o.x - me.x, o.y - me.y) < 5).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0]);
+function playNote(now) {
+  if (stroke && (now > stroke.until || me.moving || me.ride || !stroke.v.spot || Math.hypot(stroke.v.x - me.x, stroke.v.y - me.y) > 1.6)) stopStroke();
+  if (stroke?.v.type === 'cat' && now > stroke.next) { stroke.next = now + 1500; audio?.purr([stroke.v.x, stroke.v.y]); }
+  if (game && (!game.dog.follows || g.room || me.ride)) game = null;
+  if (game?.step()) { audio?.cry('dog', [game.dog.x, game.dog.y]); bonds.greet(state.seed, game.dog); }
+  else if (game?.ready) game.dog.keep(now, 30); // bleibt da, solange man spielt
+  const word = game ? 'Genug gespielt' : playmate() ? 'Stöckchen werfen' : '';
+  $('play').hidden = !word;
+  if (word) setText($('play'), word);
+}
+$('play').onclick = () => {
+  if (game) { game.dog.invite(performance.now(), 20); game = null; return; }
+  const dog = playmate();
+  if (!dog) return;
+  stopStroke();
+  game = fetching(dog, map); visit = null; me.walkTo([me.x, me.y]);
+  hint('Tippe, wohin das Stöckchen fliegen soll.');
+};
+function toss(p) {
+  if (!game.ready) { hint(`${game.dog.who.first} ist noch unterwegs.`); return; }
+  const to = aim(map, me, p);
+  if (!to) { hint('Dort kann das Stöckchen nicht landen.'); return; }
+  me.walkTo([me.x, me.y]); me.face(...to); game.throw(me, to, performance.now());
+}
+/** Taste T: anfangen, danach in Blickrichtung des Bildes nach vorn werfen. */
+function playKey() { if (!game) $('play').click(); else { const d = g.ground(0, -1), l = Math.hypot(...d); toss([me.x + d[0] / l * 5, me.y + d[1] / l * 5]); } }
+
 /** Führt Besuche, Antworten und Winken weiter, einmal je Bild vor dem Zeichnen. */
 function neighbourly(now) {
   if (visit) {
     const { v } = visit;
-    if (reachable(v)) { me.walkTo([me.x, me.y]); greet(v); }
+    if (v.kind === 'pet' && v.spot) crouch(v, now);
+    else if (reachable(v)) { me.walkTo([me.x, me.y]); greet(v); }
     else if (now > visit.until || (v.place.inside && !v.busy && v.place.room !== map.roomAt(me.x, me.y))) { hint(`${v.who.first} ist schon weg.`); visit = null; }
     else if (now > visit.next) { visit.next = now + 500; me.walkTo(map.nearest(v.x, v.y)); }
   }
@@ -412,7 +471,7 @@ function draw(now) {
     if (o !== here?.owner || o.open) o.live?.(g, env);
     if (night) o.lampsLive?.(env).forEach((l) => g.lamp(l));
   }
-  here?.sweep(); shopNote(here, now); // erst jetzt steht fest, wer im Raum ist
+  here?.sweep(); playNote(now); shopNote(here, now); game?.draw(g, now); // erst jetzt steht fest, wer im Raum ist
   snow.step(dt, [me, ...others, ...folk, ...beasts], { snow: year.snow, rain: sky.rain, land, map, eye: [state.x, state.y] });
   if (year.snow > 0) snow.draw(g, year.snow);
   decor.draw(g);
@@ -736,6 +795,7 @@ addEventListener('keydown', (e) => {
   else if (key === 'e') rotate(1);
   else if (key === 'enter' && shared?.ready && !e.target.closest?.('button, input')) { e.preventDefault(); talk(true); }
   else if (key === 'f') rideClick();
+  else if (key === 't') playKey();
   else if (key === 'm') $('sound').click();
   else if (key === '+') zoom(1);
   else if (key === '-') zoom(-1);
@@ -802,6 +862,7 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   const [x, y] = g.ground(e.clientX * k - g.px, e.clientY * k - g.py);
   const p = [state.x + x, state.y + y];
   if (decor.on) { decor.tap(p); return; }
+  if (game) { toss(map.pick(p, g.F, g.room)); return; }
   visit = null;
   const person = under({ g, world, land, map, guests: guests.values(), time }, e.clientX * k, e.clientY * k, p, e.pointerType === 'mouse' ? 1 : 4)?.o;
   if (person?.kind === 'villager' || person?.kind === 'pet') { approachTo(person); return; }

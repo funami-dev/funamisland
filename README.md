@@ -170,7 +170,9 @@ Jeder sieht nur Spuren, die entstanden sind, seit er zuschaut. Die Formel in `co
 ## Hunde und Katzen
 
 In jedem Dorf leben fünf Tiere, auf jedem Hof ein Hund (`src/pets.js`, `src/objects/pet.js`). Sie streifen zwischen Haustüren umher und schlafen nachts im eigenen Haus. Wo sie sind, folgt allein aus der Uhr, alle Mitspieler sehen sie also am selben Ort.
-Antippen heißt streicheln. Ein waches Tier läuft danach eine Weile mit, manche tun das auch von selbst. Das sieht nur, wem es folgt; danach kehrt es an die gemeinsame Stelle zurück (`stroll`).
+Antippen heißt streicheln: Die Figur kniet sich daneben (`petIt` und `crouch` in `main.js`), Katzen schnurren, gute Bekannte rollen sich auf den Rücken.
+Läuft ein Hund mit, kann man im Freien Stöckchen werfen (`src/play.js`, Knopf oder Taste T). `aim` sucht eine Stelle, die der Hund erreicht, `fetch` in `pet.js` schickt ihn hin und zurück.
+Ein waches Tier läuft nach dem Streicheln eine Weile mit, manche tun das auch von selbst. Das sieht nur, wem es folgt; danach kehrt es an die gemeinsame Stelle zurück (`stroll`).
 Tiere werden mit einem eigenen Würfel verteilt und zählen nicht zum Fingerabdruck der Insel.
 
 ## Spielfigur

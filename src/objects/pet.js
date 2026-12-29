@@ -7,6 +7,7 @@ const SHAPES = {
   cat: {
     walk: [['C.......C.C', 'C.......CCC', '.C......eCe', '.CCCCCCCCCn', '..CCCCCCCw.', '..cCCCCCc..'], [['..c.c..c.c.'], ['...cc...cc.']]],
     sit: ['...C.C.', '...CCC.', '...eCe.', '..CCCn.', '.CCCww.', 'CCCCw..', 'cCCcc..'],
+    roll: ['..c...c....', '..C.c.C.c..', '.CwwwwwwCCC', 'CCwwwwwwCcC', 'cCCCCCCCCCn', 'C.cccccc.C.'],
     nap: ['.......C.C', '..CCCC.CCC', '.CCCCCCCCC', 'cCCCCCCcw.', '.cccccccc.'],
   },
   dog: {
@@ -15,6 +16,7 @@ const SHAPES = {
     nap: ['.........CC..', '..CCCCC.cCCC.', '.CCCCCCCcCCCn', 'CCCCCCCCcCww.', '.ccccccccccc.'],
   },
 };
+const HEART = ['.h.h.', 'hhhhh', '.hhh.', '..h..'];
 const COATS = {
   cat: [[RAMP.bark, 0.08], [RAMP.amber, 0.34], [RAMP.stone, 0.12], [RAMP.white, 0.46], [RAMP.umber, 0.06]],
   dog: [[RAMP.umber, 0.08], [RAMP.amber, 0.26], [RAMP.bark, 0.1], [RAMP.white, 0.46], [RAMP.tile, 0.16]],
@@ -30,9 +32,9 @@ const PACE = { cat: 1.5, dog: 2 }, CLOSE = 1.25; // Kacheln je Sekunde; so nah b
  */
 export function pet({ type, name, female, house, spots, way, seed = 1 }) {
   const shape = SHAPES[type], coat = COATS[type][Math.floor(hash(seed, 1) * COATS[type].length)], phase = hash(seed, 2) * SPELL, ways = new Map();
-  const colors = { C: coat, c: [coat[0], coat[1] - 0.24], w: [RAMP.white, 0.5], e: [coat[0] === RAMP.bark ? RAMP.yellow : RAMP.bark, coat[0] === RAMP.bark ? 0.5 : 0], n: [type === 'cat' ? RAMP.blossom : RAMP.bark, type === 'cat' ? 0.4 : 0] };
+  const colors = { C: coat, c: [coat[0], coat[1] - 0.24], w: [RAMP.white, 0.5], e: [coat[0] === RAMP.bark ? RAMP.yellow : RAMP.bark, coat[0] === RAMP.bark ? 0.5 : 0], K: [RAMP.umber, 0.62], k: [RAMP.umber, 0.3], n: [type === 'cat' ? RAMP.blossom : RAMP.bark, type === 'cat' ? 0.4 : 0] };
   let heading = [1, 0], moving = false, act = 'sit', gone = 0, spell = 0;
-  let stray = null, asked = -1; // {x, y, until, path, next, still}: läuft gerade jemandem nach; Zeitabschnitt, in dem es das schon einmal tat
+  let stray = null, asked = -1; // {x, y, until, path, next, still, hold, fetch}: läuft gerade jemandem nach, wartet bis hold oder holt ein Stöckchen; Zeitabschnitt, in dem es das schon einmal tat
 
   const asleepAt = (hour) => (type === 'dog' ? hour >= 21 || hour < 6.5 : hour >= 1 && hour < 6);
   const nights = new Map(); // Abschnitt -> ist es Schlafenszeit? Nur beim Alleinspielen, wo man die Uhr anhalten und stellen kann
@@ -71,6 +73,10 @@ export function pet({ type, name, female, house, spots, way, seed = 1 }) {
     /** In der Form der Bewohner, damit Antippen und Kärtchen gleich gehen. */
     get place() { return { inside: !stray && act === 'in' }; },
     get asleep() { return !stray && act === 'nap'; },
+    petted: null, // 'sit' oder 'roll', solange es gestreichelt wird
+    /** Holt es gerade ein Stöckchen, und hat es das schon im Maul? */
+    get fetches() { return !!stray?.fetch; },
+    get carries() { return !!stray?.fetch?.got; },
     get follows() { return !!stray && !stray.home; },
     get moving() { return moving; },
 
@@ -87,8 +93,12 @@ export function pet({ type, name, female, house, spots, way, seed = 1 }) {
       this.spot = this.place.inside ? null : [this.x, this.y, this.z];
     },
 
-    /** Lädt es ein, eine Weile mitzukommen. */
-    invite(now, seconds) { if (this.place.inside) return; stray = { ...stray, x: this.x, y: this.y, until: now + seconds * 1000, path: stray?.path ?? [], next: 0, still: 0, home: false }; },
+    /** Lädt es ein, eine Weile mitzukommen. hold: so viele Sekunden bleibt es erst einmal stehen. */
+    invite(now, seconds, hold = 0) { if (this.place.inside) return; stray = { ...stray, hold: now + hold * 1000, x: this.x, y: this.y, until: now + seconds * 1000, path: stray?.path ?? [], next: 0, still: 0, home: false }; },
+    /** Verlängert das Mitlaufen. */
+    keep(now, seconds) { if (stray) stray.until = now + seconds * 1000; },
+    /** Schickt es zu einem Stöckchen, das zur Zeit land bei p aufkommt. */
+    fetch(p, land, now) { this.invite(now, 30); if (stray) stray.fetch = { at: p, land, got: false }; },
     /** Einmal je Bild vor update(): dem Spieler nach oder zurück auf den eigenen Weg. seen: ist es im Bild? */
     stroll(dt, now, me, map, seen) {
       const apart = hypot(me.x - this.x, me.y - this.y);
@@ -98,19 +108,23 @@ export function pet({ type, name, female, house, spots, way, seed = 1 }) {
         if (hash(seed, spell, 6) < (type === 'dog' ? 0.6 : 0.3)) this.invite(now, 14 + hash(seed, spell, 7) * 16);
         return;
       }
-      const s = stray, goal = this.base?.p;
+      const s = stray, goal = this.base?.p, f = s.fetch, seeks = !!f && !f.got;
+      if (f) s.until = Math.max(s.until, now + 20e3);
       if (!s.home && (now > s.until || me.ride || apart > 14)) { s.home = true; s.next = 0; }
-      const to = s.home ? goal : [me.x, me.y], left = hypot(to[0] - s.x, to[1] - s.y);
+      if (s.home) s.fetch = null;
+      const to = s.home ? goal : seeks ? f.at : [me.x, me.y], left = hypot(to[0] - s.x, to[1] - s.y);
       if (s.home && (left < 0.35 || !seen)) { stray = null; return; } // wieder auf dem eigenen Weg
-      if (now > s.next) { s.next = now + 450; s.path = left > (s.home ? 0 : CLOSE) ? map.find([s.x, s.y], to) : []; if (s.home && !s.path.length) s.path = [to]; }
-      let way = (left > 3 ? 3.6 : left > 1.9 || s.home ? 2.8 : 1.7) * dt;
+      if (now > s.next) { s.next = now + 450; s.path = left > (s.home ? 0 : seeks ? 0.15 : CLOSE) && now > s.hold ? map.find([s.x, s.y], to) : []; if (s.home && !s.path.length) s.path = [to]; }
+      let way = (f ? 4.4 : left > 3 ? 3.6 : left > 1.9 || s.home ? 2.8 : 1.7) * dt;
       moving = false;
-      while (way > 0 && s.path.length && (s.home || hypot(me.x - s.x, me.y - s.y) > CLOSE * 0.8)) {
+      while (way > 0 && s.path.length && (s.home || seeks || hypot(me.x - s.x, me.y - s.y) > CLOSE * 0.8)) {
         const [q] = s.path, dx = q[0] - s.x, dy = q[1] - s.y, l = hypot(dx, dy), k = Math.min(1, way / Math.max(l, 1e-6));
         if (l > 0.02) { heading = [dx / l, dy / l]; moving = true; }
         s.x += dx * k; s.y += dy * k; way -= l; gone += l * k;
         if (k === 1) s.path.shift();
       }
+      if (seeks && now >= f.land && hypot(f.at[0] - s.x, f.at[1] - s.y) < 0.35) { f.got = true; s.next = 0; }
+      else if (f && ((f.got && hypot(me.x - s.x, me.y - s.y) < CLOSE * 1.15) || now > f.land + 15e3)) s.fetch = null; // abgegeben oder verloren
       s.still = moving ? 0 : s.still + dt;
       if (!moving && apart > 0.05) heading = [(me.x - s.x) / apart, (me.y - s.y) / apart];
       this.x = s.x; this.y = s.y; this.z = map.height(s.x, s.y);
@@ -120,10 +134,13 @@ export function pet({ type, name, female, house, spots, way, seed = 1 }) {
     live(g, { time }) {
       if (!this.spot || (g.room && inside(g.room, this))) return;
       const left = g.sideways(...heading) < 0, [body, legs] = shape.walk;
-      const stands = moving || (stray && stray.still < 1.5), rest = !stray && act === 'nap' ? shape.nap : shape.sit;
-      const wag = type === 'dog' && !moving && !this.asleep && (stray ? Math.floor(time * 7) & 1 : Math.floor(time * 2) % 5 === 0);
+      const stands = moving || (stray && stray.still < 1.5 && !this.petted), rest = !stray && act === 'nap' ? shape.nap : shape[this.petted] ?? shape.sit;
+      const wag = type === 'dog' && !moving && !this.asleep && (stray || this.petted ? Math.floor(time * 7) & 1 : Math.floor(time * 2) % 5 === 0);
       let rows = stands ? [...body, ...legs[moving ? Math.floor(gone * 3.4) & 1 : 0]] : rest;
       if (wag) rows = stands ? ['.C' + rows[0].slice(2), ...rows.slice(1)] : [...rows.slice(0, -1), 'C.' + rows.at(-1).slice(2)];
+      if (this.petted) rows = rows.map((r) => r.replaceAll('e', 'c')); // Augen zu
+      if (this.carries) { const j = stands ? 4 : 3; rows = rows.map((r, i) => (i === j ? r.slice(0, -5) + 'KKKKK' : i === j + 1 ? r.slice(0, -5) + 'kkkkk' : r)); }
+      if (this.petted) for (const s of [0, 0.5]) { const t = (time * 0.45 + s) % 1; sprite(g, [this.x, this.y, this.z + 0.35 + t * 0.55], HEART, { h: [RAMP.blossom, 0.5 - t * 0.2] }, false, 0); }
       sprite(g, this.spot, rows, colors, left, moving ? Math.floor(gone * 3.4) & 1 : 0);
     },
   };
