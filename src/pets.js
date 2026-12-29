@@ -57,7 +57,7 @@ const CLOSENESS = ['Kennt dich noch nicht', 'Hat dich schon beschnuppert', 'Mag 
 /** Karteikarte. level: wie gut man sich kennt, 0 bis 3. */
 export function aboutPet(v, level) {
   const { who, type } = v, doing = v.petted ? 'lässt sich streicheln' : v.abed ? 'schläft im Körbchen' : v.fetches ? 'holt das Stöckchen' : v.follows ? `läuft ${v.after || 'dir'} nach` : v.asleep ? 'macht ein Nickerchen' : v.moving ? 'streift umher' : type === 'cat' ? 'putzt sich' : 'schaut sich um';
-  return { title: who.first, sub: WORDS[type][who.woman ? 1 : 0], lines: [doing, v.mine ? 'Wohnt bei dir' : `Gehört Familie ${who.family}`], bond: CLOSENESS[level] };
+  return { title: who.first, sub: WORDS[type][who.woman ? 1 : 0], lines: [doing, v.mine ? 'Wohnt bei dir' : v.host ? `Wohnt bei ${v.host.owned}` : `Gehört Familie ${who.family}`], bond: CLOSENESS[level] };
 }
 const SOUNDS = { cat: ['Miau!', 'Schnurrr ...', 'Mrrau?', 'Schnurr, schnurr.'], dog: ['Wuff!', 'Wuff, wuff!', 'Hechel, hechel.', 'Wau!'] };
 /** Antwort auf eine Streicheleinheit. */

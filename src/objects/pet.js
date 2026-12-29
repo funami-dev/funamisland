@@ -76,10 +76,11 @@ export function pet({ type, name, female, house, spots: own, way, seed = 1 }) {
     get place() { return { inside: !stray && act === 'in' }; },
     get asleep() { return !stray && (act === 'nap' || act === 'bed'); },
     get abed() { return !stray && act === 'bed'; },
-    /** Wohnt es beim Spieler? */
-    get mine() { return !!bed; },
+    host: null, // Haus eines Spielers, bei dem es wohnt; gesetzt von lodge() in main.js
+    /** Wohnt es bei einem selbst? */
+    get mine() { return !!this.host?.yours; },
     glad: false, // freut sich, dass man nach Hause kommt
-    /** Zieht beim Spieler ein: {spots, bed} aus lodge() in pets.js. null: zurück zur Familie. */
+    /** Zieht bei einem Spieler ein: {spots, bed} aus lodge() in pets.js. null: zurück zur Familie. */
     settle(home) { spots = home?.spots ?? own; bed = home?.bed ?? null; ways.clear(); },
     /** Stellt es an eine Stelle, an der es niemand kommen sieht. */
     appear(x, y) { if (stray) Object.assign(stray, { x, y, path: [], next: 0 }); this.x = x; this.y = y; },

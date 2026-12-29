@@ -75,7 +75,7 @@ export function connect(id, own, on) {
     /** Umgang mit einem Tier, siehe cleanPet. Vorher die eigene Stelle, wie bei act(). */
     pet(msg, x, y) { if (!inside) return; sentAt = 0; this.move(x, y); send({ t: 'tier', ...msg }); },
     /** Einziehen oder Umräumen. false: gerade keine Verbindung. */
-    home(n, items) { if (inside) send({ t: 'haus', n, items: pack(items) }); return inside; },
+    home(n, items, pet) { if (inside) send({ t: 'haus', n, items: pack(items), pet }); return inside; },
     /** false: gerade keine Verbindung. */
     say(text) { if (inside) send({ t: 'sag', text }); return inside; },
     look(look) { send({ t: 'look', look }); },

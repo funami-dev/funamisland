@@ -111,7 +111,7 @@ try { nest = cleanHome(JSON.parse(recall(HOME))); } catch { /* unlesbar: noch ke
 /** Das Haus, um das es hier geht: {n, items}. */
 const lair = () => (shared ? shared.nest : nest);
 const decor = decorator($('decor'), {
-  apply: (items) => { furnish(ownHouse(), items); lodge(items); }, hint: (text) => hint(text),
+  apply: (items) => { furnish(ownHouse(), items); lodge(); }, hint: (text) => hint(text),
   save: (items) => { lair().items = items.map((o) => ({ ...o })); if (shared) report(400); else remember(HOME, JSON.stringify(nest)); },
   done: () => { if (shared?.late) report(0); document.body.classList.remove('decor'); state.zoom = wide; resize(); follow(); canvas.focus(); },
 });
@@ -121,7 +121,7 @@ const ownHouse = () => world.find((o) => o.type === 'home' && o.yours);
 function furnish(house, items) {
   for (const o of bodies()) if (o.pose?.room === house.room) o.pose = null;
   house.room.arrange(items); map.refit(house);
-  house.items = items; house.stale = true;
+  house.items = items; house.stale = true; house.steps = null;
   if (g.room === house.room) fit(house);
   spots = places(world);
   if (!map.free(me.x, me.y)) hop(() => me.put(...map.nearest(me.x, me.y)));
@@ -135,9 +135,9 @@ function fit(house) {
   fitted = house; scene.refit(house.room); g.refit(scene, land);
 }
 /** Wer wohnt hier? name leer: niemand. */
-function inhabit(house, name, yours, items) {
+function inhabit(house, name, yours, items, pet = null) {
   if (house.owned !== name || house.yours !== yours) relit = true;
-  house.owned = name || null; house.yours = yours;
+  house.owned = name || null; house.yours = yours; house.pet = pet; house.items ??= [];
   if (JSON.stringify(house.items ?? []) !== JSON.stringify(items)) furnish(house, items);
 }
 /** Richtet das eigene Haus ein, wenn es auf dieser Insel steht. Auf gemeinsamen Inseln kommen die Häuser vom Server, siehe lived(). */
@@ -145,8 +145,8 @@ function settleIn() {
   decor.close();
   const list = vacant(), house = !shared && nest?.seed === state.seed ? list[nest.n % list.length] : null;
   for (const o of list) if (o !== house) inhabit(o, null, false, []);
-  if (house) inhabit(house, state.look.name || 'dir', true, nest.items);
-  lodge(house ? nest.items : []); missed = true;
+  if (house) inhabit(house, state.look.name || 'dir', true, nest.items, nest.pet?.seed === state.seed ? nest.pet.name : null);
+  lodge(); missed = true;
 }
 function moveIn(house) {
   const items = (lair() ?? nest)?.items ?? STARTER, n = vacant().indexOf(house);
@@ -160,10 +160,10 @@ function moveIn(house) {
 function report(ms) {
   const here = shared;
   clearTimeout(here.late);
-  here.late = setTimeout(() => { if (here.nest && here.net.home(here.nest.n, here.nest.items)) { here.late = null; here.sent++; } }, ms);
+  here.late = setTimeout(() => { if (here.nest && here.net.home(here.nest.n, here.nest.items, here.nest.pet)) { here.late = null; here.sent++; } }, ms);
 }
 /** Stand eines Hauses vom Server. */
-function lived({ n, name, items, mine: yours }) {
+function lived({ n, name, items, pet, mine: yours }) {
   const house = vacant()[n], asked = shared.wants === n;
   if (!house) return;
   if (asked) shared.wants = null;
@@ -172,9 +172,10 @@ function lived({ n, name, items, mine: yours }) {
       if (shared.sent > 0) shared.sent--;
       if (shared.sent > 0 || shared.late || decor.on) return;
     }
-    shared.nest = { n, items: unpack(items) };
+    if (shared.nest?.pet && !pet) hint(`${shared.nest.pet} wohnt inzwischen bei jemand anderem.`);
+    shared.nest = { n, items: unpack(items), pet: pet || undefined };
   } else if (shared.nest?.n === n) { if (decor.on) decor.close(); shared.nest = null; }
-  inhabit(house, cleanText(name), !!yours, unpack(items));
+  inhabit(house, cleanText(name), !!yours, unpack(items), pet || null); lodge();
   if (asked) hint(yours ? 'Willkommen zu Hause! Deine Mitspieler können dich hier besuchen.' : `Hier wohnt schon ${house.owned ?? 'jemand'}.`);
 }
 /** Alle Häuser, gleich nach dem Verbinden. */
@@ -195,29 +196,35 @@ function owner() {
 
 let missed = true, glad = 0; // war man weg? Bis wann freut es sich?
 const mine = () => beasts.find((v) => v.mine);
-/** Lässt das eigene Tier bei sich wohnen, solange ein Körbchen im Haus steht; sonst schläft es bei seiner Familie. */
-function lodge(items) {
-  const house = shared ? null : ownHouse(), basket = items.find((o) => o.k === 'basket'), was = mine();
-  const v = house && basket && nest?.pet?.seed === state.seed ? beasts.find((o) => o.who.first === nest.pet.name) : null;
-  if (was && was !== v) was.settle(null);
-  for (const o of vacant()) o.tenant = v && o === house ? v.who.first : null;
-  if (v) { const { room, door } = house, bed = room.world(basket.x, basket.y); v.lodge(house, [bed, ...map.find(bed, room.entry), door]); }
-  else if (was && decor.on) hint(`${was.who.first} schläft wieder bei Familie ${was.who.family}. Mit einem neuen Körbchen kommt ${was.who.woman ? 'sie' : 'er'} zurück.`);
+/** Wo wohnen welche Tiere? Bei einem Spieler nur, solange ein Körbchen in seinem Haus steht; sonst schlafen sie bei ihrer Familie. */
+function lodge() {
+  const was = mine();
+  for (const o of vacant()) o.tenant = null;
+  for (const v of beasts) {
+    const house = vacant().find((o) => o.owned && o.pet === v.who.first && o.items.some((q) => q.k === 'basket'));
+    if (!house) { if (v.host) { v.host = v.steps = null; v.settle(null); } continue; }
+    const { room, door, items } = house, basket = items.find((q) => q.k === 'basket');
+    house.tenant = v.who.first; v.host = house;
+    if (!house.steps) { const bed = room.world(basket.x, basket.y); house.steps = [bed, ...map.find(bed, room.entry), door]; }
+    if (v.steps !== house.steps) v.lodge(house, v.steps = house.steps);
+  }
+  if (was && !was.host && decor.on) hint(`${was.who.first} schläft wieder bei Familie ${was.who.family}. Mit einem neuen Körbchen kommt ${was.who.woman ? 'sie' : 'er'} zurück.`);
 }
 /** Ein Tier, das bei einem einziehen möchte. */
-const suitor = () => (shared || decor.on || !ownHouse() || mine() ? undefined : beasts.find((v) => v.follows && !v.fetches && apart(v, me) < 2.5 && bonds.level(state.seed, v) === 3));
+const suitor = () => (decor.on || !ownHouse() || mine() || (shared && !shared.inside) ? undefined : beasts.find((v) => v.follows && !v.host && leader(v) === me && !v.fetches && apart(v, me) < 2.5 && bonds.level(state.seed, v) === 3));
 function adopt(v) {
-  const house = ownHouse(), items = nest.items, it = { k: 'basket', x: 0, y: 0, r: 0, c: 0 };
+  const house = ownHouse(), home = lair(), { items } = home, it = { k: 'basket', x: 0, y: 0, r: 0, c: 0 };
   if (!items.some((o) => o.k === 'basket')) {
     const at = items.length < MOST && nearest(items, it, -0.5, SPACE.B);
     if (!at) { hint('In deinem Haus ist kein Platz für ein Körbchen. Räum erst etwas weg.'); return; }
     items.push(Object.assign(it, at));
   }
-  nest.pet = { seed: state.seed, name: v.who.first };
-  remember(HOME, JSON.stringify(nest));
-  furnish(house, items); lodge(items); missed = false;
+  home.pet = shared ? v.who.first : { seed: state.seed, name: v.who.first };
+  if (shared) report(0); else remember(HOME, JSON.stringify(nest));
+  house.pet = v.who.first; furnish(house, items); lodge(); missed = false;
   const now = performance.now();
   glad = now + 5000; v.keep(now, 20);
+  if (shared) withPet(v, 'mit');
   say(me, `Magst du bei mir wohnen, ${v.who.first}?`, true); respond(v, [v.type === 'dog' ? 'Wuff! Wuff!' : 'Miau!'], now);
   hint(`${v.who.first} wohnt jetzt bei dir. Das Körbchen steht schon im Haus.`);
 }
@@ -235,6 +242,7 @@ function petNote(now) {
   missed = false; glad = now + 5000;
   v.invite(now, 25);
   if (!g.sees(v) || apart(v, me) > 10) v.appear(...house.room.entry); // es hat drinnen an der Tür gewartet
+  if (shared) withPet(v, 'mit'); // die anderen sollen es auch sehen
   if (v.type === 'dog') audio?.cry('dog', house.door);
   respond(v, [v.type === 'dog' ? 'Wuff! Wuff!' : 'Miau!'], now);
 }
@@ -428,7 +436,7 @@ function greet(v) {
   if (animal) { if (v.type === 'dog') audio?.cry('dog', [v.x, v.y]); petIt(v, level, now); }
   respond(v, animal ? purr(v, turn) : reply(v, level, turn, state.look.name, mood()), now);
   bonds.greet(state.seed, v);
-  if (animal && level === 3 && !turn && !shared && !ownHouse()) hint(`${v.who.first} würde gern bei dir wohnen. Dafür brauchst du auf dieser Insel ein eigenes Haus.`);
+  if (animal && level === 3 && !turn && !v.host && !ownHouse()) hint(`${v.who.first} würde gern bei dir wohnen. Dafür brauchst du auf dieser Insel ein eigenes Haus.`);
 }
 /** Lässt einen Bewohner gleich etwas antworten, Satz für Satz. */
 function respond(v, texts, now) {

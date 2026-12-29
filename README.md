@@ -282,7 +282,7 @@ dort ist Platz für einen. Stehen in mehreren Häusern Möbel, kommt der Raum er
 Ein Hund oder eine Katze, die einen sehr gern hat, kann einziehen (Knopf „… aufnehmen“, `adopt` in `main.js`). Das Tier bleibt dasselbe, nur seine
 Lieblingsplätze liegen dann um das eigene Haus, und nachts schläft es im Körbchen (`lodge` in `src/pets.js`, `settle` in `src/objects/pet.js`).
 Kommt man heim, läuft es einem entgegen (`petNote`). Es wohnt nur da, solange ein Körbchen im Haus steht. Gemerkt werden Insel und Name im selben
-Eintrag wie das Haus. Zieht man auf eine andere Insel, bleibt es zurück und wartet dort.
+Eintrag wie das Haus, auf gemeinsamen Inseln beim Haus auf dem Server: Dort sehen es alle, und jedes Tier wohnt nur bei einem. Zieht man auf eine andere Insel, bleibt es zurück und wartet dort.
 
 ## Bäckerei
 

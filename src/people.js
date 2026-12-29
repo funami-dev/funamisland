@@ -66,7 +66,8 @@ export function aboutPerson(v, towns, bond) {
 
 /** Karteikarte eines Gebäudes. */
 export function aboutHouse(o, people, town) {
-  if (o.type === 'home') return { title: o.owned ? `Haus von ${o.owned}` : 'Leeres Haus', sub: town ?? '', lines: o.owned && !o.yours ? ['Hier wohnt ein Mitspieler'] : o.owned ? ['Dein Zuhause', ...(o.tenant ? [`${o.tenant} wohnt auch hier`] : [])] : ['Zu haben'] };
+  const tenant = o.tenant ? [`${o.tenant} wohnt auch hier`] : [];
+  if (o.type === 'home') return { title: o.owned ? `Haus von ${o.owned}` : 'Leeres Haus', sub: town ?? '', lines: o.owned && !o.yours ? ['Hier wohnt ein Mitspieler', ...tenant] : o.owned ? ['Dein Zuhause', ...tenant] : ['Zu haben'] };
   const own = people.filter((p) => p.who.house === o), inside = people.filter((p) => p.place.of === o && !p.busy && !p.ride), guests = inside.filter((p) => !own.includes(p)).length;
   const title = o.type === 'house' && own.length ? `${o.farm ? 'Hof' : 'Haus'} der Familie ${own[0].who.family}` : HOUSES[o.type]?.[0] ?? 'Gebäude';
   const lines = own.map((p) => `${o.type === 'house' ? p.who.first : full(p.who)}, ${p.who.job}`);

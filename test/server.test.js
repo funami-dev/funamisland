@@ -96,13 +96,13 @@ test('Häuser: einziehen, umräumen, umziehen, wiederkommen', { skip }, async ()
   const a = await join(start, undefined, own, A), b = await join(start, undefined, own, B), last = (p) => p.of('haus').at(-1), told = (p, k) => until(() => p.of('haus').length >= k, 'Haus');
   a.send({ t: 'haus', n: 2, items: [bed, ['quatsch', 0, 0, 0, 0], bed] });
   await told(a, 1); await told(b, 1);
-  assert.deepEqual(last(a), { t: 'haus', n: 2, name: LOOK.name || 'Unbekannt', items: [bed], mine: true });
+  assert.deepEqual(last(a), { t: 'haus', n: 2, name: LOOK.name || 'Unbekannt', items: [bed], pet: '', mine: true });
   assert.equal(last(b).mine, false);
   b.send({ t: 'haus', n: 2, items: [] }); await told(b, 2); // besetzt: Nur er selbst erfährt den wahren Stand
   assert.deepEqual(last(b).items, [bed]); assert.equal(a.of('haus').length, 1);
   b.send({ t: 'haus', n: 9, items: [] }); b.send({ t: 'haus', n: 0, items: pack(full) }); await told(a, 2);
   assert.deepEqual(unpack(last(a).items), full, 'volles Haus kam nicht an');
-  a.send({ t: 'haus', n: 1, items: [bed] }); await told(b, 5); // Umzug: das alte wird frei
+  a.send({ t: 'haus', n: 1, items: [bed], pet: 'Minka' }); await told(b, 5); // Umzug: das alte wird frei
   assert.deepEqual(b.of('haus').slice(-2).map((h) => [h.n, !!h.name]), [[2, false], [1, true]]);
   a.send({ t: 'look', look: { ...LOOK, name: 'Neuer' } }); await told(b, 6);
   assert.equal(last(b).name, 'Neuer');
@@ -110,6 +110,7 @@ test('Häuser: einziehen, umräumen, umziehen, wiederkommen', { skip }, async ()
   c.send({ t: 'haus', n: 3, items: [bed] }); a.ws.close(); b.ws.close(); await wait(200);
   const again = await join(start, undefined, own, A), { homes } = again.of('da')[0];
   assert.deepEqual(homes.map((h) => [h.n, h.name === 'Neuer', h.mine]), [[0, false, false], [1, true, true]]);
+  assert.equal(homes[1].pet, 'Minka');
   assert.ok(!JSON.stringify([a.log, b.log, c.log, again.log]).match(/a{32}|b{32}/), 'fremde Kennung verraten');
   again.ws.close(); c.ws.close();
 });

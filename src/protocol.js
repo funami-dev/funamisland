@@ -9,7 +9,7 @@
 //                   sag   {id, text}                   jemand in der Nähe sagt etwas, auch man selbst: erst dann erscheint die Sprechblase
 //                   hat   {id, h}                      jemand hat etwas in der Hand (siehe HELD)
 //                   tier  {id, n, m, ...}              jemand beschäftigt sich mit einem Tier (siehe cleanPet); geht auch an den Absender, damit alle dieselbe Reihenfolge sehen
-//                   haus  {n, name, items, mine}      wer im leeren Haus Nummer n wohnt und wie es eingerichtet ist (pack in home.js); name leer: wieder frei; mine: es ist das eigene. Wer nicht einziehen darf, bekommt so den wahren Stand
+//                   haus  {n, name, items, pet, mine} wer im leeren Haus Nummer n wohnt und wie es eingerichtet ist (pack in home.js), pet: Name des Tiers dort; name leer: wieder frei; mine: es ist das eigene. Wer nicht einziehen darf, bekommt so den wahren Stand
 //                   weg   {id}                         jemand geht
 //                   halt  {x, y}                       Schritt abgelehnt, zurück an diese Stelle
 // Spiel -> Server   rein  {key, own, look, x, y, act}  Figur betritt die Insel, key ist geheim und je Seite neu, own ist geheim und bleibt im Browser: damit gehört einem ein Haus; act nur, wenn sie nach einem Funkloch noch auf der Fähre sitzt
@@ -18,7 +18,7 @@
 //                   sag   {text}
 //                   hat   {h}
 //                   tier  {n, m, x, y, r, an}
-//                   haus  {n, items}                in Haus n einziehen oder umziehen, oder das eigene umräumen
+//                   haus  {n, items, pet}           in Haus n einziehen oder umziehen, das eigene umräumen oder ein Tier aufnehmen
 //                   look  {look}
 
 import { FLEET, SEATS } from './ferry.js';

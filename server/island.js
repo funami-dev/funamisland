@@ -98,7 +98,7 @@ export class Island extends DurableObject {
       const pet = cleanPet(msg, p.x, p.y);
       if (pet && (pet.m === 'weg' || p.act?.f === undefined)) this.petting(ws, p, pet);
     } else if (msg.t === 'haus' && p.own) {
-      const changed = claim(this.homes, { own: p.own, name: p.look.name || 'Unbekannt', n: msg.n, items: unpack(msg.items) }, now);
+      const changed = claim(this.homes, { own: p.own, name: p.look.name || 'Unbekannt', n: msg.n, items: unpack(msg.items), pet: msg.pet }, now);
       if (changed.length) this.settled(changed);
       else if (msg.n >= 0 && msg.n < HOMES) this.send(ws, this.homeAt(msg.n, p.own)); // dort wohnt schon jemand
     } else if (msg.t === 'look') {
@@ -146,7 +146,7 @@ export class Island extends DurableObject {
     for (const n of list) for (const [ws, q] of this.players()) this.send(ws, this.homeAt(n, q.own));
   }
   /** Stand eines Hauses, wie ihn der Spieler mit der Kennung own sehen darf: Fremde Kennungen bleiben geheim. */
-  homeAt(n, own) { const h = this.homes[n]; return { t: 'haus', n, name: h?.name ?? '', items: pack(h?.items ?? []), mine: !!h && h.own === own }; }
+  homeAt(n, own) { const h = this.homes[n]; return { t: 'haus', n, name: h?.name ?? '', items: pack(h?.items ?? []), pet: h?.pet ?? '', mine: !!h && h.own === own }; }
 
   webSocketClose(ws) { this.leave(ws); }
   webSocketError(ws) { this.leave(ws); }

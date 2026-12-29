@@ -5,6 +5,7 @@ import { far, furnished, island, seeds } from './hilfe.js';
 import { AWAY_DAYS, claim, HOMES, pack, unpack, vacate, cleanHome, cleanItems, fits, MOST, nearest, snap, SPACE, STARTER } from '../src/home.js';
 import { COLORS, FURNITURE, KINDS } from '../src/objects/furniture.js';
 import { places } from '../src/objects/rest.js';
+import { walkable } from '../src/walk.js';
 import { generate } from '../src/world.js';
 import { Scene } from '../src/scene.js';
 
@@ -68,12 +69,12 @@ for (const seed of seeds(3)) test(`Insel ${seed}: ein Tier zieht ein`, () => {
   const bed = house.room.world(it.x, it.y), steps = [bed, ...map.find(bed, house.room.entry), house.door];
   for (const v of [beasts.find((o) => o.type === 'dog'), beasts.find((o) => o.type === 'cat'), beasts.at(-1)]) {
     const run = (check) => { let last = null, nights = 0, out = 0, stuck = 0; for (let i = 0; i < 48 * 160; i++) { const t = 30 + i / 160; v.update({ time: t * 20, hour: t % 24, day: Math.floor(t / 24), sail: t }); if (last) assert.ok(far(last, [v.x, v.y]) < 0.35, 'springt'); last = [v.x, v.y]; if (v.abed) { nights++; assert.ok(far(last, bed) < 1e-6 && v.asleep && v.spot, 'liegt daneben'); } if (check) { assert.ok(v.spot, 'verschwunden'); out++; if (!map.free(v.x, v.y)) stuck++; } } return { nights, out, stuck }; };
-    v.lodge(house, steps);
+    v.host = Object.assign(house, { yours: true }); v.lodge(house, steps);
     const { nights, out, stuck } = run(true);
     assert.ok(nights > 160 * 3, `schläft nur ${nights} Schritte im Körbchen`);
     assert.ok(stuck < out * 0.03, `${stuck} von ${out} in einem Hindernis`);
     assert.ok(v.mine);
-    v.settle(null);
+    v.host = null; v.settle(null);
     assert.ok(!v.mine && run(false).nights === 0);
   }
   house.room.arrange([]); map.refit(house);
@@ -104,4 +105,27 @@ test('Umräumen verschiebt die Nummern anderer Plätze nicht', () => {
   assert.equal(new Set(now.map((p) => p.no)).size, now.length);
   assert.deepEqual(now.filter((p) => p.no >= 1000).map((p) => p.no), [1100, 1101]);
   list[2].room.arrange([]); map.refit(list[2]);
+});
+test('Ein Tier wohnt nur in einem Haus', () => {
+  const homes = Array(HOMES).fill(null), basket = [{ k: 'basket', x: 0, y: -2, r: 0, c: 0 }], go = (own, n, pet, items = basket) => { claim(homes, { own, name: own, n, items, pet }, 0); return homes[n].pet; };
+  assert.equal(go('a', 0, 'Minka'), 'Minka');
+  assert.equal(go('a', 0), 'Minka', 'beim Umräumen vergessen');
+  assert.equal(go('b', 1, 'Minka'), null);
+  assert.equal(go('a', 2), 'Minka', 'zieht nicht mit um');
+  assert.equal(go('a', 2, undefined, []), 'Minka'); assert.equal(go('b', 1, 'Minka'), 'Minka'); // ohne Körbchen ist es wieder frei
+  assert.equal(go('a', 2), null);
+  for (const pet of [5, {}, '', 'x'.repeat(40)]) assert.equal(go('c', 3, pet), null);
+});
+test('Mitspieler sehen ein aufgenommenes Tier am selben Ort', () => {
+  const seen = [0, 1].map((late) => {
+    const w = generate(4242), map = walkable(w.objects, w.land, w.gate), v = w.objects.find((o) => o.kind === 'pet'), house = w.objects.filter((o) => o.type === 'home')[1], out = [];
+    const items = [...STARTER, { k: 'basket', x: -0.5, y: -3.05, r: 0, c: 0 }];
+    if (late) for (let t = 30; t < 40; t += 0.05) v.update({ time: t * 20, hour: t % 24, day: Math.floor(t / 24), sail: t }); // war vorher schon da
+    house.room.arrange(items); map.refit(house);
+    const bed = house.room.world(-0.5, -3.05); v.lodge(house, [bed, ...map.find(bed, house.room.entry), house.door]);
+    for (let t = 41; t < 80; t += 0.21) { v.update({ time: t * 20, hour: t % 24, day: Math.floor(t / 24), sail: t }); out.push([v.x, v.y, v.abed]); }
+    return out;
+  });
+  assert.deepEqual(seen[0], seen[1]);
+  assert.ok(seen[0].some((p) => p[2]));
 });

@@ -58,7 +58,7 @@ export function cleanHome(o) {
   return { seed: o.seed, n: o.n, items: cleanItems(o.items), ...(tame && { pet: { seed: pet.seed, name: pet.name } }) };
 }
 
-// --- Häuser auf gemeinsamen Inseln. Der Server führt die Liste, je Haus {own, name, items, seen} oder null -----------
+// --- Häuser auf gemeinsamen Inseln. Der Server führt die Liste, je Haus {own, name, items, pet, seen} oder null; pet ist der Name des Tiers, das im Körbchen schläft -----------
 
 export const HOMES = 4; // so viele leere Häuser hat jede Insel
 export const AWAY_DAYS = 30; // so lange bleibt ein Haus stehen, ohne dass sein Besitzer vorbeikommt
@@ -74,11 +74,14 @@ export function vacate(homes, here, now) {
   for (const n of free) homes[n] = null;
   return free;
 }
-/** Zieht in Haus n ein, zieht dorthin um oder räumt es um. Liefert die geänderten Nummern, leer wenn dort schon jemand wohnt. */
-export function claim(homes, { own, name, n, items }, now) {
+const basket = (items) => items.some((o) => o.k === 'basket');
+/** Zieht in Haus n ein, zieht dorthin um oder räumt es um. Liefert die geänderten Nummern, leer wenn dort schon jemand wohnt.
+ * pet: Name eines Tiers, sonst bleibt es beim bisherigen. Wohnt es schon anderswo, bekommt man es nicht. */
+export function claim(homes, { own, name, n, items, pet }, now) {
   if (!Number.isInteger(n) || n < 0 || n >= HOMES || (homes[n] && homes[n].own !== own)) return [];
   const old = homes.findIndex((h) => h?.own === own);
-  homes[n] = { own, name, items, seen: now };
+  const tame = typeof pet === 'string' && pet && pet.length < 20 ? pet : homes[old]?.pet ?? null, taken = basket(items) && homes.some((h) => h && h.own !== own && h.pet === tame && basket(h.items));
+  homes[n] = { own, name, items, pet: taken ? null : tame, seen: now };
   if (old < 0 || old === n) return [n];
   homes[old] = null;
   return [old, n];
