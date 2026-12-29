@@ -2,6 +2,9 @@
 import { generate } from '../src/world.js';
 import { cleanLook } from '../src/look.js';
 import { walkable } from '../src/walk.js';
+import { MOST, nearest } from '../src/home.js';
+import { rng } from '../src/noise.js';
+import { COLORS, KINDS } from '../src/objects/furniture.js';
 
 const COUNT = Number(process.env.INSELN) || 0;
 /** Startwerte: die ersten hatten früher Fehler (abgeschnittene Fischerhütte, zu enger Hafen, keine Fähre). INSELN=40 npm test nimmt 40 weitere dazu. */
@@ -15,3 +18,14 @@ export function island(seed) {
 export const of = (objects, ...kinds) => objects.filter((o) => kinds.includes(o.kind));
 export const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const LOOK = cleanLook({ name: 'Test' });
+
+/** Zufällig, aber gültig eingerichtet. */
+export function furnished(seed) {
+  const r = rng(seed), items = [];
+  for (let i = 0; i < 40 && items.length < MOST; i++) {
+    const it = { k: KINDS[Math.floor(r() * KINDS.length)], x: 0, y: 0, r: Math.floor(r() * 4), c: Math.floor(r() * COLORS.length) }, at = nearest(items, it, r() * 4 - 2, -r() * 3);
+    if (at) items.push({ ...it, ...at });
+  }
+  return items;
+}
+

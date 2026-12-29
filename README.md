@@ -266,14 +266,18 @@ keinen Raum.
 
 In jedem Dorf stehen zwei leere Häuser (`type: 'home'`, Schild und gelber Punkt auf der Karte). Beim Alleinspielen kann man in eines einziehen
 und es einrichten. Man hat ein Haus für alle Inseln, wer umzieht, nimmt die Möbel mit. Gemerkt wird es im Browser (`funamisland.haus`).
-Auf gemeinsamen Inseln sind alle leer, denn der Server kennt sie nur so.
+
+Auf gemeinsamen Inseln merkt sich der Server die Häuser (`homes` in `server/island.js`, Regeln `claim` und `vacate` in `src/home.js`). Jeder kann
+eines haben, alle sehen die Einrichtung, umräumen darf nur der Besitzer. Er weist sich mit einer geheimen Kennung aus, die im Browser liegt
+(`funamisland.kennung`) und die andere nie zu sehen bekommen. Wer 30 Tage nicht da war (`AWAY_DAYS`), dessen Haus wird frei, sobald wieder jemand die
+Insel betritt. Die Lauffläche des Servers kennt die Möbel nicht, er lässt also auch Schritte durch einen Tisch zu.
 
 - `src/objects/furniture.js`: der Katalog. Ein neues Möbel ist ein Eintrag mit Stellfläche, Höhe und `draw`, mehr braucht es nicht. Farben nur ans Ende setzen.
 - `src/home.js`: wo etwas hinpasst, Raster, Prüfen von Gespeichertem. Ohne Bild, deshalb gut zu testen.
 - `src/decor.js`: Leiste, Ziehen, Tasten (Pfeile, R drehen, C Farbe, N nächstes, Entf, Esc).
 
 Nach jeder Änderung bauen `room.arrange`, `map.refit`, `scene.refit` und `gpu.refit` nur diesen Raum neu. Er liegt dafür am Ende der Puffer,
-es kann also nur ein veränderlicher Raum zugleich da sein.
+dort ist Platz für einen. Stehen in mehreren Häusern Möbel, kommt der Raum erst beim Betreten dorthin (`fit` in `main.js`).
 
 Ein Hund oder eine Katze, die einen sehr gern hat, kann einziehen (Knopf „… aufnehmen“, `adopt` in `main.js`). Das Tier bleibt dasselbe, nur seine
 Lieblingsplätze liegen dann um das eigene Haus, und nachts schläft es im Körbchen (`lodge` in `src/pets.js`, `settle` in `src/objects/pet.js`).

@@ -2,21 +2,23 @@
 // Alle Nachrichten sind JSON mit dem Feld t. Positionen sind Kacheln, auf Hundertstel gerundet.
 //
 // Server -> Spiel   insel {seed, epoch, now, sum, world}  gleich nach dem Verbinden
-//                   da    {id, x, y, others}           man ist auf der Insel, others: [{id, look, x, y, act, h, tier}]
+//                   da    {id, x, y, others, homes}    man ist auf der Insel, others: [{id, look, x, y, act, h, tier}], homes: alle bewohnten Häuser wie bei haus
 //                   neu   {id, look, x, y, act, h, tier}  jemand kommt dazu oder ändert sein Aussehen
 //                   geh   {id, x, y}                   jemand ist gelaufen
 //                   tut   {id, act}                    jemand setzt sich, legt sich hin, angelt, fährt Fähre (act siehe cleanAct) oder steht auf (null)
 //                   sag   {id, text}                   jemand in der Nähe sagt etwas, auch man selbst: erst dann erscheint die Sprechblase
 //                   hat   {id, h}                      jemand hat etwas in der Hand (siehe HELD)
 //                   tier  {id, n, m, ...}              jemand beschäftigt sich mit einem Tier (siehe cleanPet); geht auch an den Absender, damit alle dieselbe Reihenfolge sehen
+//                   haus  {n, name, items, mine}      wer im leeren Haus Nummer n wohnt und wie es eingerichtet ist (pack in home.js); name leer: wieder frei; mine: es ist das eigene. Wer nicht einziehen darf, bekommt so den wahren Stand
 //                   weg   {id}                         jemand geht
 //                   halt  {x, y}                       Schritt abgelehnt, zurück an diese Stelle
-// Spiel -> Server   rein  {key, look, x, y, act}       Figur betritt die Insel, key ist geheim und je Seite neu; act nur, wenn sie nach einem Funkloch noch auf der Fähre sitzt
+// Spiel -> Server   rein  {key, own, look, x, y, act}  Figur betritt die Insel, key ist geheim und je Seite neu, own ist geheim und bleibt im Browser: damit gehört einem ein Haus; act nur, wenn sie nach einem Funkloch noch auf der Fähre sitzt
 //                   geh   {x, y}                       höchstens alle SEND_MS; von der Fähre aus: aussteigen
 //                   tut   {act}
 //                   sag   {text}
 //                   hat   {h}
 //                   tier  {n, m, x, y, r, an}
+//                   haus  {n, items}                in Haus n einziehen oder umziehen, oder das eigene umräumen
 //                   look  {look}
 
 import { FLEET, SEATS } from './ferry.js';

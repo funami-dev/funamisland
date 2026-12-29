@@ -26,7 +26,7 @@ import { builder } from './builder.js';
 import { minimap } from './minimap.js';
 import { connect, createIsland } from './net.js';
 import { party } from './party.js';
-import { cleanHome, MOST, nearest, SPACE, STARTER } from './home.js';
+import { cleanHome, MOST, nearest, OWNER, SPACE, STARTER, unpack } from './home.js';
 import { decorator } from './decor.js';
 import { buy, cleanPurse, eat, GOODS, holds, hurdle, refill, serve } from './bakery.js';
 import { sound } from './sound.js';
@@ -42,7 +42,7 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel';
+const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
@@ -93,7 +93,7 @@ function build(seed, keep = true) {
   spots = places(made.objects);
   world = [...made.objects, me];
   folk = made.objects.filter((o) => o.kind === 'villager'); beasts = made.objects.filter((o) => o.kind === 'pet'); stroke = visit = null; toys.clear();
-  ferries = world.filter((o) => o.type === 'ferry'); boarding = null;
+  ferries = world.filter((o) => o.type === 'ferry'); boarding = fitted = null;
   line = made.ferry && { ...made.ferry, ...timetable(made.ferry) };
   sailOn();
   scene = new Scene(made.fields);
@@ -104,39 +104,91 @@ function build(seed, keep = true) {
   if (keep) remember(STORE, seed);
 }
 
-// --- Das eigene Haus: nur beim Alleinspielen, eines für alle Inseln, gemerkt im Browser --------
+// --- Häuser: Allein hat man eines für alle Inseln, gemerkt im Browser. Auf gemeinsamen Inseln merkt sie sich der Server ---
 
-let nest = null, wide = 0; // {seed, n, items}; Zoomstufe vor dem Einrichten
+let nest = null, wide = 0, fitted = null; // {seed, n, items}; Zoomstufe vor dem Einrichten; Haus, dessen Einrichtung gerade in den Puffern liegt
 try { nest = cleanHome(JSON.parse(recall(HOME))); } catch { /* unlesbar: noch kein Haus */ }
+/** Das Haus, um das es hier geht: {n, items}. */
+const lair = () => (shared ? shared.nest : nest);
 const decor = decorator($('decor'), {
   apply: (items) => { furnish(ownHouse(), items); lodge(items); }, hint: (text) => hint(text),
-  save: (items) => { nest.items = items.map((o) => ({ ...o })); remember(HOME, JSON.stringify(nest)); },
-  done: () => { document.body.classList.remove('decor'); state.zoom = wide; resize(); follow(); canvas.focus(); },
+  save: (items) => { lair().items = items.map((o) => ({ ...o })); if (shared) report(400); else remember(HOME, JSON.stringify(nest)); },
+  done: () => { if (shared?.late) report(0); document.body.classList.remove('decor'); state.zoom = wide; resize(); follow(); canvas.focus(); },
 });
 const vacant = () => world.filter((o) => o.type === 'home');
-const ownHouse = () => world.find((o) => o.type === 'home' && o.owned);
+const ownHouse = () => world.find((o) => o.type === 'home' && o.yours);
 /** Stellt Möbel in ein leeres Haus und misst es neu aus. */
 function furnish(house, items) {
-  if (me.pose?.room === house.room) me.pose = null;
+  for (const o of bodies()) if (o.pose?.room === house.room) o.pose = null;
   house.room.arrange(items); map.refit(house);
-  if (house.owned) { scene.refit(house.room); g.refit(scene, land); } else { house.room.inner = house.room.bare; g.staleShade = true; }
+  house.items = items; house.stale = true;
+  if (g.room === house.room) fit(house);
   spots = places(world);
   if (!map.free(me.x, me.y)) hop(() => me.put(...map.nearest(me.x, me.y)));
 }
-/** Richtet das eigene Haus ein, wenn es auf dieser Insel steht. */
+/** Bringt die Einrichtung auf die Grafikkarte. Dort ist nur Platz für einen Raum, deshalb erst beim Betreten. */
+function fit(house) {
+  if (!house.stale) return;
+  if (fitted && fitted !== house) fitted.stale = true;
+  house.stale = false;
+  if (!house.items.length) { house.room.inner = house.room.bare; g.staleShade = true; return; }
+  fitted = house; scene.refit(house.room); g.refit(scene, land);
+}
+/** Wer wohnt hier? name leer: niemand. */
+function inhabit(house, name, yours, items) {
+  if (house.owned !== name || house.yours !== yours) relit = true;
+  house.owned = name || null; house.yours = yours;
+  if (JSON.stringify(house.items ?? []) !== JSON.stringify(items)) furnish(house, items);
+}
+/** Richtet das eigene Haus ein, wenn es auf dieser Insel steht. Auf gemeinsamen Inseln kommen die Häuser vom Server, siehe lived(). */
 function settleIn() {
   decor.close();
   const list = vacant(), house = !shared && nest?.seed === state.seed ? list[nest.n % list.length] : null;
-  for (const o of list) if (o.owned && o !== house) { o.owned = null; furnish(o, []); }
-  if (house) { house.owned = state.look.name || 'dir'; furnish(house, nest.items); }
+  for (const o of list) if (o !== house) inhabit(o, null, false, []);
+  if (house) inhabit(house, state.look.name || 'dir', true, nest.items);
   lodge(house ? nest.items : []); missed = true;
-  relit = true;
 }
 function moveIn(house) {
-  nest = { seed: state.seed, n: vacant().indexOf(house), items: nest?.items ?? STARTER.map((o) => ({ ...o })), ...(nest?.pet && { pet: nest.pet }) };
+  const items = (lair() ?? nest)?.items ?? STARTER, n = vacant().indexOf(house);
+  if (shared) { if (shared.net.home(n, items)) shared.wants = n; else hint('Gerade keine Verbindung.'); return; }
+  nest = { seed: state.seed, n, items: items.map((o) => ({ ...o })), ...(nest?.pet && { pet: nest.pet }) };
   remember(HOME, JSON.stringify(nest));
   settleIn();
   hint(nest.pet && nest.pet.seed !== state.seed ? `Willkommen zu Hause! ${nest.pet.name} ist auf der alten Insel geblieben.` : 'Willkommen zu Hause!');
+}
+/** Meldet die eigene Einrichtung, gesammelt nach einer kurzen Pause. Ohne Verbindung holt das da() nach. */
+function report(ms) {
+  const here = shared;
+  clearTimeout(here.late);
+  here.late = setTimeout(() => { if (here.nest && here.net.home(here.nest.n, here.nest.items)) { here.late = null; here.sent++; } }, ms);
+}
+/** Stand eines Hauses vom Server. */
+function lived({ n, name, items, mine: yours }) {
+  const house = vacant()[n], asked = shared.wants === n;
+  if (!house) return;
+  if (asked) shared.wants = null;
+  if (yours) {
+    if (shared.nest?.n === n) { // Antwort auf eigenes Umräumen: hier ist es schon so oder gar neuer
+      if (shared.sent > 0) shared.sent--;
+      if (shared.sent > 0 || shared.late || decor.on) return;
+    }
+    shared.nest = { n, items: unpack(items) };
+  } else if (shared.nest?.n === n) { if (decor.on) decor.close(); shared.nest = null; }
+  inhabit(house, cleanText(name), !!yours, unpack(items));
+  if (asked) hint(yours ? 'Willkommen zu Hause! Deine Mitspieler können dich hier besuchen.' : `Hier wohnt schon ${house.owned ?? 'jemand'}.`);
+}
+/** Alle Häuser, gleich nach dem Verbinden. */
+function neighbourhood(homes = []) {
+  const { late } = shared;
+  shared.sent = 0; shared.wants = null;
+  vacant().forEach((o, n) => { const h = homes.find((q) => q.n === n) ?? { n, name: '', items: [], mine: false }; if (!(late && h.mine)) lived(h); });
+  if (late) report(0);
+}
+/** Geheime Kennung dieses Browsers: Damit gehört einem das Haus auch beim nächsten Besuch. */
+function owner() {
+  let key = recall(OWN);
+  if (!OWNER.test(key ?? '')) { key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''); remember(OWN, key); }
+  return key;
 }
 
 // --- Das eigene Tier: schläft im Körbchen und begrüßt einen ------------------------------------
@@ -188,7 +240,7 @@ function petNote(now) {
 }
 /** Knopf unten links, sobald man in einem leeren oder im eigenen Haus steht. */
 function homeNote(here) {
-  const house = here?.owner.type === 'home' && !shared && !decor.on ? here.owner : null, word = !house ? '' : house.owned ? 'Einrichten' : nest ? 'Hierher umziehen' : 'Hier einziehen';
+  const house = here?.owner.type === 'home' && !decor.on && (!here.owner.owned || here.owner.yours) && (!shared || shared.inside) ? here.owner : null, word = !house ? '' : house.yours ? 'Einrichten' : lair() ? 'Hierher umziehen' : 'Hier einziehen';
   $('home').hidden = !house;
   if (house && $('home').textContent !== word) $('home').textContent = word;
   if (decor.on && here?.owner !== ownHouse()) decor.close();
@@ -197,9 +249,9 @@ function homeNote(here) {
 $('home').onclick = () => {
   const house = map.roomAt(me.x, me.y)?.owner;
   if (house?.type !== 'home') return;
-  if (!house.owned) { moveIn(house); return; }
+  if (!house.yours) { if (!house.owned) moveIn(house); return; }
   showBox(null); held.clear(); me.walkTo([me.x, me.y]);
-  document.body.classList.add('decor'); decor.open(house.room, nest.items);
+  document.body.classList.add('decor'); decor.open(house.room, lair().items);
   wide = state.zoom; state.follow = false; moveTo(house.x, house.y); state.zoom = 99; resize(); // der Raum füllt das Bild
 };
 $('homeward').onclick = () => {
@@ -557,9 +609,8 @@ function draw(now) {
   if (g.angle !== angle * Math.PI / 2) g.setAngle(angle * Math.PI / 2);
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
-  if (fresh) { here?.clear(); g.enter(here); }
+  if (fresh) { here?.clear(); if (here?.owner.type === 'home') fit(here.owner); g.enter(here); }
   homeNote(here); petNote(now);
-  if (fresh && shared && here?.owner.type === 'home') hint('Einziehen kannst du bisher nur, wenn du allein spielst.');
   const { feast, now: party } = feastAt(env), town = townAt(land.towns, me.x, me.y)?.name;
   const where = ferryNote() ?? here?.name ?? (town && party ? `${town}: ${feast.title}` : town) ?? '';
   const news = `Heute ${feast.title}, ${Math.floor(feast.from)}${feast.from % 1 ? ':30' : ''} Uhr`;
@@ -700,7 +751,7 @@ function loop(now) {
   if (!me.ride) shared?.net.move(me.x, me.y);
   if ((me.ride ?? me.pose) !== told) {
     told = me.ride ?? me.pose;
-    shared?.net.act(told && (told.ferry ? aboard() : told.act === 'fish' ? { x: told.x, y: told.y } : { s: spots.indexOf(told) }), ...(me.ride?.shore ?? [me.x, me.y]));
+    shared?.net.act(told && (told.ferry ? aboard() : told.act === 'fish' ? { x: told.x, y: told.y } : { s: told.no }), ...(me.ride?.shore ?? [me.x, me.y]));
     if (told?.act === 'fish') audio?.plop([told.x, told.y]);
   }
   const tug = told?.act === 'fish' && !!bite(told, time).tug;
@@ -737,7 +788,7 @@ function welcome(msg) {
   document.body.classList.add('shared');
   Object.assign(state, { weather: 'auto', season: 'auto', wind: calm.matches ? 0 : 0.6, running: true });
   const arrived = !me;
-  if (!arrived) settleIn(); // hier gibt es das eigene Haus noch nicht
+  if (!arrived) settleIn(); // erst alle leeren, dann schickt der Server, wer hier wohnt
   if (arrived || state.seed !== msg.seed) {
     state.me = null; build(msg.seed, false);
     me.put(...map.nearest(me.x + Math.random() * 3 - 1.5, me.y + Math.random() * 3 - 1.5)); // nicht alle auf denselben Fleck
@@ -754,7 +805,7 @@ function perform(o, act) {
   act = cleanAct(act, x, y);
   if (act?.f !== undefined && ferries[act.f]) { o.pose = null; o.board(ferries[act.f], act.p); return; }
   if (o.ride) o.put(x, y);
-  const spot = !act ? null : act.s === undefined ? cast(land, map, x, y, act.x, act.y) : spots[act.s] ?? null;
+  const spot = !act ? null : act.s === undefined ? cast(land, map, x, y, act.x, act.y) : spots.find((s) => s.no === act.s) ?? null;
   o.pose = spot && Math.hypot(spot.x - x, spot.y - y) < 5 ? spot : null;
 }
 function arrive({ id, look, x, y, act, h }) {
@@ -784,10 +835,10 @@ function again() {
 }
 function join(id) {
   note('Verbinde ...');
-  shared = { epoch: 0, offset: 0, inside: false, ready: false };
-  shared.net = connect(id, {
+  shared = { epoch: 0, offset: 0, inside: false, ready: false, nest: null, sent: 0 }; // nest: eigenes Haus {n, items}, sent: noch nicht bestätigtes Umräumen
+  shared.net = connect(id, owner(), {
     insel: welcome,
-    da(msg) { [...guests.keys()].forEach(depart); msg.others.forEach(arrive); shared.inside = true; shared.id = me.id = msg.id; for (const o of msg.others) animal(o); again(); told = me.ride; note(''); roster(); },
+    da(msg) { [...guests.keys()].forEach(depart); neighbourhood(msg.homes); msg.others.forEach(arrive); shared.inside = true; shared.id = me.id = msg.id; for (const o of msg.others) animal(o); again(); told = me.ride; note(''); roster(); },
     neu(msg) { const fresh = !guests.has(msg.id); arrive(msg); if (fresh) animal(msg); roster(); },
     hat({ id, h }) { const o = guests.get(id); if (o) o.h = cleanHeld(h); },
     tier(msg) { const o = msg.id === shared.id ? me : guests.get(msg.id); if (o) petEvent(o, msg); },
@@ -800,6 +851,7 @@ function join(id) {
       say(o, text);
       if (o !== me) audio?.chirp([o.x, o.y]);
     },
+    haus: lived,
     weg({ id }) { depart(id); roster(); },
     halt({ x, y }) { me.put(x, y); shared.net.settled(x, y); },
     lost() { shared.inside = false; note('Verbindung weg, neuer Versuch läuft ...'); },
@@ -1005,7 +1057,7 @@ function seatAt(px, py) {
     if (s.room !== here || Math.abs(s.x - state.x) + Math.abs(s.y - state.y) > 60) continue;
     g.project(s.x, s.y, map.height(s.x, s.y) + s.z + 0.12);
     const d = Math.hypot(g.px - px, g.py - py);
-    if (d >= least || (s !== me.pose && [...guests.values()].some((o) => o.pose === s))) continue;
+    if (d >= least || (s.no !== me.pose?.no && [...guests.values()].some((o) => o.pose?.no === s.no))) continue;
     if (here ? here.taken(s.x, s.y) : world.some((o) => o.kind === 'villager' && !o.busy && !o.place.inside && Math.hypot(o.x - s.x, o.y - s.y) < 0.3) || map.hidden([s.x, s.y, map.height(s.x, s.y) + 0.4], g.F)) continue;
     const [nx, ny] = map.nearest(s.x, s.y);
     if (Math.hypot(nx - s.x, ny - s.y) < 1.7) { best = s; least = d; }

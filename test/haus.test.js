@@ -1,24 +1,14 @@
 // Das eigene Haus: Einrichten, Speichern, Umziehen.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { far, island, seeds } from './hilfe.js';
-import { cleanHome, cleanItems, fits, MOST, nearest, snap, SPACE, STARTER } from '../src/home.js';
+import { far, furnished, island, seeds } from './hilfe.js';
+import { AWAY_DAYS, claim, HOMES, pack, unpack, vacate, cleanHome, cleanItems, fits, MOST, nearest, snap, SPACE, STARTER } from '../src/home.js';
 import { COLORS, FURNITURE, KINDS } from '../src/objects/furniture.js';
 import { places } from '../src/objects/rest.js';
 import { generate } from '../src/world.js';
 import { Scene } from '../src/scene.js';
-import { rng } from '../src/noise.js';
 
 const homes = (seed) => island(seed).objects.filter((o) => o.type === 'home');
-/** Zufällig, aber gültig eingerichtet. */
-function furnished(seed) {
-  const r = rng(seed), items = [];
-  for (let i = 0; i < 40 && items.length < MOST; i++) {
-    const it = { k: KINDS[Math.floor(r() * KINDS.length)], x: 0, y: 0, r: Math.floor(r() * 4), c: Math.floor(r() * COLORS.length) }, at = nearest(items, it, r() * 4 - 2, -r() * 3);
-    if (at) items.push({ ...it, ...at });
-  }
-  return items;
-}
 
 test('Möbel passen: innerhalb der Wände, nicht übereinander, Tür frei', () => {
   assert.equal(cleanItems(STARTER).length, STARTER.length);
@@ -92,4 +82,26 @@ test('Gemerktes Tier wird geprüft', () => {
   const o = { seed: 5, n: 2, items: [] };
   assert.deepEqual(cleanHome({ ...o, pet: { seed: 5, name: 'Minka', x: 1 } }), { ...o, pet: { seed: 5, name: 'Minka' } });
   for (const pet of [null, 3, 'x', {}, { seed: 5 }, { seed: 'a', name: 'Minka' }, { seed: 5, name: 'x'.repeat(99) }]) assert.deepEqual(cleanHome({ ...o, pet }), o);
+});
+
+test('Häuser auf gemeinsamen Inseln: jeder höchstens eines, wer lange fehlt, macht Platz', () => {
+  const homes = Array(HOMES).fill(null), go = (own, n, now = 0) => claim(homes, { own, name: own, n, items: [] }, now), day = 864e5;
+  assert.deepEqual(go('a', 1), [1]); assert.deepEqual(go('a', 1), [1]); assert.deepEqual(go('b', 1), []); assert.deepEqual(go('b', 0), [0]);
+  assert.deepEqual(go('a', 3), [1, 3]); assert.equal(homes[1], null);
+  for (const n of [-1, HOMES, 1.5, '1', null, undefined]) assert.deepEqual(go('c', n), []);
+  assert.deepEqual(vacate(homes, new Set(), AWAY_DAYS * day), []);
+  assert.deepEqual(vacate(homes, new Set(['a']), AWAY_DAYS * day + 1), [0]);
+  assert.equal(homes[3].own, 'a');
+  for (let s = 1; s < 80; s++) { const items = furnished(s); assert.deepEqual(unpack(JSON.parse(JSON.stringify(pack(items)))), items); assert.ok(JSON.stringify({ t: 'haus', n: 3, items: pack(items) }).length < 1000); }
+  assert.ok(MOST * JSON.stringify(['armchair', -1.925, -2.625, 3, 6]).length + 60 < 1100);
+  for (const bad of [null, 'x', {}, [null, 3, ['bed'], [{}]]]) assert.deepEqual(unpack(bad), []);
+});
+test('Umräumen verschiebt die Nummern anderer Plätze nicht', () => {
+  const { objects, map } = island(4242), list = homes(4242), was = places(objects).map((p) => p.no);
+  assert.deepEqual(was, was.map((_, i) => i));
+  list[2].room.arrange(STARTER); map.refit(list[2]);
+  const now = places(objects);
+  assert.equal(new Set(now.map((p) => p.no)).size, now.length);
+  assert.deepEqual(now.filter((p) => p.no >= 1000).map((p) => p.no), [1100, 1101]);
+  list[2].room.arrange([]); map.refit(list[2]);
 });

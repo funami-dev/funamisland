@@ -47,7 +47,7 @@ export function room(o) {
   const who = new Map(); // wer sitzt wo: Bewohner -> {i, x, y}
 
   return {
-    owner: o, get name() { return o.owned ? 'Dein Zuhause' : o.type === 'house' && o.farm ? 'Bauernhaus' : kind.name; }, high,
+    owner: o, get name() { return o.yours ? 'Dein Zuhause' : o.owned ? `Bei ${o.owned}` : o.type === 'house' && o.farm ? 'Bauernhaus' : kind.name; }, high,
     /** Neue Einrichtung für das eigene Haus, siehe home.js. Danach Lauffläche und Grafik erneuern. */
     arrange(items) { p = fresh(items); who.clear(); },
     /** Rechnet zwischen Raum und Welt um. */

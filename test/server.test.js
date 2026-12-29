@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fingerprint } from '../src/walk.js';
+import { pack, unpack } from '../src/home.js';
 import { MAX_PLAYERS } from '../src/protocol.js';
-import { far, island, LOOK } from './hilfe.js';
+import { far, furnished, island, LOOK } from './hilfe.js';
 
 const { createServer } = await import('vite').catch(() => ({}));
 const skip = createServer ? false : 'erst npm install ausführen';
@@ -14,13 +15,13 @@ let vite, base, id, calls = 0;
 const post = (query, Origin = base) => fetch(`${base}/api/insel${query}`, { method: 'POST', headers: { Origin } });
 /** Wartet, bis get() etwas liefert. */
 async function until(get, what) { for (let i = 0; i < 100; i++) { const v = get(); if (v) return v; await wait(50); } assert.fail(`kam nicht an: ${what}`); }
-async function join(at, key = crypto.randomUUID(), to = id) {
+async function join(at, key = crypto.randomUUID(), to = id, own) {
   const log = [], ws = new WebSocket(`${base.replace('http', 'ws')}/api/insel/${to}`, { headers: { Origin: base, 'CF-Connecting-IP': `10.0.0.${++calls % 250}` } }); // jeder von einem anderen Anschluss, sonst greift die Anfragebremse
   const p = { ws, log, code: null, send: (m) => ws.send(typeof m === 'string' ? m : JSON.stringify(m)), of: (t) => log.filter((m) => m.t === t) };
   ws.onmessage = ({ data }) => { if (data !== 'pong') log.push(JSON.parse(data)); };
   ws.onclose = ({ code }) => { p.code = code; };
   await until(() => p.of('insel').length || p.code, 'Verbindung');
-  if (!p.code && at) { p.send({ t: 'rein', key, look: LOOK, x: at[0], y: at[1] }); await until(() => p.of('da').length || p.code, 'Begrüßung'); }
+  if (!p.code && at) { p.send({ t: 'rein', key, own, look: LOOK, x: at[0], y: at[1] }); await until(() => p.of('da').length || p.code, 'Begrüßung'); }
   return p;
 }
 
@@ -89,6 +90,28 @@ test('Tiere und Brot: alle sehen dasselbe, auch wer später kommt', { skip }, as
   a.send({ t: 'tier', n: 1, m: 'weg' });
   await until(() => c.of('tier').some((m) => m.m === 'weg' && m.id === A), 'Ende');
   for (const p of [a, b, c]) p.ws.close();
+});
+test('Häuser: einziehen, umräumen, umziehen, wiederkommen', { skip }, async () => {
+  const own = (await (await post('?seed=4242')).json()).id, A = 'a'.repeat(32), B = 'b'.repeat(32), bed = ['bed', -1.925, -2.65, 0, 1], full = furnished(7);
+  const a = await join(start, undefined, own, A), b = await join(start, undefined, own, B), last = (p) => p.of('haus').at(-1), told = (p, k) => until(() => p.of('haus').length >= k, 'Haus');
+  a.send({ t: 'haus', n: 2, items: [bed, ['quatsch', 0, 0, 0, 0], bed] });
+  await told(a, 1); await told(b, 1);
+  assert.deepEqual(last(a), { t: 'haus', n: 2, name: LOOK.name || 'Unbekannt', items: [bed], mine: true });
+  assert.equal(last(b).mine, false);
+  b.send({ t: 'haus', n: 2, items: [] }); await told(b, 2); // besetzt: Nur er selbst erfährt den wahren Stand
+  assert.deepEqual(last(b).items, [bed]); assert.equal(a.of('haus').length, 1);
+  b.send({ t: 'haus', n: 9, items: [] }); b.send({ t: 'haus', n: 0, items: pack(full) }); await told(a, 2);
+  assert.deepEqual(unpack(last(a).items), full, 'volles Haus kam nicht an');
+  a.send({ t: 'haus', n: 1, items: [bed] }); await told(b, 5); // Umzug: das alte wird frei
+  assert.deepEqual(b.of('haus').slice(-2).map((h) => [h.n, !!h.name]), [[2, false], [1, true]]);
+  a.send({ t: 'look', look: { ...LOOK, name: 'Neuer' } }); await told(b, 6);
+  assert.equal(last(b).name, 'Neuer');
+  const c = await join(start, undefined, own); // ohne Kennung kein Haus
+  c.send({ t: 'haus', n: 3, items: [bed] }); a.ws.close(); b.ws.close(); await wait(200);
+  const again = await join(start, undefined, own, A), { homes } = again.of('da')[0];
+  assert.deepEqual(homes.map((h) => [h.n, h.name === 'Neuer', h.mine]), [[0, false, false], [1, true, true]]);
+  assert.ok(!JSON.stringify([a.log, b.log, c.log, again.log]).match(/a{32}|b{32}/), 'fremde Kennung verraten');
+  again.ws.close(); c.ws.close();
 });
 test('Neu verbinden und volle Insel', { skip }, async () => {
   const own = (await (await post('?seed=4242')).json()).id, key = 'derselbe-schluessel'; // eigene Insel, damit niemand aus anderen Tests mitzählt

@@ -1,4 +1,5 @@
 // Verbindung zu einer gemeinsamen Insel. Bricht sie ab, wird sie von selbst neu aufgebaut.
+import { pack } from './home.js';
 import { CLOSED, PING, PONG, round, SEND_MS, SERVER } from './protocol.js';
 
 // Über Vercel laufen weder WebSockets noch die Begrenzung je Besucher, von dort geht es direkt zum Server
@@ -15,9 +16,10 @@ export async function createIsland(seed) {
 
 /**
  * @param {string} id  Kennung aus dem Einladungslink
- * @param {object} on  insel, da, neu, geh, tut, sag, hat, tier, weg, halt: Nachrichten (siehe protocol.js); lost(): Verbindung weg, neuer Versuch läuft; end(grund): endgültig vorbei
+ * @param {string} own  geheime Kennung dieses Browsers, zu ihr gehört das eigene Haus
+ * @param {object} on  insel, da, neu, geh, tut, sag, hat, tier, haus, weg, halt: Nachrichten (siehe protocol.js); lost(): Verbindung weg, neuer Versuch läuft; end(grund): endgültig vorbei
  */
-export function connect(id, on) {
+export function connect(id, own, on) {
   // Weist diese Seite beim Neuverbinden aus. Bleibt geheim, andere sehen nur eine Nummer.
   const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
   let ws, tries = 0, heard = 0, inside = false, sentAt = 0, sx, sy, timer;
@@ -54,7 +56,7 @@ export function connect(id, on) {
   open();
 
   return {
-    enter(look, x, y, act) { [sx, sy] = [round(x), round(y)]; send({ t: 'rein', key, look, x: sx, y: sy, act }); },
+    enter(look, x, y, act) { [sx, sy] = [round(x), round(y)]; send({ t: 'rein', key, own, look, x: sx, y: sy, act }); },
     /** Meldet die Position, aber nicht öfter als nötig. */
     move(x, y) {
       x = round(x); y = round(y);
@@ -72,6 +74,8 @@ export function connect(id, on) {
     hold(h) { if (inside) send({ t: 'hat', h }); },
     /** Umgang mit einem Tier, siehe cleanPet. Vorher die eigene Stelle, wie bei act(). */
     pet(msg, x, y) { if (!inside) return; sentAt = 0; this.move(x, y); send({ t: 'tier', ...msg }); },
+    /** Einziehen oder Umräumen. false: gerade keine Verbindung. */
+    home(n, items) { if (inside) send({ t: 'haus', n, items: pack(items) }); return inside; },
     /** false: gerade keine Verbindung. */
     say(text) { if (inside) send({ t: 'sag', text }); return inside; },
     look(look) { send({ t: 'look', look }); },

@@ -63,8 +63,8 @@ export function minimap(canvas, onPick) {
       ctx.fillStyle = '#f6f3e2';
       ctx.fillRect(Math.round(w / 2 + k * (g.R[0] * o.x + g.R[1] * o.y)) - 1, Math.round(h / 2 - k * (g.U[0] * o.x + g.U[1] * o.y)), 3, 2);
     }
-    for (const o of objects) if (o.type === 'home') { // gelb: zu haben, rot: dein Haus
-      ctx.fillStyle = o.owned ? '#e0523f' : '#f7d65c';
+    for (const o of objects) if (o.type === 'home') { // gelb: zu haben, rot: dein Haus, blau: hier wohnt ein Mitspieler
+      ctx.fillStyle = o.yours ? '#e0523f' : o.owned ? '#7fb2e5' : '#f7d65c';
       ctx.fillRect(Math.round(w / 2 + k * (g.R[0] * o.x + g.R[1] * o.y)) - 1, Math.round(h / 2 - k * (g.U[0] * o.x + g.U[1] * o.y)) - 1, 2, 2);
     }
     for (const o of [...others, me]) {

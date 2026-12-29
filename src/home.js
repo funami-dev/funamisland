@@ -57,3 +57,29 @@ export function cleanHome(o) {
   const { pet } = o, tame = pet && Number.isInteger(pet.seed) && typeof pet.name === 'string' && pet.name.length < 20;
   return { seed: o.seed, n: o.n, items: cleanItems(o.items), ...(tame && { pet: { seed: pet.seed, name: pet.name } }) };
 }
+
+// --- Häuser auf gemeinsamen Inseln. Der Server führt die Liste, je Haus {own, name, items, seen} oder null -----------
+
+export const HOMES = 4; // so viele leere Häuser hat jede Insel
+export const AWAY_DAYS = 30; // so lange bleibt ein Haus stehen, ohne dass sein Besitzer vorbeikommt
+export const OWNER = /^[0-9a-f]{32}$/; // geheime Kennung des Besitzers
+
+/** Kurzform eines Möbels für die Leitung, 24 davon müssen in eine Nachricht passen. */
+export const pack = (items) => items.map(({ k, x, y, r, c }) => [k, x, y, r, c]);
+export const unpack = (list) => cleanItems(Array.isArray(list) ? list.map((o) => (Array.isArray(o) ? { k: o[0], x: o[1], y: o[2], r: o[3], c: o[4] } : null)) : []);
+
+/** Räumt Häuser, deren Besitzer zu lange weg waren. here: Kennungen, die gerade auf der Insel sind. Liefert die Nummern. */
+export function vacate(homes, here, now) {
+  const free = homes.flatMap((h, n) => (h && !here.has(h.own) && now - h.seen > AWAY_DAYS * 864e5 ? [n] : []));
+  for (const n of free) homes[n] = null;
+  return free;
+}
+/** Zieht in Haus n ein, zieht dorthin um oder räumt es um. Liefert die geänderten Nummern, leer wenn dort schon jemand wohnt. */
+export function claim(homes, { own, name, n, items }, now) {
+  if (!Number.isInteger(n) || n < 0 || n >= HOMES || (homes[n] && homes[n].own !== own)) return [];
+  const old = homes.findIndex((h) => h?.own === own);
+  homes[n] = { own, name, items, seen: now };
+  if (old < 0 || old === n) return [n];
+  homes[old] = null;
+  return [old, n];
+}

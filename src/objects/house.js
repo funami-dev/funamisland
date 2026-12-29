@@ -149,7 +149,7 @@ export function house({ x = 0, y = 0, w = 4, d = 3, floors = 1, roof = 'tile', f
   return {
     x, y, w: swap ? d : w, d: swap ? w : d, door: [doorX, doorY], out: [outX, outY], r: hypot(w, d) / 2 + EAVE, h: top + 2, kind: 'house', type, floors, farm: roof === 'straw',
 
-    owned: null, // Name des Spielers, der hier wohnt
+    owned: null, yours: false, // Name des Spielers, der hier wohnt; ist man das selbst?
 
     build(g) {
       for (const s of sides) {

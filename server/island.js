@@ -3,12 +3,13 @@
 import { DurableObject } from 'cloudflare:workers';
 import { HALF, onBits } from '../src/grid.js';
 import { cleanLook } from '../src/look.js';
+import { claim, HOMES, OWNER, pack, unpack, vacate } from '../src/home.js';
 import { BOARD, timetable } from '../src/ferry.js';
 import { cleanAct, cleanHeld, cleanPet, cleanText, CLOSED, HEAR, hoursAt, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
 const SLACK = 1.25, RESERVE = 6; // Zuschlag aufs Lauftempo und Vorrat in Kacheln, falls Nachrichten gebündelt ankommen
 const RATE = 12, BURST = 40; // Nachrichten pro Sekunde und Vorrat
-const MAX_BYTES = 1000;
+const MAX_BYTES = 1300; // ein voll eingerichtetes Haus braucht am meisten
 const LATE = 0.1; // Spielstunden Nachsicht beim Ein- und Aussteigen, zwei Sekunden
 const BREATH = 5; // so viele Sprechblasen am Stück, danach eine pro Sekunde
 
@@ -16,6 +17,7 @@ export class Island extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.island = ctx.storage.kv.get('island'); // {seed, epoch}
+    this.homes = ctx.storage.kv.get('homes') ?? Array(HOMES).fill(null); // wer in den leeren Häusern wohnt, siehe home.js
     const survey = ctx.storage.kv.get('survey'); // {sum, bits, world, ferry}, entsteht kurz nach dem Anlegen
     this.survey = survey?.world === WORLD ? survey : undefined;
     // Lebenszeichen beantwortet Cloudflare, ohne die Insel aufzuwecken
@@ -95,8 +97,13 @@ export class Island extends DurableObject {
     } else if (msg.t === 'tier') {
       const pet = cleanPet(msg, p.x, p.y);
       if (pet && (pet.m === 'weg' || p.act?.f === undefined)) this.petting(ws, p, pet);
+    } else if (msg.t === 'haus' && p.own) {
+      const changed = claim(this.homes, { own: p.own, name: p.look.name || 'Unbekannt', n: msg.n, items: unpack(msg.items) }, now);
+      if (changed.length) this.settled(changed);
+      else if (msg.n >= 0 && msg.n < HOMES) this.send(ws, this.homeAt(msg.n, p.own)); // dort wohnt schon jemand
     } else if (msg.t === 'look') {
-      const look = cleanLook(msg.look);
+      const look = cleanLook(msg.look), n = this.homes.findIndex((h) => h && h.own === p.own);
+      if (look && n >= 0 && look.name && look.name !== this.homes[n].name) { this.homes[n].name = look.name; this.settled([n]); }
       if (look) { p.look = look; this.tell({ t: 'neu', id: p.id, look, x: p.x, y: p.y, act: p.act, h: p.h, tier: p.tier }, ws); }
     }
     ws.serializeAttachment(p);
@@ -111,9 +118,13 @@ export class Island extends DurableObject {
     if (others.length >= MAX_PLAYERS) return this.dismiss(ws, CLOSED.full, 'voll');
     let id = 1;
     while (others.some((o) => o.id === id)) id++;
-    const act = msg.act?.f === undefined ? null : cleanAct(msg.act, x, y);
-    ws.serializeAttachment({ ...p, id, key, look, x, y, act, reach: RESERVE });
-    this.send(ws, { t: 'da', id, x, y, others });
+    const act = msg.act?.f === undefined ? null : cleanAct(msg.act, x, y), own = OWNER.test(msg.own) ? msg.own : undefined;
+    const mine = own && this.homes.find((h) => h?.own === own), now = Date.now();
+    if (mine) mine.seen = now;
+    const free = vacate(this.homes, new Set(this.players().map(([, q]) => q.own)), now);
+    if (free.length) this.settled(free); else if (mine) this.ctx.storage.kv.put('homes', this.homes);
+    ws.serializeAttachment({ ...p, id, key, own, look, x, y, act, reach: RESERVE });
+    this.send(ws, { t: 'da', id, x, y, others, homes: this.homes.flatMap((h, n) => (h ? [this.homeAt(n, own)] : [])) });
     this.tell({ t: 'neu', id, look, x, y, act }, ws);
   }
 
@@ -128,6 +139,14 @@ export class Island extends DurableObject {
     } else p.tier = m === 'weg' ? null : { n, m, x: pet.x, y: pet.y, r, d: m === 'spiel' && !team.length };
     this.tell({ t: 'tier', id: p.id, ...pet });
   }
+
+  /** Merkt sich geänderte Häuser und sagt es allen. */
+  settled(list) {
+    this.ctx.storage.kv.put('homes', this.homes);
+    for (const n of list) for (const [ws, q] of this.players()) this.send(ws, this.homeAt(n, q.own));
+  }
+  /** Stand eines Hauses, wie ihn der Spieler mit der Kennung own sehen darf: Fremde Kennungen bleiben geheim. */
+  homeAt(n, own) { const h = this.homes[n]; return { t: 'haus', n, name: h?.name ?? '', items: pack(h?.items ?? []), mine: !!h && h.own === own }; }
 
   webSocketClose(ws) { this.leave(ws); }
   webSocketError(ws) { this.leave(ws); }

@@ -36,17 +36,22 @@ export function lookouts(r, land, objects, half, count = 9) {
   return list;
 }
 
+const OWN = 1000, PER = 50; // Nummern in den Häusern von Spielern
 /**
- * Alle Plätze für Spielfiguren in fester Reihenfolge, damit ihre Nummer überall dasselbe meint.
- * @returns {{act: 'sit'|'sleep', x, y, z, face, room}[]}  z: Höhe über dem Boden
+ * Alle Plätze für Spielfiguren. no ist ihre Nummer, die überall dasselbe meint: Räumt jemand sein Haus um, ändern sich nur die Nummern darin.
+ * @returns {{act: 'sit'|'sleep', x, y, z, face, room, no}[]}  z: Höhe über dem Boden
  */
 export function places(objects) {
   const list = [], add = (f, p, face, more) => { const [x, y] = f.at([...p, 0]); list.push({ act: 'sit', x, y, z: 0.1, face: f.dir([...face, 0]).slice(0, 2), room: null, ...more }); };
+  let common = 0, home = 0;
   for (const o of objects) {
+    const from = list.length;
     if (o.kind === 'bench') for (const s of [-0.34, 0.34]) add(frame(o.x, o.y, o.out), [s, 0], [0, 1]);
     else if (o.kind === 'table') for (const t of [-0.45, 0.45]) for (const s of [-0.35, 0.35]) add(frame(o.x, o.y, o.out), [s, t], [0, -Math.sign(t)]);
     else if (o.type === 'ruin') for (const s of o.seats) list.push({ act: 'sit', x: s.way.at(-1)[0], y: s.way.at(-1)[1], z: 0.1, face: s.face, room: null });
     else if (o.room) for (const s of o.room.spots) if (!s.host && (s.bed || s.act === 'sit')) add(frame(...o.door, o.out), s.at, s.face, { room: o.room, ...(s.bed ? { act: 'sleep', z: 0.3 } : {}) });
+    const base = o.type === 'home' ? OWN + PER * home++ : null;
+    for (let i = from; i < list.length; i++) list[i].no = base === null ? common++ : base + i - from;
   }
   return list;
 }
