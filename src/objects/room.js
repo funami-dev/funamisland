@@ -118,6 +118,8 @@ export function room(o) {
       own.x += dx * k; own.y += dy * k; own.seen = true;
       return { x: own.x, y: own.y, z: s.bed && k === 1 ? 0.3 : 0, walking: k < 1, act: k < 1 ? '' : s.bed ? 'sleep' : s.act ?? '', face: k < 1 ? [dx / far, dy / far] : f.dir([...s.face, 0]).slice(0, 2) };
     },
+    /** Stehplatz an der Tür für einen Besucher. */
+    stood() { const [x, y] = f.at([0.3, -0.75, 0]); return { x, y, z: 0, walking: false, act: '', face: f.dir([0, -1, 0]).slice(0, 2) }; },
     /** Gibt Plätze frei, deren Leute gegangen sind; einmal je Bild. */
     sweep() { for (const [v, s] of who) { if (!s.seen) who.delete(v); s.seen = false; } },
     clear() { who.clear(); },

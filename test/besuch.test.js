@@ -1,0 +1,53 @@
+// Besuche: Bewohner kommen zu Spielern nach Hause, und alle sehen dasselbe.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { cleanCalls, invite, knock, murmur, remarks, tasty, welcome } from '../src/calls.js';
+import { FURNITURE } from '../src/objects/furniture.js';
+import { generate } from '../src/world.js';
+import { of, seeds } from './hilfe.js';
+
+const env = (t) => ({ shared: true, time: t * 20, hour: t % 24, day: Math.floor(t / 24), sky: { rain: 0, storm: 0 }, wind: 0.5, guests: [] });
+
+test('Einladen: tagsüber, einer je Haus, mit Pause', () => {
+  const calls = invite([], { v: 5, n: 1, way: 1 }, 34);
+  assert.equal(calls.length, 1); assert.ok(calls[0].from > 34 && calls[0].to > 38); assert.deepEqual(cleanCalls(JSON.parse(JSON.stringify(calls))), calls);
+  assert.equal(invite(calls, { v: 6, n: 1, way: 1 }, 40), null, 'zu früh wieder'); assert.equal(invite(calls, { v: 5, n: 2, way: 1 }, 35), null, 'schon woanders');
+  assert.equal(invite(calls, { v: 6, n: 2, way: 1 }, 35).length, 2); assert.equal(invite(calls, { v: 6, n: 1, way: 1 }, 34 + 48).length, 1, 'alte Besuche fallen weg');
+  for (const [v, n, way] of [[-1, 1, 1], [1.5, 1, 1], [1, 'x', 1], [1, 1, 9], [1, 1, NaN], [1, 1, undefined], [1e9, 1, 1]]) assert.equal(invite([], { v, n, way }, 34), null);
+  assert.ok(!welcome([], 0, 26)); assert.ok(!welcome([], 0, 24 + 20)); assert.deepEqual(cleanCalls('x'), []); assert.deepEqual(cleanCalls([null, {}, { v: 1, n: 1, from: 3, to: 2 }]), []);
+});
+test('Gäste reden über das, was wirklich da ist', () => {
+  for (let v = 0; v < 60; v++) {
+    const call = { v, n: 0, from: 30 + v * 0.7, to: 36 + v }, all = Object.keys(FURNITURE).map((k) => ({ k }));
+    for (const home of [{ items: [], owned: 'dir' }, { items: all, owned: 'Ada', tenant: 'Minka' }]) {
+      const list = remarks(call, home);
+      assert.equal(new Set(list).size, list.length); assert.ok(list.length >= 2 && list.length <= 5);
+      for (const text of [...list, knock(call), tasty(call, { v: ['carrot', 'carrot'] })]) assert.ok(text && text.length < 60 && !/[{}]|undefined/.test(text), text);
+    }
+    assert.ok(!remarks(call, { items: [{ k: 'rug' }], owned: 'dir' }).join().match(/Bett|Ofen|Tulpen/));
+    assert.ok(murmur(call, { items: all }, 3, 60)); assert.equal(murmur(call, { items: all }, 10, 60), null); assert.ok(murmur(call, { items: all }, 40, 3));
+  }
+});
+for (const seed of seeds(3)) test(`Insel ${seed}: der Gast kommt, bleibt und geht`, () => {
+  const worlds = [0, 1, 2].map(() => generate(seed)), [a, b, c] = worlds.map(({ objects }) => ({ clock: of(objects, 'clockwork')[0], folk: of(objects, 'villager'), all: [...objects.filter((o) => o.sail), ...of(objects, 'clockwork'), ...of(objects, 'villager')], homes: objects.filter((o) => o.type === 'home') }));
+  const step = (w, t) => { for (const o of w.all) o.sail ? o.sail(t, t * 20, 0) : o.update(env(t)); };
+  let calls = null, came = 0, left = 0, guest, t = 33;
+  for (; t < 45; t += 0.05) {
+    step(a, t); step(b, t);
+    if (!calls) {
+      const list = a.homes.flatMap((_, n) => a.clock.visitors(n, t % 24).map((o) => ({ ...o, n })));
+      if (!list.length) continue;
+      assert.ok(list.every((o) => o.v === o.person.id && o.way >= 0));
+      const pick = list.reduce((p, q) => (q.way > p.way ? q : p));
+      calls = invite([], pick, t); a.clock.calls = calls; guest = pick.v; // b hört erst später davon
+      continue;
+    }
+    if (!b.clock.calls.length && t > calls[0].from + 0.7) b.clock.calls = calls;
+    const v = a.folk[guest];
+    if (v.called) { came ||= t; left = t; assert.equal(v.place.of, a.homes[calls[0].n]); }
+  }
+  assert.ok(calls, 'niemand hat Zeit'); assert.ok(came, 'nie angekommen');
+  assert.ok(came - calls[0].from < 4 && left - came > 2.4, `da von ${came} bis ${left}`); assert.ok(left <= calls[0].to + 0.1);
+  c.clock.calls = calls; step(c, t); step(a, t); step(b, t); // c kommt erst jetzt dazu
+  for (const w of [b, c]) a.folk.forEach((v, i) => { assert.equal(v.place.id, w.folk[i].place.id); assert.equal(!!v.busy, !!w.folk[i].busy); assert.equal(v.stay, w.folk[i].stay); });
+});

@@ -17,7 +17,7 @@ export async function createIsland(seed) {
 /**
  * @param {string} id  Kennung aus dem Einladungslink
  * @param {string} own  geheime Kennung dieses Browsers, zu ihr gehört das eigene Haus
- * @param {object} on  insel, da, neu, geh, tut, sag, hat, tier, haus, beet, topf, weg, halt: Nachrichten (siehe protocol.js); lost(): Verbindung weg, neuer Versuch läuft; end(grund): endgültig vorbei
+ * @param {object} on  insel, da, neu, geh, tut, sag, hat, tier, haus, beet, topf, besuch, weg, halt: Nachrichten (siehe protocol.js); lost(): Verbindung weg, neuer Versuch läuft; end(grund): endgültig vorbei
  */
 export function connect(id, own, on) {
   // Weist diese Seite beim Neuverbinden aus. Bleibt geheim, andere sehen nur eine Nummer.
@@ -80,6 +80,8 @@ export function connect(id, own, on) {
     tend(n, deed) { if (inside) send({ t: 'beet', n, ...deed }); return inside; },
     /** Suppe kochen oder essen, siehe stew() in harvest.js. */
     stew(n, deed) { if (inside) send({ t: 'topf', n, ...deed }); return inside; },
+    /** Bewohner v kommt zu Besuch, siehe invite() in calls.js. */
+    call(v, way) { if (inside) send({ t: 'besuch', v, way }); },
     /** false: gerade keine Verbindung. */
     say(text) { if (inside) send({ t: 'sag', text }); return inside; },
     look(look) { send({ t: 'look', look }); },

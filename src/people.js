@@ -48,13 +48,13 @@ export function doing(v, towns) {
   if (v.busy) {
     if (target.say) return target.say[1];
     if (home(target)) return 'auf dem Heimweg';
-    return target.of ? `auf dem Weg ${target.of.type === 'house' ? `zu ${visit(target.of)}` : HOUSES[target.of.type][2]}` : 'unterwegs';
+    return target.of ? `auf dem Weg ${target.of.type === 'home' && target.of.owned ? `zu ${target.of.owned}` : target.of.type === 'house' ? `zu ${visit(target.of)}` : HOUSES[target.of.type][2]}` : 'unterwegs';
   }
   if (bound) return 'wartet auf die Fähre';
   if (place.say) return place.say[0];
   if (!place.of) return '';
   const { type } = place.of;
-  return home(place) && ['house', 'hut', 'cabin'].includes(type) ? 'zu Hause' : type === 'house' ? `zu Besuch bei ${visit(place.of)}` : HOUSES[type][1];
+  return home(place) && ['house', 'hut', 'cabin'].includes(type) ? 'zu Hause' : type === 'home' && place.of.owned ? `zu Besuch bei ${place.of.owned}` : type === 'house' ? `zu Besuch bei ${visit(place.of)}` : HOUSES[type][1];
 }
 
 /** Karteikarte eines Bewohners: {title, lines}. bond: Satz dazu, wie man zueinander steht. */

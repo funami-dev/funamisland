@@ -30,6 +30,7 @@ const HOE = [['.....w', '.....w', '....k.', '...k..', '..k...', '.k....'], ['...
 const ROD = ['......kk', '....kk.w', '..kk...w', 'kk.....w', '.......w', '.......w', '.......w', '.......w'];
 const FIDDLE = [['.....w.', '....w..', 'dkkwkkk', 'dkw....', '..w....'], ['w......', '.w.....', 'dkwkkkk', 'dkkw...', '....w..']]; // Geige und Bogen, zwei Bilder
 const WAVE = [['..........s', '..........T', '.........T.'], ['.........s.', '.........T.', '.........T.']]; // erhobener Arm neben dem Kopf, zwei Bilder
+const BOWL = ['.WNNNW.', '..WWW..'];
 const TOOL = { k: [RAMP.bark, 0.36], w: [RAMP.white, 0.4], d: [RAMP.tile, 0.36] };
 
 /** Ist gerade Musik angesagt? */
@@ -58,7 +59,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
   const colors = {
     H: [pick([RAMP.bark, RAMP.bark, RAMP.soil, RAMP.yellow, RAMP.stone]), 0.2], s: [pick([RAMP.skin, RAMP.skin, RAMP.umber]), 0.4], e: [RAMP.bark, 0],
     T: [coat, 0.34], t: [coat, 0.2], P: [pick([RAMP.slate, RAMP.bark, RAMP.soil]), 0.2], B: [RAMP.bark, 0.05],
-    Y: [RAMP.yellow, 0.42], y: [RAMP.yellow, 0.26], K: [RAMP.bark, 0.36], k: [RAMP.bark, 0.2], G: [RAMP.glow, 0.85],
+    Y: [RAMP.yellow, 0.42], y: [RAMP.yellow, 0.26], K: [RAMP.bark, 0.36], k: [RAMP.bark, 0.2], G: [RAMP.glow, 0.85], W: [RAMP.white, 0.46], N: [RAMP.amber, 0.4],
   };
   const shade = pick([RAMP.tile, RAMP.paint, RAMP.yellow, RAMP.leaf]), umbrella = { U: [shade, 0.42], u: [shade, 0.26], k: [RAMP.bark, 0.2] };
   const legs = dress ? SKIRT : TROUSERS;
@@ -66,6 +67,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
   let place = home, target = home, wish = home; // wo er ist (oder herkommt), wohin er geht, was er sich vorgenommen hat
   let path = null, at = 0, local = false, wait = 0, turn = 0; // Weg, Stelle darauf, Weg innerhalb eines Orts
   let talk = null, rested = 0; // redet gerade mit {other, left}, ab diesem Takt wieder ansprechbar
+  let stay = 0, called = false; // wie lange er schon an seinem Ort ist, ob er gerade einen Spieler besucht
   let bound = false, ride = null; // will er übers Wasser, sein Platz auf der Fähre {k, seat, order, from, slip}
   let waving = false; // winkt der Spielerin oder dem Spieler, nur auf diesem Bildschirm
   let performs = false; // spielt in der Gaststube auf
@@ -105,7 +107,8 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
     }
     path = [...path.slice(0, here + 1), ...back, ...next.slice(join)]; at = here + 1;
   }
-  function advance(dt, hour, date, wetness, cold = false) {
+  function advance(dt, hour, date, wetness, cold = false, call = undefined) {
+    stay = path ? 0 : stay + dt; called = !!call && place === call && !path;
     if (ride) {
       const shore = crossing.landed(ride.k, ride.from, ride.order);
       if (shore === null) return;
@@ -115,7 +118,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
       return;
     }
     if (talk) { if ((talk.left -= dt) > 0) return; talk = null; }
-    const goal = day(hour, date, wetness > bold, cold);
+    const goal = call ?? day(hour, date, wetness > bold, cold);
     if (goal !== wish) {
       const { vessel } = place;
       if (vessel && !path && !vessel.row(dt, false)) return; // erst wieder anlegen
@@ -141,7 +144,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
     place.vessel?.row(Infinity, false);
     if (ride) crossing.leave(ride.k, ride.seat);
     ride = talk = null; bound = false; rested = 0;
-    path = null; local = false; at = wait = turn = 0;
+    path = null; local = called = false; at = wait = turn = stay = 0;
     wish = bed(date); claim(wish); place = wish;
   }
 
@@ -156,6 +159,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
     const body = [...face, ...(pack && !toward && act !== 'sit' ? PACK : CHEST), ...(act === 'sit' ? LAP : legs[phase])];
     sprite(g, p, body, colors, left, (phase & 1) + nod);
     if (act === 'hoe') sprite(g, p, HOE[Math.floor(time * 1.6 + shift) & 1].map((r) => `.....${r}`), TOOL, left, 1);
+    if (self.sips) sprite(g, p, toward ? BOWL : BOWL.map((r) => r.slice(3)), colors, left, toward ? 4 : 5);
     if (act === 'play') sprite(g, p, FIDDLE[Math.floor(time * 3.4) & 1].map((r) => `....${r}`), TOOL, left, 5);
     if (act === 'fish') sprite(g, p, ROD.map((r) => `........${r}`), TOOL, left, 0);
     if (waving) sprite(g, p, WAVE[Math.floor(time * 5) & 1], colors, left, 6);
@@ -175,6 +179,9 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
     meet(other, left, until, key) { talk = { other, left, key }; rested = until; },
     spot: null, // hier war er im letzten Bild zu sehen
     shore: home.shore, get target() { return target; }, get bound() { return bound; },
+    /** Ist er gerade bei einem Spieler zu Besuch, und seit wie vielen Sekunden? */
+    get called() { return called; }, get stay() { return stay; },
+    sips: false, // isst Suppe, nur zum Zeichnen
     get place() { return place; }, get busy() { return !!path && !local; },
     /** Platz auf der Fähre: {k, seat}, null an Land. */
     get ride() { return ride; },
@@ -238,7 +245,7 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
         return pose(g, env, ...this.spot, walking ? heading : facing(heading, this.x, this.y), walking, full || talk ? '' : place.act);
       }
       if (!room || place.room !== room) return;
-      const s = room.seat(this, place === home, place === home && (env.hour > room.bedtime || env.hour < 5.8), room.fresh ? null : beat.dt);
+      const s = room.seat(this, place === home, place === home && (env.hour > room.bedtime || env.hour < 5.8), room.fresh ? null : beat.dt) ?? (called ? room.stood() : null); // kein Stuhl frei: bleibt er eben stehen
       if (!s) return;
       this.spot = [s.x, s.y, s.z]; this.asleep = s.act === 'sleep';
       pose(g, env, ...this.spot, s.walking || this.asleep ? s.face : facing(s.face, s.x, s.y), s.walking, performs && !s.walking ? 'play' : s.act, true);

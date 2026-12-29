@@ -139,6 +139,15 @@ test('Garten: Nachbarn gießen, ernten darf nur der Besitzer', { skip }, async (
   assert.equal(home.beds[1].k, 'carrot'); assert.ok(!JSON.stringify(c.log).includes(key), 'Kennung verraten');
   for (const p of [a, b, c]) p.ws.close();
 });
+test('Besuch: nur ins eigene Haus, alle erfahren davon', { skip }, async () => {
+  const isle = (await (await post('?seed=4242')).json()).id, a = await join(start, undefined, isle, 'e'.repeat(32)), b = await join(start, undefined, isle, 'f'.repeat(32));
+  b.send({ t: 'besuch', v: 3, way: 1 }); a.send({ t: 'haus', n: 1, items: [] }); await until(() => b.of('haus').length, 'Einzug');
+  a.send({ t: 'besuch', v: 'x', way: 1 }); a.send({ t: 'besuch', v: 3, way: 99 }); a.send({ t: 'besuch', v: 7, way: 1 }); a.send({ t: 'besuch', v: 8, way: 1 });
+  const { calls } = await until(() => b.of('besuch')[0], 'Besuch'); await wait(300);
+  assert.equal(b.of('besuch').length, 1); assert.equal(calls.length, 1); assert.deepEqual([calls[0].v, calls[0].n], [7, 1]);
+  const c = await join(start, undefined, isle); assert.deepEqual(c.of('da')[0].calls, calls);
+  for (const p of [a, b, c]) p.ws.close();
+});
 test('Suppe: der Besitzer kocht, Gäste essen mit', { skip }, async () => {
   const isle = (await (await post('?seed=4242')).json()).id, a = await join(start, undefined, isle, 'd'.repeat(32)), b = await join(start, undefined, isle), v = ['carrot', 'cabbage'];
   a.send({ t: 'haus', n: 2, items: [['stove', 0, -3, 0, 0]] }); assert.equal((await until(() => b.of('haus')[0], 'Einzug')).items.length, 1);

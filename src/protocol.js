@@ -11,7 +11,8 @@
 //                   tier  {id, n, m, ...}              jemand beschäftigt sich mit einem Tier (siehe cleanPet); geht auch an den Absender, damit alle dieselbe Reihenfolge sehen
 //                   haus  {n, name, items, pet, beds, soup, mine}  wer im leeren Haus Nummer n wohnt und wie es eingerichtet ist (pack in home.js), pet: Name des Tiers dort; name leer: wieder frei; mine: es ist das eigene. Wer nicht einziehen darf, bekommt so den wahren Stand
 //                   beet  {n, beds, id}               Stand der Beete bei Haus n (siehe garden.js), id: wer dort gerade etwas getan hat
-//                   topf  {n, soup, a, id}           Suppentopf in Haus n (siehe harvest.js), id und a: wer was getan hat
+//                   topf  {n, soup, a, id, v}        Suppentopf in Haus n (siehe harvest.js), id und a: wer was getan hat, v: Nummer des Bewohners, der zu Gast isst
+//                   besuch {calls}                   welche Bewohner wann wen besuchen (siehe calls.js), steht auch in da
 //                   weg   {id}                         jemand geht
 //                   halt  {x, y}                       Schritt abgelehnt, zurück an diese Stelle
 // Spiel -> Server   rein  {key, own, look, x, y, act}  Figur betritt die Insel, key ist geheim und je Seite neu, own ist geheim und bleibt im Browser: damit gehört einem ein Haus; act nur, wenn sie nach einem Funkloch noch auf der Fähre sitzt
@@ -22,7 +23,8 @@
 //                   tier  {n, m, x, y, r, an}
 //                   haus  {n, items, pet}           in Haus n einziehen oder umziehen, das eigene umräumen oder ein Tier aufnehmen
 //                   beet  {n, i, a, k}               am Beet i von Haus n arbeiten (tend in garden.js): gießen darf jeder, pflanzen und ernten nur der Besitzer
-//                   topf  {n, a, v}                 in Haus n Suppe kochen (nur der Besitzer) oder essen (stew in harvest.js)
+//                   topf  {n, a, v}                 in Haus n Suppe kochen (nur der Besitzer) oder essen (stew in harvest.js); beim Essen ist v die Nummer eines Bewohners, dem der Besitzer aufträgt
+//                   besuch {v, way}                 Bewohner v kommt ins eigene Haus, way: Weg in Stunden (invite in calls.js)
 //                   look  {look}
 
 import { FLEET, SEATS } from './ferry.js';

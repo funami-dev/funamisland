@@ -298,6 +298,11 @@ Die Ernte kommt in einen Korb (`src/harvest.js`, gemerkt im Browser als `funamis
 - **Verschenken:** Nach dem Grüßen eines Bewohners erscheint ein Knopf (`giftNote` in `main.js`). Einmal je Spieltag zählt das mehr als ein Gruß (`gift` in `people.js`).
 - **Suppe:** Aus zwei Gemüsen wird am eigenen Ofen ein Topf für vier Teller (`stew`, `kitchenNote`). Der Topf gehört zum Haus, auf gemeinsamen Inseln können Gäste mitessen.
 
+**Besuch** (`src/calls.js`): Ist man tagsüber zu Hause, kommt ab und zu ein guter Bekannter vorbei, höchstens etwa einmal je Spieltag. Er klopft, setzt sich auf einen freien Stuhl, isst Suppe mit und redet über das, was im Haus steht.
+
+- Wer Zeit hat, sagt `visitors` am Taktgeber in `routine.js`. Dort führt ein Besuch `{v, n, from, to}` den Bewohner auch hin, danach geht sein gewohnter Tag weiter.
+- Auf gemeinsamen Inseln prüft und merkt sich der Server die Besuche (Nachricht `besuch`). Jeder Browser spielt sie im selben Takt ab. Wer später dazukommt, spielt den Tag samt Besuchen nach.
+
 ## Bäckerei
 
 In jeder Bäckerei kann man einkaufen, solange dort jemand verkauft. `src/bakery.js` enthält Waren (`GOODS`), Geldbeutel und die Sätze des

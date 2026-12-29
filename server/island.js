@@ -6,6 +6,7 @@ import { cleanLook } from '../src/look.js';
 import { claim, HOMES, OWNER, pack, unpack, vacate } from '../src/home.js';
 import { cleanBeds, tend } from '../src/garden.js';
 import { cleanSoup, stew } from '../src/harvest.js';
+import { cleanCalls, invite } from '../src/calls.js';
 import { BOARD, timetable } from '../src/ferry.js';
 import { cleanAct, cleanHeld, cleanPet, cleanText, CLOSED, HEAR, hoursAt, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
@@ -20,6 +21,7 @@ export class Island extends DurableObject {
     super(ctx, env);
     this.island = ctx.storage.kv.get('island'); // {seed, epoch}
     this.homes = ctx.storage.kv.get('homes') ?? Array(HOMES).fill(null); // wer in den leeren Häusern wohnt, siehe home.js
+    this.calls = cleanCalls(ctx.storage.kv.get('calls')); // welche Bewohner gerade wen besuchen, siehe calls.js
     const survey = ctx.storage.kv.get('survey'); // {sum, bits, world, ferry}, entsteht kurz nach dem Anlegen
     this.survey = survey?.world === WORLD ? survey : undefined;
     // Lebenszeichen beantwortet Cloudflare, ohne die Insel aufzuwecken
@@ -111,7 +113,12 @@ export class Island extends DurableObject {
       }
     } else if (msg.t === 'topf') {
       const h = Number.isInteger(msg.n) ? this.homes[msg.n] : null;
-      if (h && stew(h, msg, now, h.own === p.own)) { this.ctx.storage.kv.put('homes', this.homes); this.tell({ t: 'topf', n: msg.n, soup: h.soup, a: msg.a, id: p.id }); }
+      const v = msg.a === 'iss' && Number.isInteger(msg.v) ? msg.v : undefined, total = hoursAt(now, this.island.epoch); // ein Gast aus dem Dorf isst
+      const fed = v === undefined || (h?.own === p.own && this.calls.some((c) => c.v === v && c.n === msg.n && total >= c.from && total < c.to));
+      if (h && fed && stew(h, msg, now, h.own === p.own)) { this.ctx.storage.kv.put('homes', this.homes); this.tell({ t: 'topf', n: msg.n, soup: h.soup, a: msg.a, id: p.id, v }); }
+    } else if (msg.t === 'besuch' && p.own) {
+      const n = this.homes.findIndex((h) => h?.own === p.own), calls = n < 0 ? null : invite(this.calls, { v: msg.v, n, way: msg.way }, hoursAt(now, this.island.epoch));
+      if (calls) { this.calls = calls; this.ctx.storage.kv.put('calls', calls); this.tell({ t: 'besuch', calls }); }
     } else if (msg.t === 'look') {
       const look = cleanLook(msg.look), n = this.homes.findIndex((h) => h && h.own === p.own);
       if (look && n >= 0 && look.name && look.name !== this.homes[n].name) { this.homes[n].name = look.name; this.settled([n]); }
@@ -135,7 +142,7 @@ export class Island extends DurableObject {
     const free = vacate(this.homes, new Set(this.players().map(([, q]) => q.own)), now);
     if (free.length) this.settled(free); else if (mine) this.ctx.storage.kv.put('homes', this.homes);
     ws.serializeAttachment({ ...p, id, key, own, look, x, y, act, reach: RESERVE });
-    this.send(ws, { t: 'da', id, x, y, others, homes: this.homes.flatMap((h, n) => (h ? [this.homeAt(n, own)] : [])) });
+    this.send(ws, { t: 'da', id, x, y, others, homes: this.homes.flatMap((h, n) => (h ? [this.homeAt(n, own)] : [])), calls: this.calls });
     this.tell({ t: 'neu', id, look, x, y, act }, ws);
   }
 

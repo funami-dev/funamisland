@@ -29,6 +29,7 @@ import { party } from './party.js';
 import { cleanHome, MOST, nearest, OWNER, SPACE, STARTER, unpack } from './home.js';
 import { cleanBeds, PLANTS, PLOTS, plots, tend } from './garden.js';
 import { cleanBasket, cleanSoup, contents, FLOWERS, put, ready, recipe, soupName, stew, take, thanks } from './harvest.js';
+import { cleanCalls, invite as announce, knock, murmur, tasty, welcome as awaits } from './calls.js';
 import { decorator } from './decor.js';
 import { buy, cleanPurse, eat, GOODS, holds, hurdle, refill, serve } from './bakery.js';
 import { sound } from './sound.js';
@@ -95,7 +96,7 @@ function build(seed, keep = true) {
   me = player(state.look, map, state.me ?? made.gate);
   spots = places(made.objects);
   world = [...made.objects, me];
-  folk = made.objects.filter((o) => o.kind === 'villager'); beasts = made.objects.filter((o) => o.kind === 'pet'); patches = made.objects.filter((o) => o.kind === 'garden'); grown = 0; stroke = visit = null; toys.clear();
+  folk = made.objects.filter((o) => o.kind === 'villager'); beasts = made.objects.filter((o) => o.kind === 'pet'); patches = made.objects.filter((o) => o.kind === 'garden'); callers = made.objects.find((o) => o.kind === 'clockwork'); grown = 0; stroke = visit = null; toys.clear();
   ferries = world.filter((o) => o.type === 'ferry'); boarding = fitted = null;
   line = made.ferry && { ...made.ferry, ...timetable(made.ferry) };
   sailOn();
@@ -458,10 +459,11 @@ $('cook').onclick = () => {
   else if (stew(nest, deed, clock(), true)) { remember(HOME, JSON.stringify(nest)); served(house, nest.soup, deed.a, me); }
   canvas.focus();
 };
-/** Jemand hat gekocht oder gegessen. */
-function served(house, soup, a, who) {
+/** Jemand hat gekocht oder gegessen; folks: ein Bewohner, der zu Gast ist. */
+function served(house, soup, a, who, folks) {
   const was = house.soup;
   house.soup = soup;
+  if (folks) { folks.sips = performance.now() + 7000; respond(folks, [tasty({ v: folks.id, from: folks.id }, was ?? soup)], performance.now() + 1500); return; }
   if (who === me && a === 'koch') { take(basket, soup.v); keepBasket(); hint(`${soupName(soup)} für vier, gleich ist sie fertig.`); }
   else if (who === me) { sipping = performance.now() + 5000; me.walkTo([me.x, me.y]); hint(soup ? 'Mmh, schön heiß!' : 'Mmh! Jetzt ist der Topf leer.'); }
   else if (house.yours && who && was && a === 'iss') hint(`${who.look.name || 'Jemand'} isst einen Teller ${soupName(was)} mit.`);
@@ -482,6 +484,37 @@ $('gift').onclick = () => {
   respond(v, thanks(v, k, gifts++, state.look.name, !bonds.gift(state.seed, v)), now);
   canvas.focus();
 };
+
+// --- Besuch: gute Bekannte kommen vorbei, während man zu Hause ist, siehe calls.js ----
+
+const PATIENCE = 8 * 60e3, TARDY = 20; // so lange kommt nach einem Besuch keiner mehr, im Mittel vergehen so viele Sekunden, bis jemand aufbricht
+let callers = null, wondered = 0, lonely = 0; // Taktgeber der Insel; wann zuletzt überlegt wurde; ab wann wieder jemand kommen darf
+const now24 = () => state.day * 24 + state.hour;
+const callNow = () => (callers?.calls ?? []).filter((c) => now24() >= c.from && now24() < c.to).map((c) => ({ ...c, call: c, guest: folk.find((v) => v.id === c.v), house: vacant()[c.n] })).filter((c) => c.guest && c.house);
+/** Lädt ab und zu jemanden ein und lässt Gäste klopfen und essen, einmal je Bild. */
+function callNote(here, now) {
+  for (const { call, guest: v, house } of callNow()) {
+    const near = v.busy && Math.hypot(v.x - house.door[0], v.y - house.door[1]) < 2.2;
+    if (near && v.target.of === house && v.knocked !== call.from) { v.knocked = call.from; respond(v, [knock(call)], now - 1100); if (house.yours) { hint(`${v.who.first} kommt dich besuchen.`); bonds.greet(state.seed, v); audio?.knock(house.door); } }
+    if (v.called && house.yours && v.stay > 14 && v.fed !== call.from && ready(house.soup, clock())) {
+      v.fed = call.from;
+      if (shared) shared.net.stew(call.n, { a: 'iss', v: v.id }); else if (stew(nest, { a: 'iss' }, clock(), true)) { remember(HOME, JSON.stringify(nest)); served(house, nest.soup, 'iss', null, v); }
+    }
+  }
+  for (const v of folk) if (v.sips && now > v.sips) v.sips = 0;
+  if (now - wondered < 1000) return;
+  wondered = now;
+  const house = here?.owner, { feast, now: party } = feastAt({ day: state.day, hour: state.hour, season: year });
+  if (!house?.yours || decor.on || now < lonely || (party && feast.id !== 'market') || (shared && !shared.inside) || document.hidden || Math.random() > 1 / TARDY) return;
+  const n = vacant().indexOf(house);
+  if (!awaits(callers.calls, n, now24())) return;
+  const list = callers.visitors(n, state.hour).filter(({ person }) => bonds.level(state.seed, person) === 3), one = list[Math.floor(Math.random() * list.length)];
+  if (!one) return;
+  lonely = now + PATIENCE;
+  if (shared) shared.net.call(one.v, one.way); else callers.calls = announce(callers.calls, { v: one.v, n, way: one.way }, now24()) ?? callers.calls;
+}
+/** Was Gäste im Raum gerade sagen, für overhear(). */
+const smalltalk = () => callNow().flatMap(({ call, guest: who, house }) => { const line = who.called && house.room === g.room && !who.sips && murmur(call, house, who.stay, (call.to - now24()) * 20); return line ? [{ who, ...line }] : []; });
 
 // --- Einkaufen: in der Bäckerei, siehe bakery.js. Beutel und Brot merkt sich der Browser ----
 
@@ -740,7 +773,7 @@ function draw(now) {
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
   if (fresh) { here?.clear(); if (here?.owner.type === 'home') fit(here.owner); g.enter(here); }
-  homeNote(here); petNote(now); gardenNote(here, now); kitchenNote(here, now);
+  homeNote(here); petNote(now); gardenNote(here, now); kitchenNote(here, now); callNote(here, now);
   const { feast, now: party } = feastAt(env), town = townAt(land.towns, me.x, me.y)?.name;
   const where = ferryNote() ?? here?.name ?? (town && party ? `${town}: ${feast.title}` : town) ?? '';
   const news = `Heute ${feast.title}, ${Math.floor(feast.from)}${feast.from % 1 ? ':30' : ''} Uhr`;
@@ -821,7 +854,7 @@ const voices = new Map(); // Bewohner -> {bubble, head, key}
 function overhear(placed, now) {
   const { feast, now: party } = feastAt({ day: state.day, hour: state.hour, season: year }), crowded = party && feast.square && !g.room; // auf dem Fest soll man etwas sehen
   const total = state.day * 24 + state.hour, far = (o) => Math.hypot(o.x - state.x, o.y - state.y);
-  const lines = chatter({ ...mood(), room: g.room }, shared ? total * 20 : time)
+  const lines = [...smalltalk(), ...chatter({ ...mood(), room: g.room }, shared ? total * 20 : time)]
     .filter(({ who }) => who.spot && !answers.has(who) && far(who) < HEARD).sort((a, b) => far(a.who) - far(b.who)).filter((l, i, list) => list.findIndex((o) => o.text === l.text) === i).slice(0, crowded ? 1 : VOICES);
   for (const [who, v] of voices) if (!lines.some((l) => l.who === who && l.key === v.key)) { v.bubble?.el.remove(); voices.delete(who); }
   for (const { who, text, key } of lines) {
@@ -968,7 +1001,7 @@ function join(id) {
   shared = { epoch: 0, offset: 0, inside: false, ready: false, nest: null, sent: 0 }; // nest: eigenes Haus {n, items}, sent: noch nicht bestätigtes Umräumen
   shared.net = connect(id, owner(), {
     insel: welcome,
-    da(msg) { [...guests.keys()].forEach(depart); neighbourhood(msg.homes); msg.others.forEach(arrive); shared.inside = true; shared.id = me.id = msg.id; for (const o of msg.others) animal(o); again(); told = me.ride; note(''); roster(); },
+    da(msg) { [...guests.keys()].forEach(depart); callers.calls = cleanCalls(msg.calls); neighbourhood(msg.homes); msg.others.forEach(arrive); shared.inside = true; shared.id = me.id = msg.id; for (const o of msg.others) animal(o); again(); told = me.ride; note(''); roster(); },
     neu(msg) { const fresh = !guests.has(msg.id); arrive(msg); if (fresh) animal(msg); roster(); },
     hat({ id, h }) { const o = guests.get(id); if (o) o.h = cleanHeld(h); },
     tier(msg) { const o = msg.id === shared.id ? me : guests.get(msg.id); if (o) petEvent(o, msg); },
@@ -990,7 +1023,8 @@ function join(id) {
       if (house.yours && id === shared.id) gather(was.filter((b, i) => b && !house.beds[i]));
       if (house.yours && guests.has(id)) hint(`${guests.get(id).look.name || 'Jemand'} hat deine Beete gegossen.`);
     },
-    topf({ n, soup, a, id }) { const house = vacant()[n]; if (house) served(house, cleanSoup(soup), a, id === shared.id ? me : guests.get(id)); },
+    besuch({ calls }) { callers.calls = cleanCalls(calls); },
+    topf({ n, soup, a, id, v }) { const house = vacant()[n]; if (house) served(house, cleanSoup(soup), a, id === shared.id ? me : guests.get(id), folk.find((o) => o.id === v)); },
     weg({ id }) { depart(id); roster(); },
     halt({ x, y }) { me.put(x, y); shared.net.settled(x, y); },
     lost() { shared.inside = false; note('Verbindung weg, neuer Versuch läuft ...'); },

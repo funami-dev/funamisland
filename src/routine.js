@@ -9,12 +9,14 @@ import { cos, hypot, sin } from './exact.js';
 import { SEATS, STAY, timetable } from './ferry.js';
 import { feastOn } from './feast.js';
 import { seasonAt } from './season.js';
+import { FAR } from './calls.js';
 
 const STEP = 0.25; // Punktabstand der Wege in Kacheln
 const TICK = 0.25, PER_HOUR = 80; // Schrittweite in Sekunden, Schritte je Spielstunde
 const PACE = 15; // Kacheln je Spielstunde, die auch der Langsamste schafft
 const MARKET = ['auf dem Markt', 'auf dem Weg zum Markt'];
 const HOSTS = ['inn', 'shop', 'bakery', 'townhall', 'church', 'watermill']; // dort ist tagsüber immer jemand
+const STUCK = ['inn', 'traveller', 'watch', 'fisher']; // haben nie Zeit für Besuche bei Spielern
 const TRAVELLERS = 5; // so viele je Dorf sind mit der Fähre unterwegs
 const DAWN = 4; // um diese Stunde schlafen alle, hier beginnt jeder Tag neu
 
@@ -254,7 +256,15 @@ export function populate(plan, land, stand, seed) {
     c.musician = c.person.musician = true;
     c.person.who.job = c.person.who.woman ? 'Musikerin' : 'Musiker';
   });
-  return [clockwork(people, beat, seed), ...people];
+  // Besuche bei Spielern: wer hat gerade Zeit und wie weit ist es zu Haus n?
+  const lairs = buildings.filter((b) => b.type === 'home').map((b) => indoors.get(b));
+  const visitors = (n, hour) => cards.flatMap(({ person: p, job }) => {
+    const { place: at, shore } = p, to = lairs[n];
+    if (!to || STUCK.includes(job) || (hour < 18 && (HOSTS.includes(job) || job === 'trader')) || p.busy || p.ride || p.talk || p.bound || at.vessel || shore !== to.shore) return [];
+    const road = (way(at, to)?.length ?? Infinity) * STEP / PACE;
+    return road <= FAR ? [{ v: p.id, person: p, way: road }] : [];
+  });
+  return [Object.assign(clockwork(people, beat, seed, lairs), { visitors }), ...people];
 }
 
 /** Fähren aus Sicht der Bewohner: Warteplätze auf beiden Stegen, Fahrten und Plätze an Bord. */
@@ -298,7 +308,10 @@ const BERTHS = Array.from({ length: SEATS }, (_, i) => [2, 0, 11, 9, 1, 10, 5, 3
  * Mit gemeinsamer Uhr (env.shared) hängt jeder Schritt nur von Startwert, Tag und Schrittnummer ab.
  * Wer später dazukommt, spielt den Tag ab DAWN nach und sieht jeden am selben Ort wie die anderen.
  */
-function clockwork(people, beat, seed) {
+function clockwork(people, beat, seed, lairs) {
+  let calls = [], stale = false; // Besuche bei Spielern, siehe calls.js; stale: einer davon hätte schon beginnen sollen
+  /** Wohin ihn ein Besuch gerade führt. */
+  const called = (p, total) => { for (const c of calls) if (c.v === p.id && total >= c.from && total < c.to) return lairs[c.n]; };
   let chosen = null; // allein kann man die Jahreszeit selbst einstellen
   let date, n = 0, beats = 0, clock, seen, skipped = 0, together = false;
   function begin(d) { date = d; n = beats = 0; for (const p of people) p.reset(d); }
@@ -308,19 +321,27 @@ function clockwork(people, beat, seed) {
     beat.sail = sail ?? total;
     beat.kind = chosen ?? seasonAt(total).kind;
     cold ??= seasonAt(total).snow > 0.5;
-    for (const p of people) p.advance(TICK, late ? h - 24 : h, late ? date + 1 : date, wet ?? wetness(WEATHER[forecast(total - 0.15, seed)]), cold);
+    for (const p of people) p.advance(TICK, late ? h - 24 : h, late ? date + 1 : date, wet ?? wetness(WEATHER[forecast(total - 0.15, seed)]), cold, called(p, total));
     if (++beats % 4 === 0) mingle(people, beats, date, h);
   }
   return {
     x: 0, y: 0, r: 0, h: 0, kind: 'clockwork',
+    get calls() { return calls; },
+    /** Neue Liste von Besuchen. Hat einer davon schon begonnen, wird der Tag noch einmal nachgespielt. */
+    set calls(list) {
+      const known = (c) => calls.some((o) => o.v === c.v && o.from === c.from);
+      if (list.some((c) => !known(c) && seen !== undefined && c.from < seen + DAWN)) stale = true;
+      calls = list;
+    },
     update({ time, hour, day, sky, shared, sail, season }) {
       const total = day * 24 + hour - DAWN, d = Math.floor(total / 24), want = (total - d * 24) * PER_HOUR, fresh = clock === undefined || together !== !!shared;
+      if (!shared) stale = false; // allein beginnt jeder Besuch erst nach der Einladung
       together = !!shared; chosen = shared ? null : season?.kind ?? null;
       beat.jump = fresh;
       if (shared) {
         beat.dt = fresh ? 0 : Math.max(0, total - seen) * PER_HOUR * TICK;
         const missed = want - n;
-        if (fresh || d !== date || missed < -1) { beat.jump = true; begin(d); } else if (missed > 8) beat.jump = true;
+        if (fresh || stale || d !== date || missed < -1) { beat.jump = true; stale = false; begin(d); } else if (missed > 8) beat.jump = true;
         beat.shift = 0;
         while (n < Math.floor(want)) tick();
         beat.lag = Math.max(0, want - n) * TICK;
@@ -335,7 +356,7 @@ function clockwork(people, beat, seed) {
         } else for (beat.lag += dt; beat.lag >= TICK; beat.lag -= TICK) {
           beat.sail = now - (beat.lag - TICK) / TICK / PER_HOUR;
           beat.kind = chosen ?? seasonAt(day * 24 + hour).kind;
-          for (const p of people) p.advance(TICK, hour, day, wetness(sky), cold);
+          for (const p of people) p.advance(TICK, hour, day, wetness(sky), cold, called(p, day * 24 + hour));
           if (++beats % 4 === 0) mingle(people, beats, day, hour);
         }
       }

@@ -155,6 +155,8 @@ export function sound(pan, ctx = new AudioContext()) {
     purr(at) { if (on) { const t = ctx.currentTime + 0.02, o = out(1, at); for (let i = 0; i < 30; i++) puff(t + i * 0.042, 'lowpass', i < 16 ? 210 : 170, 1.5, 0.006, 0.03, 0.3 * Math.sin((i + 1) / 31 * Math.PI), o); } },
     /** Schwimmer fällt ins Wasser oder ein Fisch beißt. */
     plop(at) { if (on) plop(ctx.currentTime + 0.02, out(1, at)); },
+    /** Es klopft an der Tür. */
+    knock(at) { if (on) { const o = out(1, at); for (const s of [0, 0.17, 0.34]) { const t = ctx.currentTime + 0.02 + s; puff(t, 'lowpass', 520, 2, 0.002, 0.07, 0.7, o); tone(t, [190, 120], 0.002, 0.07, 0.14, o); } } },
     /** Je Bild aufrufen: ear und me als [x, y], room ist der betretene Raum, jumped: Uhrzeit von Hand verstellt. */
     update({ ear, me, moving, room: now, hour: h, sky, force, season, jumped }) {
       const t = ctx.currentTime;
