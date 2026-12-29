@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FLEET, SEATS, timetable } from '../src/ferry.js';
 import { cleanLook, NAME_MAX, PARTS } from '../src/look.js';
-import { cleanAct, cleanText, SAY_MAX } from '../src/protocol.js';
+import { cleanAct, cleanHeld, cleanPet, cleanText, SAY_MAX } from '../src/protocol.js';
 import { DAYS, seasonAt, seasonOf } from '../src/season.js';
 import { forecast, WEATHER } from '../src/weather.js';
 import { far, island } from './hilfe.js';
@@ -57,3 +57,10 @@ test('Jahreszeiten', () => {
   for (const [kind, part] of [['herbst', 'turn'], ['winter', 'snow'], ['fruehling', 'bloom']]) { assert.equal(seasonOf(kind).kind, kind); assert.equal(seasonOf(kind)[part], 1); }
 });
 test('Wetter', () => { for (let h = 0; h < 2400; h++) assert.ok(WEATHER[forecast(h, 7)], `keine Lage zur Stunde ${h}`); });
+test('Umgang mit Tieren und was man in der Hand hat', () => {
+  assert.deepEqual(cleanPet({ n: 2, m: 'knie', x: 1, y: 1, r: true, fremd: 1 }, 0, 0), { n: 2, m: 'knie', x: 1, y: 1, r: true });
+  assert.deepEqual(cleanPet({ n: 2, m: 'wurf', x: 7, y: 0, an: 3 }, 0, 0), { n: 2, m: 'wurf', x: 7, y: 0, an: 3 });
+  assert.deepEqual(cleanPet({ n: 0, m: 'weg', x: 'q' }, 0, 0), { n: 0, m: 'weg' });
+  for (const bad of [null, 'x', {}, { n: 1, m: 'x' }, { n: -1, m: 'weg' }, { n: 1.5, m: 'weg' }, { n: 1e6, m: 'weg' }, { n: 1, m: 'mit' }, { n: 1, m: 'mit', x: 30, y: 0 }, { n: 1, m: 'wurf', x: 9, y: 0 }]) assert.equal(cleanPet(bad, 0, 0), null, JSON.stringify(bad));
+  assert.deepEqual(['roll', 'bread', 'eat', 'stick', null, {}].map(cleanHeld), ['roll', 'bread', 'eat', '', '', '']);
+});

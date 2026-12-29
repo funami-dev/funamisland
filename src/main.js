@@ -30,7 +30,7 @@ import { cleanHome, STARTER } from './home.js';
 import { decorator } from './decor.js';
 import { buy, cleanPurse, eat, GOODS, holds, hurdle, refill, serve } from './bakery.js';
 import { sound } from './sound.js';
-import { cleanAct, cleanText, HEAR, hoursAt, ISLAND, WORLD } from './protocol.js';
+import { cleanAct, cleanHeld, cleanPet, cleanText, HEAR, hoursAt, ISLAND, WORLD } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world'), g = new Gpu(canvas);
@@ -92,7 +92,7 @@ function build(seed, keep = true) {
   me = player(state.look, map, state.me ?? made.gate);
   spots = places(made.objects);
   world = [...made.objects, me];
-  folk = made.objects.filter((o) => o.kind === 'villager'); beasts = made.objects.filter((o) => o.kind === 'pet'); game = stroke = visit = null;
+  folk = made.objects.filter((o) => o.kind === 'villager'); beasts = made.objects.filter((o) => o.kind === 'pet'); stroke = visit = null; toys.clear();
   ferries = world.filter((o) => o.type === 'ferry'); boarding = null;
   line = made.ferry && { ...made.ferry, ...timetable(made.ferry) };
   sailOn();
@@ -229,7 +229,7 @@ function friendsNear(now) {
 function inform(now) {
   if (point && now - asked < 120) return;
   asked = now;
-  const card = $('info'), off = !point || game || stroke || turnStart >= 0 || (fingers.size && !point.touch) || document.querySelector('dialog[open]');
+  const card = $('info'), off = !point || me.play || stroke || turnStart >= 0 || (fingers.size && !point.touch) || document.querySelector('dialog[open]');
   const k = (devicePixelRatio || 1) / scale;
   let find = null;
   if (!off) {
@@ -254,6 +254,7 @@ function inform(now) {
 
 // --- Einkaufen: in der Bäckerei, siehe bakery.js. Beutel und Brot merkt sich der Browser ----
 
+let shownHeld = ''; // was Mitspieler gerade in der Hand sehen
 let purse = cleanPurse(null), bought = 0, chewing = 0; // chewing: bis wann gekaut wird
 try { purse = cleanPurse(JSON.parse(recall(PURSE))); } catch { /* unlesbar: neuer Beutel */ }
 const counter = $('counter'), wares = [...counter.querySelectorAll('[data-buy]')];
@@ -271,7 +272,9 @@ function shopNote(here, now) {
   $('shop').hidden = !shop; $('shop').disabled = !open;
   setText($('shop'), open ? 'Einkaufen' : 'Gerade geschlossen');
   const k = holds(purse);
-  me.held = now < chewing ? 'eat' : game?.held(now) ?? k ?? '';
+  const own = now < chewing ? 'eat' : k ?? '';
+  if (own !== shownHeld && shared?.inside) { shownHeld = own; shared.net.hold(own); }
+  me.held = toyHeld(me, now) ?? own;
   $('eat').hidden = !k;
   if (k) setText($('eat'), `${GOODS[k].eat} (${purse.bag[k]})`);
   if (counter.hidden) return;
@@ -331,14 +334,12 @@ function respond(v, texts, now) {
   answers.set(v, { shown: null, bubble: null, lines: texts.map((text) => { const from = at; at += 1600 + text.length * 55; return { text, from, until: at }; }) });
 }
 /** Streicheln: hinknien, das Tier genießt es und läuft danach eine Weile mit. */
-let stroke = null; // {v, until, next}
+let stroke = null; // {v, until, next}, nur das eigene; gezeigt wird strokes an jeder Figur
 function petIt(v, level, now) {
-  const long = 5 + level;
-  stroke = { v, until: now + long * 1000, next: now + 500 };
-  me.kneel = [v.x, v.y]; v.petted = v.type === 'cat' && level > 1 ? 'roll' : 'sit';
-  if (!v.asleep) v.invite(now, long + 25 + level * 10, long);
+  stroke = { v, until: now + (5 + level) * 1000, next: now + 500 };
+  withPet(v, 'knie', { r: v.type === 'cat' && level > 1 });
 }
-function stopStroke() { if (!stroke) return; stroke.v.petted = me.kneel = null; if (stroke.v.follows) stroke.v.invite(performance.now(), 30); stroke = null; }
+function stopStroke() { if (!stroke) return; const { v } = stroke; stroke = null; withPet(v, v.follows ? 'mit' : 'weg'); }
 /** Platz neben einem Tier, im Bild links oder rechts davon, damit man die Hand sieht. */
 function beside(v) {
   const l = Math.hypot(g.R[0], g.R[1]), away = v.type === 'cat' ? 0.56 : 0.62, sides = [1, -1].map((s) => [v.x + g.R[0] / l * away * s, v.y + g.R[1] / l * away * s]);
@@ -355,36 +356,87 @@ function crouch(v, now) {
   if (now > visit.next) { visit.next = now + 500; me.walkTo(beside(v)); }
 }
 
-// --- Apportieren, siehe play.js. Wie das Mitlaufen sieht das nur, wer spielt -----------------
+// --- Tiere und Apportieren, siehe play.js. Auf gemeinsamen Inseln sehen es alle ---------------
+// Jede Figur o trägt o.strokes {v, roll} und o.play (Hund, mit dem sie spielt), jedes Tier claim und holder.
 
-let game = null; // läuft gerade ein Spiel, und mit welchem Hund
-const playmate = () => (g.room || me.ride ? undefined : beasts.filter((o) => o.type === 'dog' && o.follows && !o.petted && Math.hypot(o.x - me.x, o.y - me.y) < 5).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0]);
+const toys = new Map(); // Hund -> sein Stöckchen
+const toyOf = (v) => toys.get(v) ?? toys.set(v, fetching(v, map)).get(v);
+const bodies = () => [me, ...guests.values()], apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+/** Wer mit diesem Hund spielt, überall in derselben Reihenfolge. */
+const team = (v) => bodies().filter((o) => o.play === v).sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+/** Wem ein Tier nachläuft; beim Spielen dem, der an der Reihe ist. */
+function leader(v) { const t = team(v); return t.length ? (t.includes(v.holder) ? v.holder : t[0]) : v.claim ?? me; }
+
+/** Eigener Umgang mit einem Tier. Auf gemeinsamen Inseln geht er erst zum Server und gilt, wenn er zurückkommt. */
+function withPet(v, m, more) {
+  const msg = { n: beasts.indexOf(v), m, x: v.x, y: v.y, ...more };
+  if (shared?.inside) shared.net.pet(msg, me.x, me.y); else petEvent(me, msg);
+}
+/** Was o mit einem Tier tut, gleich ob man selbst oder ein Mitspieler. Meldungen siehe cleanPet in protocol.js. */
+function petEvent(o, { n, m, x, y, r, an, d }) {
+  const v = beasts[n], now = performance.now();
+  if (!v) return;
+  if (m === 'wurf') {
+    if (o.play !== v) return;
+    v.holder = team(v).find((q) => q.id === an) ?? o;
+    if (o === me) me.walkTo([me.x, me.y]);
+    o.face(x, y); toyOf(v).throw(o, [x, y], now);
+    return;
+  }
+  o.strokes = null; o.play = null;
+  if (m === 'weg') { if (v.claim === o) letGo(v); return; }
+  for (const other of beasts) if (other !== v && other.claim === o) { if (o === me) other.claim = null; else letGo(other); }
+  const others = team(v).length;
+  if (!others) v.claim = o;
+  if (m === 'knie') o.strokes = { v, roll: r };
+  if (m === 'spiel') { o.play = v; if (!others || d) v.holder = o; }
+  if (!v.asleep) v.invite(now, 40, m === 'knie' ? 9 : 0);
+  if (o !== me && !others) v.shift(x, y);
+}
+function letGo(v) { v.claim = null; if (!team(v).length) v.release(); }
+
+const playmate = () => (g.room || me.ride ? undefined : beasts.filter((o) => o.type === 'dog' && o.follows && !o.petted && apart(o, me) < 5).sort((a, b) => apart(a, me) - apart(b, me))[0]);
+function quit() { const v = me.play; me.play = null; withPet(v, team(v).length ? 'weg' : 'mit'); }
+/** Was eine Figur beim Spielen hält, null: spielt nicht. */
+const toyHeld = (o, now) => (o.play ? toyOf(o.play).held(o, leader(o.play) === o, now) : null);
 function playNote(now) {
-  if (stroke && (now > stroke.until || me.moving || me.ride || !stroke.v.spot || Math.hypot(stroke.v.x - me.x, stroke.v.y - me.y) > 1.6)) stopStroke();
+  if (stroke && (now > stroke.until || me.moving || me.ride || !stroke.v.spot || apart(stroke.v, me) > 1.6)) stopStroke();
   if (stroke?.v.type === 'cat' && now > stroke.next) { stroke.next = now + 1500; audio?.purr([stroke.v.x, stroke.v.y]); }
-  if (game && (!game.dog.follows || g.room || me.ride)) game = null;
-  if (game?.step()) { audio?.cry('dog', [game.dog.x, game.dog.y]); bonds.greet(state.seed, game.dog); }
-  else if (game?.ready) game.dog.keep(now, 30); // bleibt da, solange man spielt
-  const word = game ? 'Genug gespielt' : playmate() ? 'Stöckchen werfen' : '';
+  if (me.play && (!me.play.follows || g.room || me.ride)) quit();
+  for (const v of beasts) {
+    const o = leader(v);
+    if (o !== me || me.play === v) v.keep(now, 30); // so lange gespielt wird oder ein Mitspieler es sagt
+    v.after = o === me ? '' : o.look.name || 'jemandem';
+    v.petted = null;
+    if (v.claim === me && !v.follows && !stroke && !me.play) { v.claim = null; withPet(v, 'weg'); } // ist wieder nach Hause gelaufen
+  }
+  for (const o of bodies()) { o.kneel = o.strokes ? [o.strokes.v.x, o.strokes.v.y] : null; if (o.strokes) o.strokes.v.petted = o.strokes.roll ? 'roll' : 'sit'; }
+  for (const [v, toy] of toys) if (toy.step()) { audio?.cry('dog', [v.x, v.y]); if (me.play === v) bonds.greet(state.seed, v); }
+  for (const o of guests.values()) o.held = toyHeld(o, now) ?? o.h;
+  const mate = me.play ? null : playmate(), word = me.play ? 'Genug gespielt' : !mate ? '' : team(mate).length ? 'Mitspielen' : 'Stöckchen werfen';
   $('play').hidden = !word;
   if (word) setText($('play'), word);
 }
 $('play').onclick = () => {
-  if (game) { game.dog.invite(performance.now(), 20); game = null; return; }
+  if (me.play) { quit(); return; }
   const dog = playmate();
   if (!dog) return;
-  stopStroke();
-  game = fetching(dog, map); visit = null; me.walkTo([me.x, me.y]);
-  hint('Tippe, wohin das Stöckchen fliegen soll.');
+  const [other] = team(dog);
+  stopStroke(); visit = null; me.walkTo([me.x, me.y]); withPet(dog, 'spiel');
+  hint(other ? `Du spielst mit. ${dog.who.first} bringt das Stöckchen reihum.` : 'Tippe, wohin das Stöckchen fliegen soll.');
 };
+/** Liegt der nächste Wurf bei mir? Sonst läuft man beim Antippen ganz normal. */
+const myTurn = () => !!me.play && leader(me.play) === me;
 function toss(p) {
-  if (!game.ready) { hint(`${game.dog.who.first} ist noch unterwegs.`); return; }
+  const v = me.play;
+  if (!toyOf(v).ready) { hint(`${v.who.first} ist noch unterwegs.`); return; }
   const to = aim(map, me, p);
   if (!to) { hint('Dort kann das Stöckchen nicht landen.'); return; }
-  me.walkTo([me.x, me.y]); me.face(...to); game.throw(me, to, performance.now());
+  const near = team(v).filter((o) => o === me || apart(o, me) < 12), next = near[(near.indexOf(me) + 1) % near.length];
+  withPet(v, 'wurf', { x: to[0], y: to[1], an: next.id ?? 0 });
 }
 /** Taste T: anfangen, danach in Blickrichtung des Bildes nach vorn werfen. */
-function playKey() { if (!game) $('play').click(); else { const d = g.ground(0, -1), l = Math.hypot(...d); toss([me.x + d[0] / l * 5, me.y + d[1] / l * 5]); } }
+function playKey() { if (!me.play) $('play').click(); else if (myTurn()) { const d = g.ground(0, -1), l = Math.hypot(...d); toss([me.x + d[0] / l * 5, me.y + d[1] / l * 5]); } }
 
 /** Führt Besuche, Antworten und Winken weiter, einmal je Bild vor dem Zeichnen. */
 function neighbourly(now) {
@@ -446,7 +498,7 @@ function draw(now) {
   if (relit) { lamps = world.flatMap((o) => o.lamps?.(env) ?? []); relit = false; }
   neighbourly(now);
   const dt = Math.min(0.2, (now - (trod ?? now)) / 1000); trod = now;
-  for (const o of beasts) o.stroll(dt, now, me, map, g.sees(o));
+  for (const o of beasts) o.stroll(dt, now, leader(o), map, g.sees(o));
   for (const o of world) o.update?.(env);
   const night = state.hour > 19 || state.hour < 6;
   if (g.angle !== angle * Math.PI / 2) g.setAngle(angle * Math.PI / 2);
@@ -471,7 +523,7 @@ function draw(now) {
     if (o !== here?.owner || o.open) o.live?.(g, env);
     if (night) o.lampsLive?.(env).forEach((l) => g.lamp(l));
   }
-  here?.sweep(); playNote(now); shopNote(here, now); game?.draw(g, now); // erst jetzt steht fest, wer im Raum ist
+  here?.sweep(); playNote(now); shopNote(here, now); for (const toy of toys.values()) toy.draw(g, now); // erst jetzt steht fest, wer im Raum ist
   snow.step(dt, [me, ...others, ...folk, ...beasts], { snow: year.snow, rain: sky.rain, land, map, eye: [state.x, state.y] });
   if (year.snow > 0) snow.draw(g, year.snow);
   decor.draw(g);
@@ -652,30 +704,40 @@ function perform(o, act) {
   const spot = !act ? null : act.s === undefined ? cast(land, map, x, y, act.x, act.y) : spots[act.s] ?? null;
   o.pose = spot && Math.hypot(spot.x - x, spot.y - y) < 5 ? spot : null;
 }
-function arrive({ id, look, x, y, act }) {
+function arrive({ id, look, x, y, act, h }) {
   look = cleanLook(look);
   const known = guests.get(id);
   if (known) { known.dress(look); perform(known, act); return; }
-  const o = guest(look, map, x, y);
+  const o = Object.assign(guest(look, map, x, y), { id, h: cleanHeld(h), play: null, strokes: null });
   perform(o, act);
   o.tag = Object.assign(document.createElement('div'), { className: 'tag', ariaHidden: 'true' });
   $('tag').before(o.tag);
   guests.set(id, o);
 }
-function depart(id) { const o = guests.get(id); o?.tag.remove(); o?.bubble?.el.remove(); guests.delete(id); }
+function depart(id) { const o = guests.get(id); if (!o) return; o?.tag.remove(); o?.bubble?.el.remove(); guests.delete(id); for (const v of beasts) if (v.claim === o) letGo(v); }
 /** Wer ist da? */
 function roster() {
   friends.names([state.look.name, ...[...guests.values()].map((o) => o.look.name)]);
   $('together').textContent = shared ? `Mitspieler: ${guests.size}` : 'Zusammen spielen';
   $('crowd').textContent = guests.size || '';
 }
+/** Was jemand beim Ankommen gerade mit einem Tier tut. */
+function animal({ id, x, y, tier }) { const o = guests.get(id), msg = o && cleanPet({ x, y, ...tier }, x, y); if (msg) petEvent(o, { ...msg, d: tier.d === true }); }
+/** Nach dem (Neu-)Verbinden: eigenen Stand noch einmal melden. */
+function again() {
+  shownHeld = '';
+  const v = me.play ?? beasts.find((o) => o.claim === me && o.follows);
+  if (v) withPet(v, me.play ? 'spiel' : 'mit');
+}
 function join(id) {
   note('Verbinde ...');
   shared = { epoch: 0, offset: 0, inside: false, ready: false };
   shared.net = connect(id, {
     insel: welcome,
-    da(msg) { [...guests.keys()].forEach(depart); msg.others.forEach(arrive); shared.inside = true; shared.id = msg.id; told = me.ride; note(''); roster(); },
-    neu(msg) { arrive(msg); roster(); },
+    da(msg) { [...guests.keys()].forEach(depart); msg.others.forEach(arrive); shared.inside = true; shared.id = me.id = msg.id; for (const o of msg.others) animal(o); again(); told = me.ride; note(''); roster(); },
+    neu(msg) { const fresh = !guests.has(msg.id); arrive(msg); if (fresh) animal(msg); roster(); },
+    hat({ id, h }) { const o = guests.get(id); if (o) o.h = cleanHeld(h); },
+    tier(msg) { const o = msg.id === shared.id ? me : guests.get(msg.id); if (o) petEvent(o, msg); },
     geh({ id, x, y }) { guests.get(id)?.heard(x, y, performance.now()); },
     tut({ id, act }) { const o = guests.get(id); if (o) perform(o, act); },
     sag({ id, text }) {
@@ -862,7 +924,7 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   const [x, y] = g.ground(e.clientX * k - g.px, e.clientY * k - g.py);
   const p = [state.x + x, state.y + y];
   if (decor.on) { decor.tap(p); return; }
-  if (game) { toss(map.pick(p, g.F, g.room)); return; }
+  if (myTurn()) { toss(map.pick(p, g.F, g.room)); return; }
   visit = null;
   const person = under({ g, world, land, map, guests: guests.values(), time }, e.clientX * k, e.clientY * k, p, e.pointerType === 'mouse' ? 1 : 4)?.o;
   if (person?.kind === 'villager' || person?.kind === 'pet') { approachTo(person); return; }

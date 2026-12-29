@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { HALF, onBits } from '../src/grid.js';
 import { cleanLook } from '../src/look.js';
 import { BOARD, timetable } from '../src/ferry.js';
-import { cleanAct, cleanText, CLOSED, HEAR, hoursAt, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
+import { cleanAct, cleanHeld, cleanPet, cleanText, CLOSED, HEAR, hoursAt, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
 const SLACK = 1.25, RESERVE = 6; // Zuschlag aufs Lauftempo und Vorrat in Kacheln, falls Nachrichten gebündelt ankommen
 const RATE = 12, BURST = 40; // Nachrichten pro Sekunde und Vorrat
@@ -89,9 +89,15 @@ export class Island extends DurableObject {
         const [x, y] = this.where(p, now);
         for (const [other, q] of this.players()) if (Math.hypot(this.where(q, now)[0] - x, this.where(q, now)[1] - y) <= HEAR) this.send(other, { t: 'sag', id: p.id, text });
       }
+    } else if (msg.t === 'hat') {
+      p.h = cleanHeld(msg.h);
+      this.tell({ t: 'hat', id: p.id, h: p.h }, ws);
+    } else if (msg.t === 'tier') {
+      const pet = cleanPet(msg, p.x, p.y);
+      if (pet && (pet.m === 'weg' || p.act?.f === undefined)) this.petting(ws, p, pet);
     } else if (msg.t === 'look') {
       const look = cleanLook(msg.look);
-      if (look) { p.look = look; this.tell({ t: 'neu', id: p.id, look, x: p.x, y: p.y, act: p.act }, ws); }
+      if (look) { p.look = look; this.tell({ t: 'neu', id: p.id, look, x: p.x, y: p.y, act: p.act, h: p.h, tier: p.tier }, ws); }
     }
     ws.serializeAttachment(p);
   }
@@ -101,7 +107,7 @@ export class Island extends DurableObject {
     if (!look || key.length < 16 || !this.allowed(x, y)) return this.dismiss(ws, CLOSED.refused, 'abgelehnt');
     // Dieselbe Seite meldet sich nach einem Funkloch neu, bevor die alte Verbindung aufgefallen ist
     for (const [old, q] of this.players()) if (q.key === key) this.dismiss(old, CLOSED.replaced, 'ersetzt');
-    const others = this.players().map(([, q]) => ({ id: q.id, look: q.look, x: q.x, y: q.y, act: q.act }));
+    const others = this.players().map(([, q]) => ({ id: q.id, look: q.look, x: q.x, y: q.y, act: q.act, h: q.h, tier: q.tier }));
     if (others.length >= MAX_PLAYERS) return this.dismiss(ws, CLOSED.full, 'voll');
     let id = 1;
     while (others.some((o) => o.id === id)) id++;
@@ -109,6 +115,18 @@ export class Island extends DurableObject {
     ws.serializeAttachment({ ...p, id, key, look, x, y, act, reach: RESERVE });
     this.send(ws, { t: 'da', id, x, y, others });
     this.tell({ t: 'neu', id, look, x, y, act }, ws);
+  }
+
+  /** Umgang mit einem Tier. Gemerkt wird je Spieler nur das letzte, für alle, die später kommen; d: hat das Stöckchen. */
+  petting(ws, p, pet) {
+    const { n, m, r } = pet, team = this.players().filter(([other, q]) => other !== ws && q.tier?.m === 'spiel' && q.tier.n === n);
+    if (m === 'wurf') {
+      if (p.tier?.m !== 'spiel' || p.tier.n !== n) return;
+      if (!team.some(([, q]) => q.id === pet.an)) pet.an = p.id;
+      p.tier = { ...p.tier, d: pet.an === p.id };
+      for (const [other, q] of team) if (!!q.tier.d !== (q.id === pet.an)) other.serializeAttachment({ ...q, tier: { ...q.tier, d: q.id === pet.an } });
+    } else p.tier = m === 'weg' ? null : { n, m, x: pet.x, y: pet.y, r, d: m === 'spiel' && !team.length };
+    this.tell({ t: 'tier', id: p.id, ...pet });
   }
 
   webSocketClose(ws) { this.leave(ws); }

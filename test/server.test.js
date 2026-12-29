@@ -69,6 +69,27 @@ test('Laufen, sprechen, Unsinn', { skip }, async () => {
   await until(() => b.of('weg').length, 'Abschied');
   b.ws.close();
 });
+test('Tiere und Brot: alle sehen dasselbe, auch wer später kommt', { skip }, async () => {
+  const own = (await (await post('?seed=4242')).json()).id, [x, y] = start;
+  const a = await join(start, undefined, own), b = await join(start, undefined, own), A = a.of('da')[0].id, B = b.of('da')[0].id;
+  a.send({ t: 'hat', h: 'bread' }); b.send({ t: 'hat', h: 'Unsinn' });
+  assert.equal((await until(() => b.of('hat')[0], 'Brot')).h, 'bread');
+  assert.equal((await until(() => a.of('hat')[0], 'Unsinn in der Hand')).h, '');
+  a.send({ t: 'tier', n: 1, m: 'wurf', x: x + 3, y, an: B }); // spielt noch gar nicht
+  a.send({ t: 'tier', n: 1, m: 'spiel', x, y }); b.send({ t: 'tier', n: 1, m: 'spiel', x, y });
+  await until(() => [a, b].every((p) => p.of('tier').length === 2), 'beide spielen');
+  a.send({ t: 'tier', n: 1, m: 'wurf', x: x + 3, y, an: B });
+  await until(() => [a, b].every((p) => p.of('tier').length === 3), 'Wurf');
+  assert.deepEqual(a.of('tier'), b.of('tier'), 'verschiedene Reihenfolge');
+  assert.equal(a.of('tier')[2].an, B);
+  const c = await join(start, undefined, own), who = Object.fromEntries(c.of('da')[0].others.map((o) => [o.id, o]));
+  assert.equal(who[A].h, 'bread'); assert.equal(who[A].tier.d, false); assert.equal(who[B].tier.d, true); assert.equal(who[B].tier.m, 'spiel');
+  b.send({ t: 'tier', n: 1, m: 'wurf', x: x + 3, y, an: 17 }); // den gibt es nicht: zurück zum Werfer
+  assert.equal((await until(() => c.of('tier')[0], 'zweiter Wurf')).an, B);
+  a.send({ t: 'tier', n: 1, m: 'weg' });
+  await until(() => c.of('tier').some((m) => m.m === 'weg' && m.id === A), 'Ende');
+  for (const p of [a, b, c]) p.ws.close();
+});
 test('Neu verbinden und volle Insel', { skip }, async () => {
   const own = (await (await post('?seed=4242')).json()).id, key = 'derselbe-schluessel'; // eigene Insel, damit niemand aus anderen Tests mitzählt
   const old = await join(start, key, own), fresh = await join(start, key, own);

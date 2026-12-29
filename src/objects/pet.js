@@ -73,6 +73,7 @@ export function pet({ type, name, female, house, spots, way, seed = 1 }) {
     /** In der Form der Bewohner, damit Antippen und Kärtchen gleich gehen. */
     get place() { return { inside: !stray && act === 'in' }; },
     get asleep() { return !stray && act === 'nap'; },
+    claim: null, holder: null, after: '', // wem es nachläuft, wer beim Spielen das Stöckchen bekommt, Name eines Mitspielers fürs Kärtchen; gesetzt von main.js
     petted: null, // 'sit' oder 'roll', solange es gestreichelt wird
     /** Holt es gerade ein Stöckchen, und hat es das schon im Maul? */
     get fetches() { return !!stray?.fetch; },
@@ -95,11 +96,15 @@ export function pet({ type, name, female, house, spots, way, seed = 1 }) {
 
     /** Lädt es ein, eine Weile mitzukommen. hold: so viele Sekunden bleibt es erst einmal stehen. */
     invite(now, seconds, hold = 0) { if (this.place.inside) return; stray = { ...stray, hold: now + hold * 1000, x: this.x, y: this.y, until: now + seconds * 1000, path: stray?.path ?? [], next: 0, still: 0, home: false }; },
+    /** Rückt es dorthin, wo andere es gerade sehen. */
+    shift(x, y) { if (stray && hypot(x - stray.x, y - stray.y) > 0.4) Object.assign(stray, { x, y, path: [], next: 0 }); },
+    /** Schickt es zurück auf seinen eigenen Weg. */
+    release() { if (stray) Object.assign(stray, { until: 0, fetch: null, hold: 0 }); },
     /** Verlängert das Mitlaufen. */
     keep(now, seconds) { if (stray) stray.until = now + seconds * 1000; },
     /** Schickt es zu einem Stöckchen, das zur Zeit land bei p aufkommt. */
     fetch(p, land, now) { this.invite(now, 30); if (stray) stray.fetch = { at: p, land, got: false }; },
-    /** Einmal je Bild vor update(): dem Spieler nach oder zurück auf den eigenen Weg. seen: ist es im Bild? */
+    /** Einmal je Bild vor update(): jemandem nach (me) oder zurück auf den eigenen Weg. seen: ist es im Bild? */
     stroll(dt, now, me, map, seen) {
       const apart = hypot(me.x - this.x, me.y - this.y);
       if (!stray) {

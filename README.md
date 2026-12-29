@@ -172,7 +172,9 @@ Jeder sieht nur Spuren, die entstanden sind, seit er zuschaut. Die Formel in `co
 In jedem Dorf leben fünf Tiere, auf jedem Hof ein Hund (`src/pets.js`, `src/objects/pet.js`). Sie streifen zwischen Haustüren umher und schlafen nachts im eigenen Haus. Wo sie sind, folgt allein aus der Uhr, alle Mitspieler sehen sie also am selben Ort.
 Antippen heißt streicheln: Die Figur kniet sich daneben (`petIt` und `crouch` in `main.js`), Katzen schnurren, gute Bekannte rollen sich auf den Rücken.
 Läuft ein Hund mit, kann man im Freien Stöckchen werfen (`src/play.js`, Knopf oder Taste T). `aim` sucht eine Stelle, die der Hund erreicht, `fetch` in `pet.js` schickt ihn hin und zurück.
-Ein waches Tier läuft nach dem Streicheln eine Weile mit, manche tun das auch von selbst. Das sieht nur, wem es folgt; danach kehrt es an die gemeinsame Stelle zurück (`stroll`).
+Ein waches Tier läuft nach dem Streicheln eine Weile mit, manche tun das auch von selbst. Läuft es von selbst mit, sieht das nur, wem es folgt; danach kehrt es an die gemeinsame Stelle zurück (`stroll`).
+
+Gestreichelte Tiere und das Spiel mit dem Stöckchen sehen auf gemeinsamen Inseln alle. Jede Handlung geht als `tier` zum Server und gilt erst, wenn sie von dort zurückkommt, auch beim Absender (`withPet`, `petEvent`). So sehen alle dieselbe Reihenfolge, und jeder Browser rechnet den Weg des Tieres selbst. Spielen mehrere mit einem Hund, bringt er das Stöckchen reihum (`leader`, `team`).
 Tiere werden mit einem eigenen Würfel verteilt und zählen nicht zum Fingerabdruck der Insel.
 
 ## Spielfigur
@@ -278,7 +280,7 @@ es kann also nur ein veränderlicher Raum zugleich da sein.
 In jeder Bäckerei kann man einkaufen, solange dort jemand verkauft. `src/bakery.js` enthält Waren (`GOODS`), Geldbeutel und die Sätze des
 Bäckers, die Knöpfe stehen in `main.js` (`shopNote`), Brot und Brötchen in der Hand in `look.js` (`HELD`). Im Beutel sind zehn Taler, nach
 acht Minuten, also einem Spieltag, ist er wieder voll. Verdienen muss man nichts. Beutel und Brot bleiben im Browser
-(`funamisland.beutel`). Der Server weiß davon nichts, Mitspieler sehen das Brot deshalb nicht.
+(`funamisland.beutel`). Taler kennt der Server nicht. Was man in der Hand hat, meldet `hat`, damit Mitspieler es sehen.
 
 ## Ausruhen und Angeln
 

@@ -2,17 +2,21 @@
 // Alle Nachrichten sind JSON mit dem Feld t. Positionen sind Kacheln, auf Hundertstel gerundet.
 //
 // Server -> Spiel   insel {seed, epoch, now, sum, world}  gleich nach dem Verbinden
-//                   da    {id, x, y, others}           man ist auf der Insel, others: [{id, look, x, y, act}]
-//                   neu   {id, look, x, y, act}        jemand kommt dazu oder ändert sein Aussehen
+//                   da    {id, x, y, others}           man ist auf der Insel, others: [{id, look, x, y, act, h, tier}]
+//                   neu   {id, look, x, y, act, h, tier}  jemand kommt dazu oder ändert sein Aussehen
 //                   geh   {id, x, y}                   jemand ist gelaufen
 //                   tut   {id, act}                    jemand setzt sich, legt sich hin, angelt, fährt Fähre (act siehe cleanAct) oder steht auf (null)
 //                   sag   {id, text}                   jemand in der Nähe sagt etwas, auch man selbst: erst dann erscheint die Sprechblase
+//                   hat   {id, h}                      jemand hat etwas in der Hand (siehe HELD)
+//                   tier  {id, n, m, ...}              jemand beschäftigt sich mit einem Tier (siehe cleanPet); geht auch an den Absender, damit alle dieselbe Reihenfolge sehen
 //                   weg   {id}                         jemand geht
 //                   halt  {x, y}                       Schritt abgelehnt, zurück an diese Stelle
 // Spiel -> Server   rein  {key, look, x, y, act}       Figur betritt die Insel, key ist geheim und je Seite neu; act nur, wenn sie nach einem Funkloch noch auf der Fähre sitzt
 //                   geh   {x, y}                       höchstens alle SEND_MS; von der Fähre aus: aussteigen
 //                   tut   {act}
 //                   sag   {text}
+//                   hat   {h}
+//                   tier  {n, m, x, y, r, an}
 //                   look  {look}
 
 import { FLEET, SEATS } from './ferry.js';
@@ -54,4 +58,23 @@ export function cleanAct(act, x, y) {
   if (Number.isInteger(act.f)) return act.f >= 0 && act.f < FLEET && Number.isInteger(act.p) && act.p >= 0 && act.p < SEATS ? { f: act.f, p: act.p } : null;
   const to = { x: round(Number(act.x)), y: round(Number(act.y)) };
   return Math.hypot(to.x - x, to.y - y) < 5 ? to : null;
+}
+
+/** Was andere in der Hand sehen: Brot, Brötchen oder einen Happen. Das Stöckchen folgt aus dem Spiel mit dem Hund. */
+export const HELD = ['roll', 'bread', 'eat'];
+export const cleanHeld = (h) => (HELD.includes(h) ? h : '');
+
+export const THROW = 7; // so weit fliegt ein Stöckchen, in Kacheln
+const PETS = 100;
+/** Umgang mit Tier Nummer n: 'knie' streicheln (r: es rollt sich auf den Rücken), 'mit' läuft mir nach, 'spiel' ich spiele Apportieren,
+ * 'wurf' Stöckchen nach x, y, der Hund bringt es Spieler an, 'weg' es gehört mir nicht mehr. x, y ist sonst die Stelle des Tiers. */
+export function cleanPet(msg, x, y) {
+  if (!msg || typeof msg !== 'object' || !Number.isInteger(msg.n) || msg.n < 0 || msg.n >= PETS || !['knie', 'mit', 'spiel', 'wurf', 'weg'].includes(msg.m)) return null;
+  const { n, m } = msg;
+  if (m === 'weg') return { n, m };
+  const to = { n, m, x: round(Number(msg.x)), y: round(Number(msg.y)) };
+  if (!(Math.hypot(to.x - x, to.y - y) < (m === 'wurf' ? THROW + 1 : 15))) return null;
+  if (m === 'knie') to.r = msg.r === true;
+  if (m === 'wurf') to.an = Number.isInteger(msg.an) ? msg.an : 0;
+  return to;
 }
