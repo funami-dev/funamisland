@@ -4,6 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { HALF, onBits } from '../src/grid.js';
 import { cleanLook } from '../src/look.js';
 import { claim, HOMES, OWNER, pack, unpack, vacate } from '../src/home.js';
+import { cleanBeds, tend } from '../src/garden.js';
 import { BOARD, timetable } from '../src/ferry.js';
 import { cleanAct, cleanHeld, cleanPet, cleanText, CLOSED, HEAR, hoursAt, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
@@ -101,6 +102,12 @@ export class Island extends DurableObject {
       const changed = claim(this.homes, { own: p.own, name: p.look.name || 'Unbekannt', n: msg.n, items: unpack(msg.items), pet: msg.pet }, now);
       if (changed.length) this.settled(changed);
       else if (msg.n >= 0 && msg.n < HOMES) this.send(ws, this.homeAt(msg.n, p.own)); // dort wohnt schon jemand
+    } else if (msg.t === 'beet') {
+      const h = Number.isInteger(msg.n) ? this.homes[msg.n] : null;
+      if (h) {
+        h.beds = cleanBeds(h.beds);
+        if (tend(h.beds, msg, now, h.own === p.own)) { this.ctx.storage.kv.put('homes', this.homes); this.tell({ t: 'beet', n: msg.n, beds: h.beds, id: p.id }); }
+      }
     } else if (msg.t === 'look') {
       const look = cleanLook(msg.look), n = this.homes.findIndex((h) => h && h.own === p.own);
       if (look && n >= 0 && look.name && look.name !== this.homes[n].name) { this.homes[n].name = look.name; this.settled([n]); }
@@ -146,7 +153,7 @@ export class Island extends DurableObject {
     for (const n of list) for (const [ws, q] of this.players()) this.send(ws, this.homeAt(n, q.own));
   }
   /** Stand eines Hauses, wie ihn der Spieler mit der Kennung own sehen darf: Fremde Kennungen bleiben geheim. */
-  homeAt(n, own) { const h = this.homes[n]; return { t: 'haus', n, name: h?.name ?? '', items: pack(h?.items ?? []), pet: h?.pet ?? '', mine: !!h && h.own === own }; }
+  homeAt(n, own) { const h = this.homes[n]; return { t: 'haus', n, name: h?.name ?? '', items: pack(h?.items ?? []), pet: h?.pet ?? '', beds: cleanBeds(h?.beds), mine: !!h && h.own === own }; }
 
   webSocketClose(ws) { this.leave(ws); }
   webSocketError(ws) { this.leave(ws); }

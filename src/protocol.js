@@ -9,7 +9,8 @@
 //                   sag   {id, text}                   jemand in der Nähe sagt etwas, auch man selbst: erst dann erscheint die Sprechblase
 //                   hat   {id, h}                      jemand hat etwas in der Hand (siehe HELD)
 //                   tier  {id, n, m, ...}              jemand beschäftigt sich mit einem Tier (siehe cleanPet); geht auch an den Absender, damit alle dieselbe Reihenfolge sehen
-//                   haus  {n, name, items, pet, mine} wer im leeren Haus Nummer n wohnt und wie es eingerichtet ist (pack in home.js), pet: Name des Tiers dort; name leer: wieder frei; mine: es ist das eigene. Wer nicht einziehen darf, bekommt so den wahren Stand
+//                   haus  {n, name, items, pet, beds, mine}  wer im leeren Haus Nummer n wohnt und wie es eingerichtet ist (pack in home.js), pet: Name des Tiers dort; name leer: wieder frei; mine: es ist das eigene. Wer nicht einziehen darf, bekommt so den wahren Stand
+//                   beet  {n, beds, id}               Stand der Beete bei Haus n (siehe garden.js), id: wer dort gerade etwas getan hat
 //                   weg   {id}                         jemand geht
 //                   halt  {x, y}                       Schritt abgelehnt, zurück an diese Stelle
 // Spiel -> Server   rein  {key, own, look, x, y, act}  Figur betritt die Insel, key ist geheim und je Seite neu, own ist geheim und bleibt im Browser: damit gehört einem ein Haus; act nur, wenn sie nach einem Funkloch noch auf der Fähre sitzt
@@ -19,6 +20,7 @@
 //                   hat   {h}
 //                   tier  {n, m, x, y, r, an}
 //                   haus  {n, items, pet}           in Haus n einziehen oder umziehen, das eigene umräumen oder ein Tier aufnehmen
+//                   beet  {n, i, a, k}               am Beet i von Haus n arbeiten (tend in garden.js): gießen darf jeder, pflanzen und ernten nur der Besitzer
 //                   look  {look}
 
 import { FLEET, SEATS } from './ferry.js';
@@ -62,8 +64,8 @@ export function cleanAct(act, x, y) {
   return Math.hypot(to.x - x, to.y - y) < 5 ? to : null;
 }
 
-/** Was andere in der Hand sehen: Brot, Brötchen oder einen Happen. Das Stöckchen folgt aus dem Spiel mit dem Hund. */
-export const HELD = ['roll', 'bread', 'eat'];
+/** Was andere in der Hand sehen: Brot, Brötchen, einen Happen oder die Gießkanne. Das Stöckchen folgt aus dem Spiel mit dem Hund. */
+export const HELD = ['roll', 'bread', 'eat', 'can'];
 export const cleanHeld = (h) => (HELD.includes(h) ? h : '');
 
 export const THROW = 7; // so weit fliegt ein Stöckchen, in Kacheln

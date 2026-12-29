@@ -1,6 +1,7 @@
 // Das eigene Haus: was darin steht, wo etwas hinpasst und wie es gespeichert wird. Ohne Bild und Bedienung, damit es sich testen lässt.
 // Ein Möbel ist {k: Art, x, y: Mitte im Raum, r: Vierteldrehungen, c: Farbe}. Der Raum liegt wie in room.js: y = 0 ist die Türwand, x = 0 die Tür.
 import { COLORS, FURNITURE } from './objects/furniture.js';
+import { cleanBeds } from './garden.js';
 
 export const MOST = 24; // so viele Möbel passen hinein
 export const SPACE = { L: -2.3, R: 2.3, B: -3.3, F: -0.1 }; // Innenmaß; alle leeren Häuser sind gleich groß, so zieht die Einrichtung mit um
@@ -51,14 +52,14 @@ export function cleanItems(list) {
   }
   return out;
 }
-/** Gespeichertes Haus: {seed, n: welches der leeren Häuser, items, pet: {seed, name} falls ein Tier eingezogen ist} oder null. */
+/** Gespeichertes Haus: {seed, n: welches der leeren Häuser, items, beds: Beete, pet: {seed, name} falls ein Tier eingezogen ist} oder null. */
 export function cleanHome(o) {
   if (!o || typeof o !== 'object' || !Number.isInteger(o.seed) || o.seed < 1 || !Number.isInteger(o.n) || o.n < 0) return null;
   const { pet } = o, tame = pet && Number.isInteger(pet.seed) && typeof pet.name === 'string' && pet.name.length < 20;
-  return { seed: o.seed, n: o.n, items: cleanItems(o.items), ...(tame && { pet: { seed: pet.seed, name: pet.name } }) };
+  return { seed: o.seed, n: o.n, items: cleanItems(o.items), beds: cleanBeds(o.beds), ...(tame && { pet: { seed: pet.seed, name: pet.name } }) };
 }
 
-// --- Häuser auf gemeinsamen Inseln. Der Server führt die Liste, je Haus {own, name, items, pet, seen} oder null; pet ist der Name des Tiers, das im Körbchen schläft -----------
+// --- Häuser auf gemeinsamen Inseln. Der Server führt die Liste, je Haus {own, name, items, pet, beds, seen} oder null; pet ist der Name des Tiers, das im Körbchen schläft -----------
 
 export const HOMES = 4; // so viele leere Häuser hat jede Insel
 export const AWAY_DAYS = 30; // so lange bleibt ein Haus stehen, ohne dass sein Besitzer vorbeikommt
@@ -81,7 +82,7 @@ export function claim(homes, { own, name, n, items, pet }, now) {
   if (!Number.isInteger(n) || n < 0 || n >= HOMES || (homes[n] && homes[n].own !== own)) return [];
   const old = homes.findIndex((h) => h?.own === own);
   const tame = typeof pet === 'string' && pet && pet.length < 20 ? pet : homes[old]?.pet ?? null, taken = basket(items) && homes.some((h) => h && h.own !== own && h.pet === tame && basket(h.items));
-  homes[n] = { own, name, items, pet: taken ? null : tame, seen: now };
+  homes[n] = { own, name, items, pet: taken ? null : tame, beds: cleanBeds(homes[old]?.beds), seen: now }; // der Garten zieht mit um
   if (old < 0 || old === n) return [n];
   homes[old] = null;
   return [old, n];

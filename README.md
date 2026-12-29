@@ -284,6 +284,14 @@ Lieblingsplätze liegen dann um das eigene Haus, und nachts schläft es im Körb
 Kommt man heim, läuft es einem entgegen (`petNote`). Es wohnt nur da, solange ein Körbchen im Haus steht. Gemerkt werden Insel und Name im selben
 Eintrag wie das Haus, auf gemeinsamen Inseln beim Haus auf dem Server: Dort sehen es alle, und jedes Tier wohnt nur bei einem. Zieht man auf eine andere Insel, bleibt es zurück und wartet dort.
 
+### Garten
+
+Neben jedem leeren Haus liegen sechs Beete (`gardens` in `src/objects/garden.js` sucht den Platz). Wer dort wohnt, pflanzt Blumen und Gemüse, gießt und
+erntet (Knopf „Garten“, `gardenNote` in `main.js`). `src/garden.js` enthält Arten (`PLANTS`), Wachstum (`growth`) und wer was darf (`tend`). Eine Pflanze
+wächst nur in feuchter Erde: Einmal gießen reicht für einen Spieltag, nach drei feuchten Tagen ist sie fertig. Sie verwelkt nie. Gespeichert werden nur
+Pflanz- und Gießzeiten, den Stand rechnet jeder selbst aus. Auf gemeinsamen Inseln zählt auch der Regen, während man weg ist, und Nachbarn dürfen
+gießen, aber nichts ernten. Der Garten zieht mit um.
+
 ## Bäckerei
 
 In jeder Bäckerei kann man einkaufen, solange dort jemand verkauft. `src/bakery.js` enthält Waren (`GOODS`), Geldbeutel und die Sätze des

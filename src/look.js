@@ -71,6 +71,7 @@ const HELD = {
   bread: [[['.NNNNN.', 'NNnNnNN', 'nnnnnnn'], 9, 2], [['NN', 'nN', 'NN', 'nn'], 8, -1]],
   stick: [[['...qQ', '..qQ.', '.qQ..', 'qQ...'], 6, 6], [['...qQ', '..qQ.', '.qQ..', 'qQ...'], 6, 6]],
   throw: [[['..s', '.T.', 'T..'], 4, 7], [['..s', '.T.', 'T..'], 4, 7]],
+  can: [[['.kk....', 'k..k..K', 'kKKKkKK', '.KKKKK.', '.KKKKk.'], 8, 4], [['.kk.', 'KKKK', 'KKKk'], 9, -1]],
   eat: [[['NN', 'nN'], 5, 7], [null, 0, 0]],
 };
 const W = 13, H = 19, LEFT = 2, TOP = 4;

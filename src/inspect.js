@@ -3,6 +3,7 @@ import { onBridge } from './objects/bridge.js';
 import { aboutPet } from './pets.js';
 import { aboutHouse, aboutPerson } from './people.js';
 import { DECK } from './objects/harbor.js';
+import { aboutGarden } from './garden.js';
 import { townAt } from './plan.js';
 import { SEA } from './terrain.js';
 
@@ -25,7 +26,7 @@ function walls(o, x, y, z) {
 export function under({ g, world, land, map, guests, time }, px, py, ground, margin = 0) {
   const { F } = g, at = (z) => [ground[0] + F[0] / F[2] * z, ground[1] + F[1] / F[2] * z], room = g.room;
   const near = world.filter((o) => { // Abstand vom Blickstrahl, von oben gesehen
-    if (o.kind === 'house' ? o === room?.owner : !(o.kind in THINGS || o.kind === 'boat' || o.kind === 'herd' || o.kind === 'ducks' || o.kind === 'acre')) return false;
+    if (o.kind === 'house' ? o === room?.owner : !(o.kind in THINGS || o.kind === 'boat' || o.kind === 'herd' || o.kind === 'ducks' || o.kind === 'acre' || o.kind === 'garden')) return false;
     const len = TOP / F[2] * Math.hypot(F[0], F[1]), [ux, uy] = [F[0], F[1]].map((v) => v / Math.hypot(F[0], F[1])), dx = o.x - ground[0], dy = o.y - ground[1];
     const along = Math.max(-6, Math.min(len, dx * ux + dy * uy));
     return Math.hypot(dx - ux * along, dy - uy * along) < o.r + 0.5;
@@ -38,6 +39,7 @@ export function under({ g, world, land, map, guests, time }, px, py, ground, mar
       case 'boat': { return z > -SEA - 0.3 && z < 0.9 - SEA + (o.mast && d < 0.6 ? 2.6 : 0) && (o.covers ? o.covers(x, y) : d < 1.2); }
       case 'herd': case 'ducks': return false;
       case 'acre': return z < 0.12 && Math.abs(o.x - x) < o.w / 2 && Math.abs(o.y - y) < o.d / 2;
+      case 'garden': return z < 0.35 && Math.abs(o.x - x) < o.w / 2 && Math.abs(o.y - y) < o.d / 2;
       case 'ruin': return z < 1.6 && Math.abs(o.x - x) < o.w / 2 + 0.2 && Math.abs(o.y - y) < o.d / 2 + 0.2;
       default: return z < o.h && d < Math.min(o.r, o.kind === 'rock' ? o.r * 0.8 : 0.9);
     }
@@ -78,6 +80,7 @@ export function describe(o, { world, land, bond, level }) {
     case 'villager': return aboutPerson(o, land.towns, bond(o));
     case 'pet': return aboutPet(o, level?.(o) ?? 0);
     case 'house': return aboutHouse(o, people, town);
+    case 'garden': return aboutGarden(o);
     case 'boat': {
       if (o.type === 'ferry') {
         const aboard = people.filter((p) => p.ride?.k === o.index).length;

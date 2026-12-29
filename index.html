@@ -92,14 +92,16 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 #info b{font:inherit;font-size:20px;color:#f7d65c}
 #info span:nth-child(2){color:#f6f3e2}
 #info i{font-style:normal;color:#a9d47c}
-#home,#shop,#adopt{padding:0 14px;color:#fff;background:#3f7f45}
-:is(#home,#shop,#adopt):hover{background:#4a9150}
+#home,#shop,#adopt,#garden{padding:0 14px;color:#fff;background:#3f7f45}
+:is(#home,#shop,#adopt,#garden):hover{background:#4a9150}
 #shop:disabled{background:#241a30cc;color:#c9bdd2}
 #eat,#play{padding:0 14px}
-#counter{position:fixed;z-index:2;left:50%;bottom:max(10px,env(safe-area-inset-bottom));translate:-50%;width:min(430px,calc(100% - 20px));padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
-#counter p{margin:0;padding:2px 4px 6px;color:#f7d65c;font-size:19px}
-#counter button{width:auto;height:54px;padding:0 4px;font:inherit;line-height:1.05;white-space:pre-line}
+#counter,#patch{position:fixed;z-index:2;left:50%;bottom:max(10px,env(safe-area-inset-bottom));translate:-50%;width:min(430px,calc(100% - 20px));padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
+:is(#counter,#patch) p{margin:0;padding:2px 4px 6px;color:#f7d65c;font-size:19px}
+:is(#counter,#patch) button{width:auto;height:54px;padding:0 4px;font:inherit;line-height:1.05;white-space:pre-line}
 #counter .tools{grid-template-columns:3fr 3fr 2fr}
+#patch .tools{grid-template-columns:repeat(3,1fr)}
+#patch button{height:44px}
 .buying :is(.bl,.br){display:none}
 #decor{position:fixed;z-index:2;left:50%;bottom:max(10px,env(safe-area-inset-bottom));translate:-50%;width:min(430px,calc(100% - 20px));padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
 #decor p{margin:0;padding:2px 4px 6px;color:#f7d65c;font-size:19px}
@@ -137,7 +139,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
     <button id="sound" aria-pressed="false" title="Taste M"><svg hidden width="18" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 5h3v6H1zM4 4h2v8H4zM6 2h2v12H6zM10 6h2v4h-2zM13 3h2v2h-2zM15 5h2v6h-2zM13 11h2v2h-2z"/></svg><svg width="18" height="16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 5h3v6H1zM4 4h2v8H4zM6 2h2v12H6zM10 5h2v2h-2zM12 7h2v2h-2zM10 9h2v2h-2zM14 5h2v2h-2zM14 9h2v2h-2z"/></svg><span>Ton aus</span></button>
     <button id="dice">Neue Welt</button>
     <button id="homeward" hidden>Nach Hause</button>
-    <p>Boden antippen: laufen<br>Bewohner antippen: grüßen<br>Hund oder Katze: streicheln<br>Hund dabei: Stöckchen werfen<br>Bank oder Bett: ausruhen<br>Wasser: angeln<br>Fähre am Steg: mitfahren<br>Haus mit gelbem Schild: einziehen<br>Bäckerei: Brot kaufen<br>Zeigen oder lange drücken:<br>wer oder was ist das?</p>
+    <p>Boden antippen: laufen<br>Bewohner antippen: grüßen<br>Hund oder Katze: streicheln<br>Hund dabei: Stöckchen werfen<br>Bank oder Bett: ausruhen<br>Wasser: angeln<br>Fähre am Steg: mitfahren<br>Haus mit gelbem Schild: einziehen<br>Beete am Haus: gärtnern<br>Bäckerei: Brot kaufen<br>Zeigen oder lange drücken:<br>wer oder was ist das?</p>
   </div>
   <button id="speak" class="small" aria-label="Etwas sagen (Eingabetaste)" aria-expanded="false" aria-controls="talk"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path fill-rule="evenodd" d="M2 2h12v1h1v7h-1v1H8v1H7v1H6v1H4v-3H2v-1H1V3h1zM4 5v1h8V5zM4 7v1h5V7z"/></svg></button>
 </div>
@@ -164,6 +166,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
   <button id="shop" class="small" hidden>Einkaufen</button>
   <button id="eat" class="small" hidden></button>
   <button id="adopt" class="small" hidden></button>
+  <button id="garden" class="small" hidden></button>
   <button id="play" class="small" title="Taste T" hidden></button>
 </div>
 <div class="corner br">
@@ -179,6 +182,10 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 <div id="counter" role="group" aria-label="Bäckerei" hidden>
   <p data-purse role="status"></p>
   <div class="tools"><button type="button" data-buy="roll"></button><button type="button" data-buy="bread"></button><button type="button" data-leave-shop class="quiet" title="Esc">Fertig</button></div>
+</div>
+<div id="patch" role="group" aria-label="Garten" hidden>
+  <p data-beds role="status"></p>
+  <div class="tools"><button type="button" data-water>Gießen</button><button type="button" data-pick>Ernten</button><button type="button" data-leave-patch class="quiet" title="Esc">Fertig</button></div>
 </div>
 <p id="view" class="unseen" aria-live="polite"></p>
 <p id="heard" class="unseen" aria-live="polite"></p>

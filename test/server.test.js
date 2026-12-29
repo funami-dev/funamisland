@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fingerprint } from '../src/walk.js';
+import { cleanBeds } from '../src/garden.js';
 import { pack, unpack } from '../src/home.js';
 import { MAX_PLAYERS } from '../src/protocol.js';
 import { far, furnished, island, LOOK } from './hilfe.js';
@@ -96,7 +97,7 @@ test('Häuser: einziehen, umräumen, umziehen, wiederkommen', { skip }, async ()
   const a = await join(start, undefined, own, A), b = await join(start, undefined, own, B), last = (p) => p.of('haus').at(-1), told = (p, k) => until(() => p.of('haus').length >= k, 'Haus');
   a.send({ t: 'haus', n: 2, items: [bed, ['quatsch', 0, 0, 0, 0], bed] });
   await told(a, 1); await told(b, 1);
-  assert.deepEqual(last(a), { t: 'haus', n: 2, name: LOOK.name || 'Unbekannt', items: [bed], pet: '', mine: true });
+  assert.deepEqual(last(a), { t: 'haus', n: 2, name: LOOK.name || 'Unbekannt', items: [bed], pet: '', beds: cleanBeds(), mine: true });
   assert.equal(last(b).mine, false);
   b.send({ t: 'haus', n: 2, items: [] }); await told(b, 2); // besetzt: Nur er selbst erfährt den wahren Stand
   assert.deepEqual(last(b).items, [bed]); assert.equal(a.of('haus').length, 1);
@@ -122,4 +123,19 @@ test('Neu verbinden und volle Insel', { skip }, async () => {
   assert.equal([fresh, ...many].filter((p) => p.of('da').length).length, MAX_PLAYERS);
   assert.equal(many.filter((p) => p.code === 4001).length, 3);
   for (const p of [fresh, ...many]) p.ws.close();
+});
+test('Garten: Nachbarn gießen, ernten darf nur der Besitzer', { skip }, async () => {
+  const isle = (await (await post('?seed=4242')).json()).id, key = 'b'.repeat(32), a = await join(start, undefined, isle, key), b = await join(start, undefined, isle, 'c'.repeat(32));
+  a.send({ t: 'haus', n: 2, items: [] }); await until(() => b.of('haus').length, 'Einzug');
+  b.send({ t: 'beet', n: 2, i: 0, a: 'saat', k: 'tulip' }); b.send({ t: 'beet', n: 'constructor', i: 0, a: 'saat', k: 'tulip' }); b.send({ t: 'beet', n: 1, i: -1, a: 'giess' });
+  a.send({ t: 'beet', n: 2, i: 1, a: 'saat', k: 'carrot' });
+  const first = await until(() => b.of('beet')[0], 'Pflanzen');
+  assert.equal(first.beds[0], null); assert.equal(first.beds[1].k, 'carrot'); assert.equal(first.id, a.of('da')[0].id);
+  b.send({ t: 'beet', n: 2, i: -1, a: 'giess' });
+  assert.equal((await until(() => a.of('beet')[1], 'Gießen')).beds[1].w.length, 1);
+  b.send({ t: 'beet', n: 2, i: 1, a: 'ernte' }); a.send({ t: 'haus', n: 0, items: [] });
+  assert.equal((await until(() => b.of('haus').find((m) => m.n === 0), 'Umzug')).beds[1].k, 'carrot');
+  const c = await join(start, undefined, isle), home = c.of('da')[0].homes[0];
+  assert.equal(home.beds[1].k, 'carrot'); assert.ok(!JSON.stringify(c.log).includes(key), 'Kennung verraten');
+  for (const p of [a, b, c]) p.ws.close();
 });
