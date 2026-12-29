@@ -65,6 +65,7 @@ export function under({ g, world, land, map, guests, time }, px, py, ground, mar
   for (const o of world) {
     if (o.kind === 'villager') { if (o.spot) figure(o, o.spot); }
     else if (o.kind === 'pet') { if (o.spot) figure(o, o.spot, 7, 10); }
+    else if (o.kind === 'wild') for (const { p, name, wide, high } of o.seen) figure({ kind: 'wild', x: p[0], y: p[1], name }, p, wide, high);
     else if (near.includes(o) && (o.kind === 'herd' || o.kind === 'ducks')) for (let i = 0; i < (o.count ?? 0); i++) figure(o, [...(o.kind === 'herd' ? o.at(i, time) : o.swim(i, time)), 0], o.kind === 'herd' ? 13 : 7, o.kind === 'herd' ? 18 : 9);
   }
   for (const o of guests) if (o.view) figure(o, o.view);
@@ -91,6 +92,7 @@ export function describe(o, { world, land, bond, level }) {
     }
     case 'pier': return { title: `Steg ${land.towns.reduce((a, t) => (Math.hypot(t.x - o.x, t.y - o.y) < Math.hypot(a.x - o.x, a.y - o.y) ? t : a)).name}`, lines: [] };
     case 'herd': return { title: pets[o.type], lines: [] };
+    case 'wild': return { title: o.name, lines: [] };
     case 'ducks': return { title: 'Ente', lines: [] };
     case 'bridge': return { title: 'Brücke', lines: [] };
     case 'acre': return { title: CROPS[o.crop] ?? 'Feld', lines: [] };

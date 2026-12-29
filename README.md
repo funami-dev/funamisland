@@ -71,6 +71,14 @@ Bewegungen folgen allein aus der Uhr (`env.time`). Nur Bewohner und Fischerboote
 - `ducks({ x, y, radius, adults, chicks })` zieht Runden auf dem See.
 - `fireflies({ x, y, count })` leuchtet zwischen etwa 20 und 5 Uhr.
 
+**Wilde Tiere:** `src/fauna.js` sucht ihnen Reviere und freie Wege, `src/objects/wild.js` zeichnet und bewegt sie. Sie reagieren auf niemanden.
+Ihr Ort folgt aus der gemeinsamen Uhr der Insel, darum sehen alle Spieler dieselben Tiere an derselben Stelle. Beim Überfahren erscheint nur der Name.
+
+- Je Insel ein Rudel aus drei Wölfen. Es lagert, wo Baumkronen es aus allen vier Blickrichtungen verdecken (`veiled()`).
+- Eine oder zwei Rotten Wildschweine: je ein Keiler, vier Bachen, sieben Frischlinge.
+- Höchstens zwei Gruppen Rehe an Waldrändern.
+- Eichhörnchen und Vögel (Spatz, Amsel, Blaumeise, Rotkehlchen) am Tag, Igel nur nachts, Frösche am Ufer, Maulwürfe in ihren Hügeln. Igel und Frösche fehlen im Winter.
+
 Figuren sind Pixelbilder aus Textzeilen, gezeichnet mit `sprite()` aus `src/sprite.js`.
 
 ## Neues Objekt
