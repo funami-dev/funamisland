@@ -68,6 +68,12 @@ export function room(o) {
     /** Wie viele Bewohner sind gerade wach hier? */
     company: () => [...who.values()].filter((s) => !p.spots[s.i].bed).length,
     get spots() { return p.spots; },
+    /** Was ein Bewohner einem zeigen kann: {k, at: Stelle davor in der Welt}. */
+    get sights() {
+      const bed = p.spots.find((s) => s.bed), seat = p.spots.find((s) => s.act === 'sit' && !s.host);
+      const by = (k, [x, y], ways) => { const at = ways.map(([a, b]) => f.at([x + a, y + b, 0]).slice(0, 2)).find((q) => this.free(...q)); return at && { k, at }; };
+      return [p.fires[0] && by('fire', p.fires[0], [[0, 0.5], [0, 0.7], [-0.6, 0.4], [0.6, 0.4]]), bed && by('bed', bed.at, [[0, 1.25], [0.65, 0.4], [-0.65, 0.4], [0, 1.5], [0.65, 0], [-0.65, 0]]), seat && by('seat', seat.at, [[0, 0.45], [0.45, 0], [-0.45, 0], [0, -0.45]])].filter(Boolean);
+    },
     bedtime: kind.late ?? 22,
 
     build(g) {
@@ -114,9 +120,9 @@ export function room(o) {
         const at = dt === null ? f.at([...p.spots[i].at, 0]) : f.at([0, -0.4, 0]); // war er schon da oder kommt er gerade herein?
         who.set(v, own = { i, x: at[0], y: at[1] });
       }
-      const s = p.spots[own.i], to = f.at([...s.at, 0]), dx = to[0] - own.x, dy = to[1] - own.y, far = Math.hypot(dx, dy), k = far < 0.02 ? 1 : Math.min(1, (dt ?? 1) / far);
+      const s = p.spots[own.i], to = v.leads ?? f.at([...s.at, 0]), dx = to[0] - own.x, dy = to[1] - own.y, far = Math.hypot(dx, dy), shown = !!v.leads, k = far < 0.02 ? 1 : Math.min(1, (dt ?? 1) / far);
       own.x += dx * k; own.y += dy * k; own.seen = true;
-      return { x: own.x, y: own.y, z: s.bed && k === 1 ? 0.3 : 0, walking: k < 1, act: k < 1 ? '' : s.bed ? 'sleep' : s.act ?? '', face: k < 1 ? [dx / far, dy / far] : f.dir([...s.face, 0]).slice(0, 2) };
+      return { x: own.x, y: own.y, z: s.bed && k === 1 && !shown ? 0.3 : 0, walking: k < 1, act: k < 1 || shown ? '' : s.bed ? 'sleep' : s.act ?? '', face: k < 1 ? [dx / far, dy / far] : f.dir([...s.face, 0]).slice(0, 2) };
     },
     /** Stehplatz an der Tür für einen Besucher. */
     stood() { const [x, y] = f.at([0.3, -0.75, 0]); return { x, y, z: 0, walking: false, act: '', face: f.dir([0, -1, 0]).slice(0, 2) }; },

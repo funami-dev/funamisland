@@ -145,7 +145,10 @@ test('Besuch: nur ins eigene Haus, alle erfahren davon', { skip }, async () => {
   a.send({ t: 'besuch', v: 'x', way: 1 }); a.send({ t: 'besuch', v: 3, way: 99 }); a.send({ t: 'besuch', v: 7, way: 1 }); a.send({ t: 'besuch', v: 8, way: 1 });
   const { calls } = await until(() => b.of('besuch')[0], 'Besuch'); await wait(300);
   assert.equal(b.of('besuch').length, 1); assert.equal(calls.length, 1); assert.deepEqual([calls[0].v, calls[0].n], [7, 1]);
-  const c = await join(start, undefined, isle); assert.deepEqual(c.of('da')[0].calls, calls);
+  b.send({ t: 'besuch', v: 7, way: 1, heim: true }); b.send({ t: 'besuch', v: 9, way: 0, heim: true }); b.send({ t: 'besuch', v: 10, way: 0, heim: true });
+  const { calls: both } = await until(() => a.of('besuch')[1], 'Anklopfen'); await wait(200);
+  assert.equal(a.of('besuch').length, 2, 'zu oft geklopft'); assert.deepEqual([both[1].v, both[1].n], [9, -1]);
+  const c = await join(start, undefined, isle); assert.deepEqual(c.of('da')[0].calls, both);
   for (const p of [a, b, c]) p.ws.close();
 });
 test('Suppe: der Besitzer kocht, Gäste essen mit', { skip }, async () => {

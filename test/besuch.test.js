@@ -1,10 +1,12 @@
 // Besuche: Bewohner kommen zu Spielern nach Hause, und alle sehen dasselbe.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cleanCalls, invite, knock, murmur, remarks, tasty, welcome } from '../src/calls.js';
+import { cleanCalls, HOME, host, invite, knock, murmur, remarks, tasty, welcome } from '../src/calls.js';
 import { FURNITURE } from '../src/objects/furniture.js';
 import { generate } from '../src/world.js';
-import { of, seeds } from './hilfe.js';
+import { cleanInvitation, cleanSeeds, RARE, tour } from '../src/invited.js';
+import { PLANTS } from '../src/garden.js';
+import { island, of, seeds } from './hilfe.js';
 
 const env = (t) => ({ shared: true, time: t * 20, hour: t % 24, day: Math.floor(t / 24), sky: { rain: 0, storm: 0 }, wind: 0.5, guests: [] });
 
@@ -27,6 +29,33 @@ test('Gäste reden über das, was wirklich da ist', () => {
     assert.ok(!remarks(call, { items: [{ k: 'rug' }], owned: 'dir' }).join().match(/Bett|Ofen|Tulpen/));
     assert.ok(murmur(call, { items: all }, 3, 60)); assert.equal(murmur(call, { items: all }, 10, 60), null); assert.ok(murmur(call, { items: all }, 40, 3));
   }
+});
+test('Gegenbesuch: Einladung, Samen und Rundgang', () => {
+  assert.ok(PLANTS[RARE].rare); assert.equal(cleanSeeds('x'), 0); assert.equal(cleanSeeds(1e9), 30); assert.equal(cleanSeeds('4'), 4);
+  assert.equal(cleanInvitation({ seed: 'x', name: 'A' }), null); assert.deepEqual(cleanInvitation({ seed: 1, name: 'A B', x: 1 }), { seed: 1, name: 'A B' });
+  assert.equal(host([], { v: 3, way: 0 }, 34)[0].n, HOME); assert.equal(host([], { v: 3, way: 0 }, 26), null); assert.equal(host([], { v: 3, way: 9 }, 34), null);
+  assert.equal(host(host([], { v: 3, way: 0 }, 34), { v: 3, way: 0 }, 35), null, 'ist schon daheim');
+  for (const seed of seeds(3)) {
+    const { objects, map } = island(seed);
+    for (const v of of(objects, 'villager')) if (v.lodging.room) {
+      const { sights } = v.lodging.room, steps = tour(v, sights, 'Ada', 1, true);
+      assert.ok(steps.length >= 4 && steps.length <= 8); assert.equal(steps.filter((s) => s.seeds).length, 1);
+      for (const { text, sight } of steps) {
+        assert.ok(text && text.length < 90 && !/[{}]|undefined/.test(text), text);
+        if (sight) { const [x, y] = map.nearest(...sight.at); assert.ok(Math.hypot(x - sight.at[0], y - sight.at[1]) < 0.8 && map.roomAt(x, y) === v.lodging.room, `${v.lodging.of.type} ${sight.k}`); }
+      }
+    }
+  }
+});
+for (const seed of seeds(3)) test(`Insel ${seed}: wer daheim erwartet wird, kommt heim`, () => {
+  const { objects } = generate(seed), clock = of(objects, 'clockwork')[0], folk = of(objects, 'villager'), all = [...objects.filter((o) => o.sail), clock, ...folk], step = (t) => { for (const o of all) o.sail ? o.sail(t, t * 20, 0) : o.update(env(t)); };
+  let t = 33; for (; t < 35; t += 0.05) step(t);
+  const some = folk.map((v) => ({ v: v.id, way: clock.homecoming(v), out: v.place !== v.lodging })).filter((o) => o.way !== null && o.out).slice(0, 6);
+  assert.ok(some.length, 'alle verreist?');
+  let calls = []; for (const o of some) calls = host(calls, o, t);
+  clock.calls = calls;
+  const seen = new Map(); for (; t < 43; t += 0.05) { step(t); for (const { v } of some) if (folk[v].called) seen.set(v, (seen.get(v) ?? 0) + 1); }
+  for (const { v } of some) assert.ok(seen.get(v) * 0.05 > 2.2, `${folk[v].who.first} war ${seen.get(v) * 0.05} Stunden da`);
 });
 for (const seed of seeds(3)) test(`Insel ${seed}: der Gast kommt, bleibt und geht`, () => {
   const worlds = [0, 1, 2].map(() => generate(seed)), [a, b, c] = worlds.map(({ objects }) => ({ clock: of(objects, 'clockwork')[0], folk: of(objects, 'villager'), all: [...objects.filter((o) => o.sail), ...of(objects, 'clockwork'), ...of(objects, 'villager')], homes: objects.filter((o) => o.type === 'home') }));

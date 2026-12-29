@@ -24,7 +24,7 @@
 //                   haus  {n, items, pet}           in Haus n einziehen oder umziehen, das eigene umräumen oder ein Tier aufnehmen
 //                   beet  {n, i, a, k}               am Beet i von Haus n arbeiten (tend in garden.js): gießen darf jeder, pflanzen und ernten nur der Besitzer
 //                   topf  {n, a, v}                 in Haus n Suppe kochen (nur der Besitzer) oder essen (stew in harvest.js); beim Essen ist v die Nummer eines Bewohners, dem der Besitzer aufträgt
-//                   besuch {v, way}                 Bewohner v kommt ins eigene Haus, way: Weg in Stunden (invite in calls.js)
+//                   besuch {v, way}                 Bewohner v kommt ins eigene Haus, way: Weg in Stunden (invite in calls.js); heim: stattdessen klopft man bei ihm und er kommt nach Hause (host)
 //                   look  {look}
 
 import { FLEET, SEATS } from './ferry.js';

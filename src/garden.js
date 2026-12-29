@@ -6,9 +6,10 @@ const DAY = 8 * 60e3; // ein Spieltag; so lange bleibt ein gegossenes Beet feuch
 const RIPE = 3 * DAY; // so lange muss die Erde insgesamt feucht gewesen sein
 const BLOCK = 80e3, CANS = 8; // so lange hält eine Wetterlage; öfter muss niemand gießen
 
-/** Arten. Neue einfach anfügen, das Bild dazu steht in objects/garden.js. eat: Gemüse, wird geerntet statt gepflückt. */
+/** Arten. Neue einfach anfügen, das Bild dazu steht in objects/garden.js. eat: Gemüse, wird geerntet statt gepflückt. rare: Dafür braucht man geschenkte Samen, siehe invited.js. */
 export const PLANTS = {
   tulip: { name: 'Tulpen' }, sunflower: { name: 'Sonnenblumen' }, lavender: { name: 'Lavendel' },
+  moonflower: { name: 'Mondblumen', rare: true },
   carrot: { name: 'Möhren', eat: true }, cabbage: { name: 'Kohl', eat: true }, pumpkin: { name: 'Kürbis', eat: true },
 };
 

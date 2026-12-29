@@ -29,7 +29,8 @@ import { party } from './party.js';
 import { cleanHome, MOST, nearest, OWNER, SPACE, STARTER, unpack } from './home.js';
 import { cleanBeds, PLANTS, PLOTS, plots, tend } from './garden.js';
 import { cleanBasket, cleanSoup, contents, FLOWERS, put, ready, recipe, soupName, stew, take, thanks } from './harvest.js';
-import { cleanCalls, invite as announce, knock, murmur, tasty, welcome as awaits } from './calls.js';
+import { cleanCalls, HOME as OWN_HOME, host as awaitHome, invite as announce, knock, murmur, PARTING, tasty, welcome as awaits } from './calls.js';
+import { cleanInvitation, cleanSeeds, fullName, GIFT, RARE, tour } from './invited.js';
 import { decorator } from './decor.js';
 import { buy, cleanPurse, eat, GOODS, holds, hurdle, refill, serve } from './bakery.js';
 import { sound } from './sound.js';
@@ -45,7 +46,7 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb';
+const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
@@ -89,7 +90,7 @@ function relight() {
 function build(seed, keep = true) {
   state.seed = seed;
   for (const v of [...voices.values(), ...answers.values()]) v.bubble?.el.remove();
-  voices.clear(); answers.clear(); snow.clear(); hailed.clear(); waved.clear(); visit = null;
+  voices.clear(); answers.clear(); snow.clear(); hailed.clear(); waved.clear(); visit = guided = null;
   const made = generate(seed);
   land = made.land;
   map = walkable(made.objects, land, made.gate);
@@ -360,7 +361,7 @@ function inform(now) {
   }
   card.hidden = !find;
   if (!find) { shown = ''; return; }
-  const { title, sub, lines, bond } = describe(find.o, { world, land, bond: (v) => bonds.bond(state.seed, v), level: (v) => bonds.level(state.seed, v) }), text = JSON.stringify([title, sub, lines, bond]);
+  const { title, sub, lines: facts, bond } = describe(find.o, { world, land, bond: (v) => bonds.bond(state.seed, v), level: (v) => bonds.level(state.seed, v) }), host = inviter(), lines = host && (find.o === host || find.o === host.who.house) ? [...facts, find.o === host ? 'Hat dich zu sich eingeladen' : 'Hier bist du eingeladen'] : facts, text = JSON.stringify([title, sub, lines, bond]);
   if (text !== shown) {
     shown = text;
     const row = (tag, value) => Object.assign(document.createElement(tag), { textContent: value });
@@ -376,6 +377,7 @@ function inform(now) {
 
 let pouring = 0; // bis wann die Gießkanne zu sehen ist
 const patch = $('patch'), seeds = Object.entries(PLANTS).map(([k, { name }]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => garden('saat', k) }));
+seeds.forEach((b, i) => { b.dataset.k = Object.keys(PLANTS)[i]; });
 patch.querySelector('.tools').prepend(...seeds);
 const wetSky = (lage) => lage === 'regen' || lage === 'sturm';
 const clock = () => Date.now() + (shared?.offset ?? 0);
@@ -402,6 +404,10 @@ function garden(a, k) {
   if (!o) return;
   const list = a === 'saat' || a === 'giess' ? [-1] : o.plots.flatMap((p, i) => (p?.stage === 3 ? [i] : []));
   if (a === 'saat' && !o.plots.includes(null)) { hint('Alle Beete sind bepflanzt.'); return; }
+  if (a === 'saat' && k === RARE) {
+    if (seedsLeft() < 1) return;
+    if (shared) { sown = performance.now() < sowed + 4000 ? sown + 1 : 1; sowed = performance.now(); } else keepSeeds(seedbag - 1);
+  }
   if (a === 'ernte' && !shared) gather(list.map((i) => o.house.beds[i]));
   for (const i of list) {
     if (!shared) tend(o.house.beds, { i, a, k }, clock(), true);
@@ -421,7 +427,8 @@ function gardenNote(here, now) {
   if (!o?.house.yours) { leavePatch(); return; }
   const free = o.plots.filter((p) => !p).length, thirsty = dry(o);
   setText(patch.querySelector('[data-beds]'), `${free ? `${free} von ${PLOTS} Beeten frei` : 'Alle Beete bepflanzt'}${thirsty ? ', die Erde ist trocken' : ripe(o) ? ', etwas ist reif' : ''}${contents(basket) ? `. Im Korb: ${contents(basket)}` : ''}`);
-  for (const b of seeds) b.disabled = !free;
+  for (const b of seeds) { const rare = b.dataset.k === RARE; b.disabled = !free || (rare && seedsLeft() < 1); if (rare) { b.hidden = seedbag < 1; setText(b, `${PLANTS[RARE].name} (${Math.max(0, seedsLeft())})`); } }
+  patch.classList.toggle('rare', seedbag > 0);
   patch.querySelector('[data-water]').disabled = !thirsty; patch.querySelector('[data-pick]').disabled = !ripe(o);
 }
 $('garden').onclick = () => {
@@ -501,6 +508,10 @@ function callNote(here, now) {
       if (shared) shared.net.stew(call.n, { a: 'iss', v: v.id }); else if (stew(nest, { a: 'iss' }, clock(), true)) { remember(HOME, JSON.stringify(nest)); served(house, nest.soup, 'iss', null, v); }
     }
   }
+  for (const { call, guest: v, house } of callNow()) if (v.called && house.yours && here === house.room && v.lodging.room && v.asked !== call.from && (call.to - now24()) * 20 < PARTING) {
+    v.asked = call.from; invitation = { seed: state.seed, name: fullName(v) }; remember(INVITED, JSON.stringify(invitation));
+    hint(`${v.who.first} lädt dich ein. Das Haus ist auf der Karte rosa markiert.`);
+  }
   for (const v of folk) if (v.sips && now > v.sips) v.sips = 0;
   if (now - wondered < 1000) return;
   wondered = now;
@@ -514,7 +525,52 @@ function callNote(here, now) {
   if (shared) shared.net.call(one.v, one.way); else callers.calls = announce(callers.calls, { v: one.v, n, way: one.way }, now24()) ?? callers.calls;
 }
 /** Was Gäste im Raum gerade sagen, für overhear(). */
-const smalltalk = () => callNow().flatMap(({ call, guest: who, house }) => { const line = who.called && house.room === g.room && !who.sips && murmur(call, house, who.stay, (call.to - now24()) * 20); return line ? [{ who, ...line }] : []; });
+const smalltalk = () => callNow().flatMap(({ call, guest: who, house }) => { const line = who.called && house.room === g.room && !who.sips && murmur(call, house, who.stay, (call.to - now24()) * 20, !!who.lodging.room); return line ? [{ who, ...line }] : []; });
+
+// --- Gegenbesuch: anklopfen und sich das Zuhause zeigen lassen, siehe invited.js. Den Rundgang sieht nur, wer eingeladen ist ----
+
+let invitation = null, guided = null, turns = 0, seedbag = cleanSeeds(recall(SEEDS)), sown = 0, sowed = 0; // guided: Rundgang {v, steps, i, next}; sown: gesäte seltene Blumen, die der Server noch nicht bestätigt hat
+try { invitation = cleanInvitation(JSON.parse(recall(INVITED))); } catch { /* unlesbar: keine */ }
+/** Wer einen auf dieser Insel eingeladen hat. */
+const inviter = () => (invitation?.seed === state.seed ? folk.find((v) => fullName(v) === invitation.name) : undefined);
+const seedsLeft = () => seedbag - (performance.now() < sowed + 4000 ? sown : 0);
+function keepSeeds(n) { seedbag = cleanSeeds(n); remember(SEEDS, seedbag); }
+const expected = (v) => (callers?.calls ?? []).find((c) => c.v === v.id && c.n === OWN_HOME && now24() < c.to);
+function endTour(done) {
+  const { v } = guided;
+  v.leads = null; guided = null;
+  if (done) { invitation = null; try { localStorage.removeItem(INVITED); } catch { /* ohne Speicher auch gut */ } }
+}
+function tourNote(here, now) {
+  const v = inviter(), house = v?.who.house, inside = !!v && here === house.room, call = v && expected(v);
+  $('knock').hidden = !v || !!guided || !!call || decor.on || !!me.ride || (shared && !shared.inside) || !(inside || (!here && Math.hypot(house.door[0] - me.x, house.door[1] - me.y) < 1.8));
+  if (!$('knock').hidden) setText($('knock'), inside ? 'Hallo rufen' : 'Anklopfen');
+  if (guided && (guided.v !== v || !inside || !v.called)) endTour(guided.given);
+  if (v?.called && call && !inside && !guided && v.opened !== call.from && Math.hypot(house.door[0] - me.x, house.door[1] - me.y) < 8) { v.opened = call.from; hint(`${v.who.first}: Komm rein, die Tür ist offen!`); }
+  if (!guided && inside && v.called && call) {
+    const seeds = !seedbag || Math.random() < 0.5;
+    guided = { v, steps: tour(v, here.sights, state.look.name, turns++, seeds), i: 0, next: now + 600 };
+  }
+  if (!guided || now < guided.next) return;
+  const step = guided.steps[guided.i++];
+  if (!step) { bonds.greet(state.seed, v); endTour(true); return; }
+  v.leads = step.sight ? map.nearest(...step.sight.at) : v.leads;
+  respond(v, [step.text], now);
+  guided.next = now + 3600 + step.text.length * 55;
+  if (step.seeds) { guided.given = true; keepSeeds(seedbag + GIFT); hint(`${GIFT} Samen für ${PLANTS[RARE].name}! Pflanz sie in deinem Garten.`); }
+}
+$('knock').onclick = () => {
+  const v = inviter(), way = v && callers.homecoming(v);
+  if (!v) return;
+  say(me, map.roomAt(me.x, me.y) ? `Hallo, ${v.who.first}!` : 'Klopf, klopf!', true); audio?.knock(v.who.house.door);
+  const list = way === null ? null : awaitHome(callers.calls, { v: v.id, way }, now24());
+  if (!list) hint(state.hour > 19 || state.hour < 8.5 ? 'Zu spät für einen Besuch. Komm am Tag wieder.' : `${v.who.first} ist gerade nicht da. Versuch es später noch einmal.`);
+  else {
+    if (!shared) callers.calls = list; else if (!shared.net.knock(v.id, way)) { hint('Gerade keine Verbindung.'); return; }
+    if (v.place !== v.lodging || v.busy) hint(`${v.who.first} ist unterwegs und kommt gleich heim.`);
+  }
+  canvas.focus();
+};
 
 // --- Einkaufen: in der Bäckerei, siehe bakery.js. Beutel und Brot merkt sich der Browser ----
 
@@ -773,7 +829,7 @@ function draw(now) {
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
   if (fresh) { here?.clear(); if (here?.owner.type === 'home') fit(here.owner); g.enter(here); }
-  homeNote(here); petNote(now); gardenNote(here, now); kitchenNote(here, now); callNote(here, now);
+  homeNote(here); petNote(now); gardenNote(here, now); kitchenNote(here, now); callNote(here, now); tourNote(here, now);
   const { feast, now: party } = feastAt(env), town = townAt(land.towns, me.x, me.y)?.name;
   const where = ferryNote() ?? here?.name ?? (town && party ? `${town}: ${feast.title}` : town) ?? '';
   const news = `Heute ${feast.title}, ${Math.floor(feast.from)}${feast.from % 1 ? ':30' : ''} Uhr`;
@@ -795,7 +851,7 @@ function draw(now) {
   if (year.snow > 0) snow.draw(g, year.snow);
   decor.draw(g);
   g.render(env);
-  if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year }, me, others);
+  if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year, goal: inviter()?.who.house }, me, others);
   friendsNear(now); inform(now);
   const placed = [];
   for (const o of [me, ...others]) nameTag(o, placed);
@@ -1020,7 +1076,11 @@ function join(id) {
       if (!house) return;
       const was = house.beds;
       house.beds = cleanBeds(beds); grown = 0;
-      if (house.yours && id === shared.id) gather(was.filter((b, i) => b && !house.beds[i]));
+      if (house.yours && id === shared.id) {
+        gather(was.filter((b, i) => b && !house.beds[i]));
+        const n = house.beds.filter((b, i) => b?.k === RARE && !was[i]).length;
+        if (n) { keepSeeds(seedbag - n); sown = Math.max(0, sown - n); }
+      }
       if (house.yours && guests.has(id)) hint(`${guests.get(id).look.name || 'Jemand'} hat deine Beete gegossen.`);
     },
     besuch({ calls }) { callers.calls = cleanCalls(calls); },

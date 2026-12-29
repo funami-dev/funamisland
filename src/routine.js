@@ -9,7 +9,7 @@ import { cos, hypot, sin } from './exact.js';
 import { SEATS, STAY, timetable } from './ferry.js';
 import { feastOn } from './feast.js';
 import { seasonAt } from './season.js';
-import { FAR } from './calls.js';
+import { FAR, HOME } from './calls.js';
 
 const STEP = 0.25; // Punktabstand der Wege in Kacheln
 const TICK = 0.25, PER_HOUR = 80; // Schrittweite in Sekunden, Schritte je Spielstunde
@@ -264,7 +264,14 @@ export function populate(plan, land, stand, seed) {
     const road = (way(at, to)?.length ?? Infinity) * STEP / PACE;
     return road <= FAR ? [{ v: p.id, person: p, way: road }] : [];
   });
-  return [Object.assign(clockwork(people, beat, seed, lairs), { visitors }), ...people];
+  /** Wie viele Stunden braucht v nach Hause? null: Er kann gerade nicht kommen. */
+  function homecoming(v) {
+    const own = v.lodging, at = v.place;
+    if (v.ride || v.bound || at.vessel || v.target.vessel || (at.shore ?? own.shore) !== own.shore) return null;
+    const road = Math.max(0, ...[at, v.target].filter((p) => p !== own).map((p) => (way(p, own)?.length ?? Infinity) * STEP / PACE));
+    return road <= FAR ? road : null;
+  }
+  return [Object.assign(clockwork(people, beat, seed, lairs), { visitors, homecoming }), ...people];
 }
 
 /** Fähren aus Sicht der Bewohner: Warteplätze auf beiden Stegen, Fahrten und Plätze an Bord. */
@@ -311,7 +318,7 @@ const BERTHS = Array.from({ length: SEATS }, (_, i) => [2, 0, 11, 9, 1, 10, 5, 3
 function clockwork(people, beat, seed, lairs) {
   let calls = [], stale = false; // Besuche bei Spielern, siehe calls.js; stale: einer davon hätte schon beginnen sollen
   /** Wohin ihn ein Besuch gerade führt. */
-  const called = (p, total) => { for (const c of calls) if (c.v === p.id && total >= c.from && total < c.to) return lairs[c.n]; };
+  const called = (p, total) => { for (const c of calls) if (c.v === p.id && total >= c.from && total < c.to) return c.n === HOME ? p.lodging : lairs[c.n]; };
   let chosen = null; // allein kann man die Jahreszeit selbst einstellen
   let date, n = 0, beats = 0, clock, seen, skipped = 0, together = false;
   function begin(d) { date = d; n = beats = 0; for (const p of people) p.reset(d); }

@@ -180,7 +180,9 @@ export function villager({ home, tap, groups, way, line, step, beat, day, crossi
     spot: null, // hier war er im letzten Bild zu sehen
     shore: home.shore, get target() { return target; }, get bound() { return bound; },
     /** Ist er gerade bei einem Spieler zu Besuch, und seit wie vielen Sekunden? */
-    get called() { return called; }, get stay() { return stay; },
+    get called() { return called; }, lodging: home,
+    leads: null, // zeigt einem sein Zuhause und geht dazu an diese Stelle, nur zum Zeichnen
+    get stay() { return stay; },
     sips: false, // isst Suppe, nur zum Zeichnen
     get place() { return place; }, get busy() { return !!path && !local; },
     /** Platz auf der Fähre: {k, seat}, null an Land. */

@@ -67,6 +67,11 @@ export function minimap(canvas, onPick) {
       ctx.fillStyle = o.yours ? '#e0523f' : o.owned ? '#7fb2e5' : '#f7d65c';
       ctx.fillRect(Math.round(w / 2 + k * (g.R[0] * o.x + g.R[1] * o.y)) - 1, Math.round(h / 2 - k * (g.U[0] * o.x + g.U[1] * o.y)) - 1, 2, 2);
     }
+    if (focus.goal) { // hierhin ist man eingeladen
+      const px = Math.round(w / 2 + k * (g.R[0] * focus.goal.x + g.R[1] * focus.goal.y)), py = Math.round(h / 2 - k * (g.U[0] * focus.goal.x + g.U[1] * focus.goal.y));
+      ctx.fillStyle = '#241a30'; ctx.fillRect(px - 3, py - 1, 7, 3); ctx.fillRect(px - 1, py - 3, 3, 7); ctx.fillRect(px - 2, py - 2, 5, 5);
+      ctx.fillStyle = '#f59ac0'; ctx.fillRect(px - 2, py, 5, 1); ctx.fillRect(px, py - 2, 1, 5); ctx.fillRect(px - 1, py - 1, 3, 3);
+    }
     for (const o of [...others, me]) {
       const px = Math.round(w / 2 + k * (g.R[0] * o.x + g.R[1] * o.y)), py = Math.round(h / 2 - k * (g.U[0] * o.x + g.U[1] * o.y));
       ctx.fillStyle = '#241a30'; ctx.fillRect(px - 2, py - 2, 5, 5);

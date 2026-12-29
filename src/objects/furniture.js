@@ -120,9 +120,10 @@ const BLOOMS = {
   tulips: ['tulip', 'Tulpen', (b, p) => { b.addBall(...p, 0.05, RAMP.tile, 0.5); }],
   sunflowers: ['sunflower', 'Sonnenblumen', (b, [x, y, z]) => { b.addBall(x, y, z, 0.068, RAMP.yellow, 0.5); b.addBall(x + 0.012, y + 0.012, z + 0.045, 0.036, RAMP.bark, 0.22); }],
   lavenders: ['lavender', 'Lavendel', (b, [x, y, z]) => { for (const up of [-0.05, 0, 0.05]) b.addBall(x, y, z + up, 0.032 - up * 0.15, RAMP.paint, 0.5 + up); }],
+  moonflowers: ['moonflower', 'Mondblumen', (b, [x, y, z]) => { b.addBall(x, y, z, 0.062, RAMP.glass, 0.8); b.addBall(x + 0.012, y + 0.012, z + 0.042, 0.03, RAMP.white, 0.6); }],
 };
 for (const [k, [bloom, name, flower]] of Object.entries(BLOOMS)) FURNITURE[k] = {
-  name: `Vase mit ${name}`, bloom, small: true, w: 0.25, d: 0.25, h: 0.45,
+  name: `Vase mit ${name}`, bloom, small: true, w: 0.25, d: 0.25, h: 0.45, ...(k === 'moonflowers' && { lights: [[0, 0, 1.6]] }),
   draw(b, f, c) {
     round(b, f, [0, 0], 0, 0.17, (z) => (z < 0.09 ? 0.06 + z * 0.35 : 0.0915 - (z - 0.09) * 0.4), (a, z, out) => set(out, c, z > 0.07 && z < 0.1 ? 0.52 : 0.38), { sides: 8, cap: [c, 0.2] });
     for (let i = 0; i < 6; i++) {

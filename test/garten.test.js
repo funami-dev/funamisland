@@ -66,5 +66,5 @@ test('Kärtchen', () => {
   const beds = sown(), house = { owned: 'Ada', yours: false };
   assert.deepEqual(aboutGarden({ house, plots: plots(beds, T) }), { title: 'Garten von Ada', sub: '', lines: ['Tulpen: gerade gepflanzt, trocken'] });
   assert.equal(aboutGarden({ house: { owned: null }, plots: [] }).title, 'Beete');
-  assert.equal(Object.keys(PLANTS).length, 6);
+  assert.equal(Object.keys(PLANTS).length, 7);
 });

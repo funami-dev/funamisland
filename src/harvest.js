@@ -45,7 +45,7 @@ export function stew(home, { a, v }, now, own) {
 
 const THANKS = {
   tulip: ['Tulpen! Die stelle ich gleich ans Fenster.', 'So ein schönes Rot!'], sunflower: ['Sonnenblumen! Da geht ja die Sonne auf.', 'Die sind ja größer als mein Kopf!'],
-  lavender: ['Mmh, wie das duftet!', 'Lavendel! Der kommt unters Kopfkissen.'],
+  lavender: ['Mmh, wie das duftet!', 'Lavendel! Der kommt unters Kopfkissen.'], moonflower: ['Mondblumen! Wo hast du die denn her?', 'Die leuchten ja! So etwas Schönes.'],
 };
 const TOUCHED = ['Für mich? Mir hat lange keiner Blumen geschenkt.', 'Oh! Jetzt werde ich ganz rot.', 'Das ist aber lieb von dir{du}.', 'Womit hab ich das verdient?'];
 /** Was jemand zu einem Strauß sagt. again: Hat er heute schon einen bekommen? */

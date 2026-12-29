@@ -303,6 +303,12 @@ Die Ernte kommt in einen Korb (`src/harvest.js`, gemerkt im Browser als `funamis
 - Wer Zeit hat, sagt `visitors` am Taktgeber in `routine.js`. Dort führt ein Besuch `{v, n, from, to}` den Bewohner auch hin, danach geht sein gewohnter Tag weiter.
 - Auf gemeinsamen Inseln prüft und merkt sich der Server die Besuche (Nachricht `besuch`). Jeder Browser spielt sie im selben Takt ab. Wer später dazukommt, spielt den Tag samt Besuchen nach.
 
+**Gegenbesuch** (`src/invited.js`): Zum Abschied lädt ein Gast zu sich ein, sein Haus ist dann auf der Karte rosa markiert.
+
+- Klopft man dort tagsüber an, kommt er heim (`host` in `calls.js`, Hausnummer `HOME`). Drinnen führt er herum und erzählt von Familie und Freunden (`tour`, `tourNote`, Stellen aus `sights` in `room.js`). Den Rundgang sieht nur, wer eingeladen ist.
+- Manchmal schenkt er Samen für Mondblumen (`rare` in `garden.js`). Die gibt es nur so, und sie leuchten nachts, auch in der Vase.
+- Einladung und Samen merkt sich der Browser als `funamisland.einladung` und `funamisland.samen`.
+
 ## Bäckerei
 
 In jeder Bäckerei kann man einkaufen, solange dort jemand verkauft. `src/bakery.js` enthält Waren (`GOODS`), Geldbeutel und die Sätze des

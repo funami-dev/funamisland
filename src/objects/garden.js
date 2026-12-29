@@ -13,13 +13,14 @@ const ART = {
   tulip: [['..l..', 'l.L.l', '.lLl.', '..L..'], ['.r.r.', '.rrr.', '.rrr.', '..L..', 'l.L.l', '.lLl.', '..L..']],
   sunflower: [['..l..', '.lLl.', '..L..', 'l.L.l', '.lLl.', '..L..', '..L..'], ['.yyy.', 'yyyyy', 'yybyy', 'yyyyy', '.yyy.', '..L..', 'l.L.l', '.lLl.', '..L..', '..L..', '..L..']],
   lavender: [['l.l.l', 'l.l.l', '.LLL.', '..L..'], ['v.v.v', 'v.v.v', 'vvvvv', '.lvl.', '.LLL.', '..L..']],
+  moonflower: [['..l..', 'l.L.l', '.lLl.', '..L..'], ['.m.m.', 'mmwmm', '.www.', 'mmwmm', '.mLm.', 'l.L.l', '.lLl.', '..L..']],
   carrot: [['l.l.l', '.lLl.', '..L..'], ['l.l.l.l', '.lLlLl.', '..LLL..', '..ooo..', '...o...']],
   cabbage: [['.lll.', 'lLLLl', '.LLL.'], ['..lll..', '.lglgl.', 'lgglggl', 'lLgggLl', '.LLLLL.']],
   pumpkin: [['l..l.', '.lLll', 'lL.L.'], ['...L...', '.ooooo.', 'oOoOoOo', 'oOoOoOo', '.OoOoO.']],
 };
 const COLORS = {
   l: [RAMP.leaf, 0.56], L: [RAMP.leaf, 0.36], g: [RAMP.meadow, 0.62], r: [RAMP.tile, 0.52], y: [RAMP.yellow, 0.46], b: [RAMP.bark, 0.16],
-  v: [RAMP.paint, 0.46], o: [RAMP.amber, 0.5], O: [RAMP.amber, 0.34],
+  v: [RAMP.paint, 0.46], m: [RAMP.glass, 0.8], w: [RAMP.white, 0.56], o: [RAMP.amber, 0.5], O: [RAMP.amber, 0.34],
 };
 
 /** house: das Haus, zu dem es gehört; turned: die lange Seite läuft nach Süden. */
@@ -42,13 +43,15 @@ export function garden({ x, y, turned, house }) {
       const earth = (amb) => b.image((u, v, out) => { const X = Math.floor(u * 11), Y = Math.floor(v * 11); out.ramp = RAMP.soil; out.amb = amb + (Y % 4 === 0 ? -0.1 : 0) + hash(X, Y, 5) * 0.08; }, [11, 11]);
       soil.dry = earth(0.5); soil.wet = earth(0.26);
     },
-    live(g, { time }) {
+    lampsLive() { return this.plots.flatMap((o, i) => (o?.k === 'moonflower' && o.stage === 3 ? [{ p: [...cell(i), 0.55], n: [0, 0, 1], r: 1.3 }] : [])); },
+    live(g, { time, hour }) {
       for (let i = 0; i < PLOTS; i++) {
         const [cx, cy] = cell(i), o = this.plots[i], s = CELL / 2 - 0.015;
         g.quad([cx - s, cy - s, 0.08], [s * 2, 0, 0], [0, s * 2, 0], [0, 0, 1], o?.wet ? soil.wet : soil.dry);
         if (!o) continue;
         const rows = o.stage === 0 ? SEEDLING : o.stage === 1 ? SPROUT : ART[o.k][o.stage - 2], turn = hash(i, house.x, 3) < 0.5;
         for (const [a, b] of o.k === 'pumpkin' && o.stage > 1 || o.k === 'cabbage' && o.stage > 1 ? [[0, 0]] : [[-0.17, -0.17], [0.16, -0.14], [-0.15, 0.15], [0.17, 0.17]]) sprite(g, [cx + a, cy + b, 0.08], rows, COLORS, turn);
+        if (o.k === 'moonflower' && o.stage === 3 && (hour > 19 || hour < 6)) for (const [a, b] of [[-0.17, -0.17], [0.16, -0.14], [-0.15, 0.15], [0.17, 0.17]]) g.ball(cx + a, cy + b, 0.36, 0.045, RAMP.glow, 0.85);
         if (o.fresh) for (let k = 0; k < 5; k++) { const t = (time * 1.8 + hash(k, i)) % 1; g.project(cx + (hash(k, 7) - 0.5) * 0.5, cy + (hash(k, 9) - 0.5) * 0.5, 0.75 - t * 0.65); for (const up of [0, 1]) g.put(Math.round(g.px), Math.round(g.py) - up, g.pc + 0.3, RAMP.glass, 0.6, 0.5); }
       }
     },

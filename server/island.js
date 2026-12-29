@@ -6,7 +6,7 @@ import { cleanLook } from '../src/look.js';
 import { claim, HOMES, OWNER, pack, unpack, vacate } from '../src/home.js';
 import { cleanBeds, tend } from '../src/garden.js';
 import { cleanSoup, stew } from '../src/harvest.js';
-import { cleanCalls, invite } from '../src/calls.js';
+import { cleanCalls, host, invite } from '../src/calls.js';
 import { BOARD, timetable } from '../src/ferry.js';
 import { cleanAct, cleanHeld, cleanPet, cleanText, CLOSED, HEAR, hoursAt, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
@@ -117,7 +117,9 @@ export class Island extends DurableObject {
       const fed = v === undefined || (h?.own === p.own && this.calls.some((c) => c.v === v && c.n === msg.n && total >= c.from && total < c.to));
       if (h && fed && stew(h, msg, now, h.own === p.own)) { this.ctx.storage.kv.put('homes', this.homes); this.tell({ t: 'topf', n: msg.n, soup: h.soup, a: msg.a, id: p.id, v }); }
     } else if (msg.t === 'besuch' && p.own) {
-      const n = this.homes.findIndex((h) => h?.own === p.own), calls = n < 0 ? null : invite(this.calls, { v: msg.v, n, way: msg.way }, hoursAt(now, this.island.epoch));
+      const n = this.homes.findIndex((h) => h?.own === p.own), total = hoursAt(now, this.island.epoch);
+      const often = msg.heim && total < (p.knocked ?? 0) + 1, calls = (n < 0 && !msg.heim) || often ? null : msg.heim ? host(this.calls, msg, total) : invite(this.calls, { v: msg.v, n, way: msg.way }, total);
+      if (calls && msg.heim) p.knocked = total;
       if (calls) { this.calls = calls; this.ctx.storage.kv.put('calls', calls); this.tell({ t: 'besuch', calls }); }
     } else if (msg.t === 'look') {
       const look = cleanLook(msg.look), n = this.homes.findIndex((h) => h && h.own === p.own);

@@ -82,6 +82,8 @@ export function connect(id, own, on) {
     stew(n, deed) { if (inside) send({ t: 'topf', n, ...deed }); return inside; },
     /** Bewohner v kommt zu Besuch, siehe invite() in calls.js. */
     call(v, way) { if (inside) send({ t: 'besuch', v, way }); },
+    /** Bei Bewohner v anklopfen, siehe host() in calls.js. false: gerade keine Verbindung. */
+    knock(v, way) { if (inside) send({ t: 'besuch', v, way, heim: true }); return inside; },
     /** false: gerade keine Verbindung. */
     say(text) { if (inside) send({ t: 'sag', text }); return inside; },
     look(look) { send({ t: 'look', look }); },
