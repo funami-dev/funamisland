@@ -24,7 +24,7 @@ import { cos, hypot, sin } from './exact.js';
 import { D as DEEP, locate, W as WIDE } from './estate.js';
 import { estate } from './objects/estate.js';
 import { crops } from './objects/crops.js';
-import { machines } from './objects/machines.js';
+import { bales, machines } from './objects/machines.js';
 
 export const FIELDS = 19; // Felder je Kante
 export const FIELD = 12; // Kacheln je Feld
@@ -130,7 +130,8 @@ export function generate(seed) {
   const beasts = fauna(dice(seed * 1031 + 5), land, objects, HALF);
   objects.push(...beasts); plan.bare.push(...beasts.flatMap((o) => (o.hills ?? []).map(([x, y, s]) => ({ x, y, w: s * 1.6, d: s * 1.6 }))));
   objects.push(tradeship({ plan: voyage(plan.piers, land, plan.ferry && timetable(plan.ferry)), seed }));
-  if (gut) objects.push(...manor, crops(gut), ...machines(gut)); // beweglich, zählen nicht zur Prüfsumme
+  if (gut) objects.push(...manor, crops(gut), ...machines(gut), bales(gut)); // beweglich, zählen nicht zur Prüfsumme
+  if (gut) gut.mills = buildings.filter((o) => o.type === 'mill').map((o) => [...o.door]); // dorthin bringt man Weizen
   return { objects, land, fields: group(objects), gate: plan.gate.door, towns: land.towns, ferry: plan.ferry, gut };
 }
 

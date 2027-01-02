@@ -96,10 +96,10 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 :is(#home,#shop,#adopt,#garden,#cook,#knock,#gift,#lift,#wish,#donate,#catch,#deal):hover{background:#4a9150}
 :is(#shop,#cook):disabled{background:#241a30cc;color:#c9bdd2}
 #eat,#play{padding:0 14px}
-#counter,#patch,#letters,#bottle,#trade{position:fixed;z-index:2;left:50%;bottom:max(10px,env(safe-area-inset-bottom));translate:-50%;width:min(430px,calc(100% - 20px));padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
-:is(#counter,#patch,#letters,#bottle,#trade) p{margin:0;padding:2px 4px 6px;color:#f7d65c;font-size:19px}
-:is(#counter,#patch,#letters,#bottle,#trade) button{width:auto;height:54px;padding:0 4px;font:inherit;line-height:1.05;white-space:pre-line}
-#counter .tools{grid-template-columns:3fr 3fr 2fr}
+#counter,#patch,#letters,#bottle,#trade,#finery{position:fixed;z-index:2;left:50%;bottom:max(10px,env(safe-area-inset-bottom));translate:-50%;width:min(430px,calc(100% - 20px));padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
+:is(#counter,#patch,#letters,#bottle,#trade,#finery) p{margin:0;padding:2px 4px 6px;color:#f7d65c;font-size:19px}
+:is(#counter,#patch,#letters,#bottle,#trade,#finery) button{width:auto;height:54px;padding:0 4px;font:inherit;line-height:1.05;white-space:pre-line}
+#counter .tools{grid-template-columns:3fr 3fr 2fr}#counter.baked .tools{grid-template-columns:3fr 2fr 2fr 2fr}#finery .tools{grid-template-columns:repeat(5,1fr)}#finery button{height:42px;font-size:16px}#finery button:not(.on){background:#3a2b4a;box-shadow:inset 0 3px #54406a,inset 0 -3px #2a1e37}#finery button.dear{color:#a99bb5}#finery button.quiet{grid-column:1/-1;height:34px}
 #decor [data-list]{max-height:calc(100vh - 120px);overflow:auto}
 #decor [data-list] .long{font-size:17px;line-height:1}
 #patch .tools{grid-template-columns:repeat(3,1fr)}
@@ -173,6 +173,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
   <button id="seed" class="small" hidden></button>
   <button id="hitch" class="small" hidden></button>
   <button id="pour" class="small" hidden>Abladen</button>
+  <button id="adorn" class="small" hidden>Schmücken</button>
   <button id="garage" class="small" hidden>Zur Halle</button>
   <button id="home" class="small" hidden></button>
   <button id="shop" class="small" hidden>Einkaufen</button>
@@ -203,7 +204,11 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 </div>
 <div id="counter" role="group" aria-label="Bäckerei" hidden>
   <p data-purse role="status"></p>
-  <div class="tools"><button type="button" data-buy="roll"></button><button type="button" data-buy="bread"></button><button type="button" data-leave-shop class="quiet" title="Esc">Fertig</button></div>
+  <div class="tools"><button type="button" data-buy="roll"></button><button type="button" data-buy="bread"></button><button type="button" data-buy="cake" hidden></button><button type="button" data-leave-shop class="quiet" title="Esc">Fertig</button></div>
+</div>
+<div id="finery" role="group" aria-label="Lack und Schmuck" hidden>
+  <p role="status"></p>
+  <div class="tools"></div>
 </div>
 <div id="patch" role="group" aria-label="Garten" hidden>
   <p data-beds role="status"></p>

@@ -12,7 +12,7 @@ const T = 1e12, table = { k: 'table', x: 1.375, y: -2.25, r: 0, c: 0 }, vase = {
 
 test('Korb', () => {
   const basket = cleanBasket({ tulip: 2, carrot: -3, kohl: 9, cabbage: 'x', pumpkin: 1e9 });
-  assert.deepEqual(basket, { tulip: 2, sunflower: 0, lavender: 0, moonflower: 0, carrot: 0, cabbage: 0, pumpkin: 20 });
+  assert.deepEqual(basket, { tulip: 2, sunflower: 0, lavender: 0, moonflower: 0, carrot: 0, cabbage: 0, pumpkin: 20, corn: 0, potato: 0 });
   assert.ok(!take(basket, ['tulip', 'tulip', 'tulip'])); assert.ok(!take(basket, ['toString'])); assert.equal(basket.tulip, 2);
   assert.ok(take(basket, ['tulip', 'tulip'])); put(basket, 'carrot'); put(basket, 'unsinn');
   assert.equal(contents(basket), 'Möhren (1), Kürbis (20)'); assert.equal(contents(cleanBasket(null)), '');

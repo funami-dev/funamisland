@@ -5,7 +5,7 @@ import { fingerprint } from '../src/walk.js';
 import { WORLD } from '../src/protocol.js';
 import { far, island, of, seeds } from './hilfe.js';
 
-const SUMS = { 13: 600888870 }; // Prüfsumme der Insel 4242 je Fassung
+const SUMS = { 14: 1037519176 }; // Prüfsumme der Insel 4242 je Fassung
 
 test('Prüfsumme passt zur Fassung WORLD', () => {
   const { objects, map } = island(4242), sum = fingerprint(objects, map.bits());

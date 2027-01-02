@@ -4,9 +4,10 @@ import { LAYOUT } from '../scene.js';
 import { Stream } from '../stream.js';
 import { hypot } from '../exact.js';
 import { hash } from '../noise.js';
-import { cellAt, CELLS, COLS, fieldBox, FIELDS, ROWS, SOWN, STUBBLE, TILLED } from '../estate.js';
+import { cellAt, CELLS, COLS, FED, fieldBox, FIELDS, ROWS, SOWN, STRAW, STUBBLE, TILLED, WET } from '../estate.js';
 
 export const SLOTS = 32; // Halme je Zelle
+export const WEEDS = 16; // show(): hier steht Unkraut, neben den Pflegebits aus estate.js
 const KINDS = 4, HALVES = 2;
 const leans = (px) => 128 + Math.round(Math.max(-15, Math.min(15, px)) * 8); // siehe BLADE in shaders.js
 
@@ -53,19 +54,26 @@ export function crops(at) {
         [STUBBLE]: skin((X, Y, c, k) => { c.amb = X % 5 === 2 ? 0.38 : 0.44; if (hash(X, Y, k) > 0.62) { c.ramp = RAMP.straw; c.amb = 0.28 + hash(Y, X, k) * 0.16; } }),
         [TILLED]: skin((X, Y, c, k) => { const t = (X + Math.round(hash(Y >> 2, k, 2))) % 4; c.amb = [0.38, 0.26, 0.1, 0.24][t]; if (hash(X >> 1, Y >> 1, k) > 0.9) c.amb += 0.14; }),
         [SOWN]: skin((X, Y, c) => { const t = X % 5; c.amb = t === 2 ? 0.2 : 0.32; }),
+        wet: skin((X, Y, c) => { const t = X % 5; c.amb = t === 2 ? 0.06 : 0.17; }),
+        fed: skin((X, Y, c, k) => { const t = (X + Math.round(hash(Y >> 2, k, 2))) % 4; c.amb = [0.38, 0.26, 0.1, 0.24][t]; if (hash(X >> 1, Y >> 1, k + 3) > 0.62) { c.ramp = RAMP.umber; c.amb = 0.1 + hash(X, Y, k) * 0.2; } }),
+        straw: skin((X, Y, c, k) => { c.ramp = RAMP.straw; c.amb = 0.24 + hash(Y, X, k) * 0.2; if (hash(X >> 1, Y, k) > (X % 8 < 5 ? 0.9 : 0.3)) { c.ramp = RAMP.soil; c.amb = 0.4; } }),
       };
       shown.fill(-1); soil.clear(); plants.clear();
       for (let i = 0; i < CELLS; i++) this.show(i, STUBBLE, 0);
       fresh.clear(); scene.beds = this.beds;
     },
-    show(i, state, step) {
-      const key = state * 4 + step;
+    /** care: Pflegebits und WEEDS. */
+    show(i, state, step, care = 0) {
+      const key = (care * 8 + state) * 4 + step;
       if (shown[i] === key) return;
       shown[i] = key; fresh.add(i);
       const [cx, cy] = cellAt(i), x = at.x + cx - 0.5, y = at.y + cy - 0.5;
       let s = 0, n = i * SLOTS;
       const rnd = () => hash(i, ++s, 17), end = n + SLOTS;
-      put(soil, i, x, y, 0.012, 1, 0, 0, 0, 1, 0, 0, 0, 1, ...skins[Math.min(state, SOWN)][Math.floor(hash(i, 1, 5) * KINDS)]);
+      put(soil, i, x, y, 0.012, 1, 0, 0, 0, 1, 0, 0, 0, 1, ...skins[state === STUBBLE && care & STRAW ? 'straw' : state === TILLED && care & FED ? 'fed' : state >= SOWN && care & WET && step < 3 ? 'wet' : Math.min(state, SOWN)][Math.floor(hash(i, 1, 5) * KINDS)]);
+      const weeds = care & WEEDS ? 9 : 0;
+      for (let k = 0; k < weeds; k++) { const a = k % 3, px = 0.3 + hash(i, k >> 1, 23) * 0.4; put(plants, n++, x + px, y + 0.2 + hash(i, k, 24) * 0.6, [7, 5, 4][a] + step * 2 + hash(i, k, 25) * 3, RAMP.leaf, a === 0 ? (i % 3 ? RAMP.blossom : RAMP.white) : 0, leans([0, 5, -5][a]), 0.16 + hash(i, k, 26) * 0.12, rnd(), 0, 0); }
+      if (care & STRAW && state === STUBBLE) for (let k = 0; k < 12; k++) put(plants, n++, x + 0.1 + hash(i, k, 27) * 0.8, y + hash(i, k, 28), 2 + hash(i, k, 29) * 2, RAMP.straw, 0, leans((hash(i, k, 30) - 0.5) * 14), 0.3 + hash(i, k, 31) * 0.26, rnd(), 0, 0);
       if (state !== TILLED) grow(state === STUBBLE ? -1 : state - SOWN, step, rnd, (dx, dy, h, ramp, tone, bloom = 0, lean = 0) => { if (n < end) put(plants, n++, x + Math.max(0.02, Math.min(0.98, dx)), y + Math.max(0.02, Math.min(0.98, dy)), h, ramp, bloom, leans(lean), tone, rnd(), 0, 0); });
       while (n < end) put(plants, n++, x, y, 0, 0, 0, 0, 0, 0, 0, 0); // leerer Platz, der Shader überspringt ihn
     },

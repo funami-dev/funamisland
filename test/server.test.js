@@ -5,7 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { fingerprint } from '../src/walk.js';
 import { cleanBeds } from '../src/garden.js';
 import { pack, unpack } from '../src/home.js';
-import { cleanGut, COMBINE, MACHINES, SILO, spot } from '../src/estate.js';
+import { CART, cleanGut, COMBINE, MACHINES, PRESS, rack, SILO, spot, TRACTOR } from '../src/estate.js';
 import { MAX_PLAYERS } from '../src/protocol.js';
 import { far, furnished, island, LOOK } from './hilfe.js';
 
@@ -185,14 +185,34 @@ test('Gut: fahren, arbeiten, abladen, mitfahren und Unsinn', { skip }, async () 
   await wait(300); assert.equal(c.of('hof').length, 0);
   for (const q of map.haul(at, yardAt, MACHINES[COMBINE].need)) await go(q);
   fahrer.send({ t: 'hof', a: 'laden', m: COMBINE });
-  const hof = await until(() => c.of('hof')[0], 'Abladen'); assert.equal(hof.yard.silo[0], 3);
+  const hof = await until(() => c.of('hof')[0], 'Abladen'); assert.equal(hof.yard.silo[0], 6); // je Zelle zwei Körbe
   // Abbruch am Steuer: die Maschine bleibt stehen, der Platz wird frei, der Stand überlebt
   fahrer.ws.close(); await until(() => gast.of('weg').length, 'Fahrer weg');
   const d = await join(map.nearest(at[0], at[1] + 3)); const now = cleanGut(d.of('gut')[0]);
-  assert.ok(Math.hypot(now.machines[COMBINE].x - at[0], now.machines[COMBINE].y - at[1]) < 0.02); assert.deepEqual([...now.cells.slice(0, 4)], [0, 0, 0, 2]); assert.equal(now.silo[0], 3);
+  assert.ok(Math.hypot(now.machines[COMBINE].x - at[0], now.machines[COMBINE].y - at[1]) < 0.02); assert.deepEqual([...now.cells.slice(0, 4)], [0, 0, 0, 2]); assert.equal(now.silo[0], 6);
   board(d, COMBINE, 0); await until(() => gast.of('tut').some((m) => m.act?.p === 0 && m.id === d.of('da')[0].id), 'neuer Fahrer');
   d.send({ t: 'hof', a: 'heim', m: COMBINE }); await until(() => gast.of('hof').some((m) => m.a === 'heim'), 'Heimstellen');
   for (const p of [gast, c, d]) p.ws.close();
+}, { timeout: 60000 });
+test('Gut: pressen, Ballen holen, schmücken', { skip }, async () => {
+  const s = spot({ x: null }, TRACTOR, farm), need = MACHINES[TRACTOR].need, a = await join(map.nearest(s.x, s.y + 3)), b = await join(start);
+  a.send({ t: 'tut', act: { m: TRACTOR, p: 0 } }); await until(() => b.of('tut').length, 'Einsteigen');
+  let at = [s.x, s.y];
+  const go = async (to, extra = {}) => { for (;;) { const d = Math.hypot(to[0] - at[0], to[1] - at[1]), k = Math.min(1, 0.48 / d); at = [at[0] + (to[0] - at[0]) * k, at[1] + (to[1] - at[1]) * k]; a.send({ t: 'fahr', x: at[0], y: at[1], a: 1.57, ...(k === 1 ? extra : {}) }); await wait(100); if (k === 1) return; } };
+  const drive = async (x, y) => { for (const q of map.haul(at, [farm.x + x, farm.y + y], need)) await go(q); };
+  const yards = () => b.of('hof').length, act = async (o) => { const n = yards(); a.send({ t: 'hof', m: TRACTOR, ...o }); await until(() => yards() > n, JSON.stringify(o)); return b.of('hof').at(-1); };
+  await drive(rack(PRESS)[0], -8.8); assert.equal((await act({ a: 'kuppeln', w: PRESS })).yard.machines[0].tool, PRESS);
+  const f = 2 * 12 * 18, cells = Array.from({ length: 18 }, (_, i) => f + Math.floor(i / 3) * 12 + i % 3);
+  await drive(8.5, -5); await go([farm.x + 8.5, farm.y - 4.5], { w: cells });
+  await until(() => b.of('fahr').some((m) => m.w?.length === 18), 'Pressen');
+  await drive(rack(CART)[0], -8.8); const hitched = await act({ a: 'kuppeln', w: CART }), [bale] = hitched.yard.bales; assert.equal(bale, cells.at(-1));
+  a.send({ t: 'hof', m: TRACTOR, a: 'ballen', w: bale }); await wait(200); // noch zu weit weg
+  await drive(8.5, -4); const got = await act({ a: 'ballen', w: bale }); assert.equal(got.w, bale); assert.deepEqual(got.yard.bales, []); assert.equal(got.yard.machines[0].fill[CART], 1);
+  a.send({ t: 'hof', m: TRACTOR, a: 'ballen', w: bale }); a.send({ t: 'hof', m: TRACTOR, a: 'putz', w: 3 }); a.send({ t: 'hof', m: TRACTOR, a: 'mehl' }); b.send({ t: 'hof', m: TRACTOR, a: 'putz', w: 1 });
+  await drive(8.5, -8.9); const sold = await act({ a: 'laden' }); assert.equal(sold.yard.hay, 1); assert.ok(sold.yard.coins >= 2); assert.equal(sold.yard.machines[0].coat, 0, 'ohne Taler keine Farbe');
+  assert.equal((await act({ a: 'putz', w: 1 })).yard.machines[0].coat, 1);
+  const c = await join(start), gut = cleanGut(c.of('gut')[0]); assert.equal(gut.hay, 1); assert.ok(cells.every((i) => gut.care[i] === 0)); assert.equal(gut.machines[0].tool, CART);
+  for (const p of [a, b, c]) p.ws.close();
 }, { timeout: 60000 });
 test('Neu verbinden und volle Insel', { skip }, async () => {
   const own = (await (await post('?seed=4242')).json()).id, key = 'derselbe-schluessel'; // eigene Insel, damit niemand aus anderen Tests mitzählt

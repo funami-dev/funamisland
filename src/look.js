@@ -73,6 +73,7 @@ const BOTTOMS = [
 const HELD = {
   roll: [[['.NN.', 'NnNN', '.nn.'], 9, 4], [['NN', 'nN', 'nn'], 9, 0]],
   bread: [[['.NNNNN.', 'NNnNnNN', 'nnnnnnn'], 9, 2], [['NN', 'nN', 'NN', 'nn'], 8, -1]],
+  cake: [[['..F..', 'WWWWW', 'nFnFn', 'NNNNN'], 9, 3], [['.F', 'WW', 'nF', 'NN'], 8, -1]],
   stick: [[['...qQ', '..qQ.', '.qQ..', 'qQ...'], 6, 6], [['...qQ', '..qQ.', '.qQ..', 'qQ...'], 6, 6]],
   throw: [[['..s', '.T.', 'T..'], 4, 7], [['..s', '.T.', 'T..'], 4, 7]],
   can: [[['.kk....', 'k..k..K', 'kKKKkKK', '.KKKKK.', '.KKKKk.'], 8, 4], [['.kk.', 'KKKK', 'KKKk'], 9, -1]],

@@ -18,7 +18,7 @@
 //                   gut   {cells, silo, machines}       Stand des Guts nach dem Ankommen (packGut in estate.js)
 //                   fahr  {m, x, y, a, w, k, at}    Maschine m ist gefahren, w: dabei bearbeitete Zellen, k: Sorte, at: Zeitpunkt
 //                   feld  {c}                       Zellen richtiggestellt: [[Nummer, Zustand, Zeitpunkt der Saat]]
-//                   hof   {a, m, yard}              jemand hat gekuppelt, abgeladen oder eine Maschine in die Halle gestellt (yard in estate.js)
+//                   hof   {a, m, yard}              jemand hat auf dem Hof gehandelt: kuppeln, füllen, laden, Ballen, mahlen, schmücken (yard in estate.js)
 //                   weg   {id}                         jemand geht
 //                   halt  {x, y}                       Schritt abgelehnt, zurück an diese Stelle
 // Spiel -> Server   rein  {key, own, look, x, y, act}  Figur betritt die Insel, key ist geheim und je Seite neu, own ist geheim und bleibt im Browser: damit gehört einem ein Haus; act nur, wenn sie nach einem Funkloch noch auf der Fähre sitzt
@@ -42,7 +42,7 @@ import { FLEET, SEATS } from './ferry.js';
 import { MACHINES } from './estate.js';
 
 /** Fassung der Weltgestaltung. Erhöhen, sobald derselbe Startwert eine andere Insel oder andere begehbare Stellen ergibt: Der Server vermisst dann neu. */
-export const WORLD = 13;
+export const WORLD = 14;
 /** Server bei Cloudflare und die einfache Adresse bei Vercel, die nur die Seite durchreicht (vercel.json). */
 export const SERVER = 'https://funamisland.dw-a6b.workers.dev', HOME = 'https://funamisland.vercel.app';
 export const MAX_PLAYERS = 20;
@@ -82,7 +82,7 @@ export function cleanAct(act, x, y) {
 }
 
 /** Was andere in der Hand sehen: Brot, Brötchen, einen Happen, Gießkanne, Strauß, Suppenteller oder Kescher (net erhoben, swoop im Schwung). Das Stöckchen folgt aus dem Spiel mit dem Hund. */
-export const HELD = ['roll', 'bread', 'eat', 'can', 'posy', 'bowl', 'net', 'swoop', 'shake', 'fruit'];
+export const HELD = ['roll', 'bread', 'cake', 'eat', 'can', 'posy', 'bowl', 'net', 'swoop', 'shake', 'fruit'];
 export const cleanHeld = (h) => (HELD.includes(h) ? h : '');
 
 export const THROW = 7; // so weit fliegt ein Stöckchen, in Kacheln

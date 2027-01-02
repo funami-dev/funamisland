@@ -381,7 +381,10 @@ Auf jeder Insel liegt ein Gut (40 x 30 Kacheln) mit Maschinenhalle, Silo und dre
 
 - **Kreislauf**: Stoppeln pflügen, säen (Weizen, Raps, Mais, Kartoffeln), nach einem Spieltag mähen, am Silo abladen. Im Winter ruht das Wachstum, nichts verdirbt. Alle Regeln ohne Bild und Netz stehen in `src/estate.js`.
 - **Fahren**: Einsteigen mit `F` oder dem Knopf, lenken mit Pfeiltasten oder durch Antippen. Arbeit geschieht beim Überfahren. „Bahn fahren“ (`B`) zieht eine Bahn und stellt sich vor die nächste. Jede Maschine hat einen zweiten Sitz zum Mitfahren.
-- **Festgefahren**: Kommt eine Maschine gut eine Sekunde lang nicht weiter, setzt sie auf ihrer eigenen Spur zurück (`withdraw` in `src/drive.js`). „Zur Halle“ stellt sie heim.
+- **Pflege**: Hacke gegen Unkraut, Wasserfass (wächst schneller), Miststreuer (mehr Ertrag). Jede Zelle hat dafür ein Byte `gut.care` (`WET`, `FED`, `HOED`, `STRAW`). Fass und Streuer füllt man am Wassertank und am Misthaufen. Ohne Pflege wächst auch alles, es bringt nur weniger.
+- **Stroh und Anhänger**: Hinter dem Mähdrescher bleibt bei Weizen und Raps Stroh liegen, die Ballenpresse macht Ballen daraus, der Anhänger sammelt sie ein („Ballen holen“). Er übernimmt auch Korn vom Mähdrescher und fährt Weizen zur Mühle. Dann backt die Bäckerei drei Spieltage lang Kuchen. Was gerade geht, sagt `chore` in `src/estate.js`, ausgeführt wird es in `yard`.
+- **Hofkasse**: Abladen und Mahlen bringt Taler in die gemeinsame Kasse. Dafür gibt es Lack und Schmuck (`COATS`, `DECKS`), einmal bezahlt gehört es allen.
+- **Festgefahren**: Kommt eine Maschine gut eine Sekunde lang nicht weiter, setzt sie auf ihrer eigenen Spur zurück (`withdraw` in `src/drive.js`). Auf einem gesuchten Weg sucht sie danach neu und setzt an derselben Stelle jedes Mal weiter zurück. „Zur Halle“ stellt sie heim.
 - **Halme**: Jede Zelle hat feste Plätze im Puffer der Grafikkarte (`src/objects/crops.js`). Ändert sich eine Zelle, wird nur ihr Stück neu geschrieben.
 - **Zusammen**: Der Server prüft Sitz, Tempo, Abstand und Gerät (`haul`, `farmyard` in `server/island.js`) und sichert den Stand gebündelt. Allein liegt er im Browser unter `funamisland.gut`.
 - **Code**: `src/cab.js` verbindet Maschinen mit Spielfigur, Knöpfen und Netz, `src/objects/estate.js` und `src/objects/machines.js` zeichnen. Tests: `test/gut.test.js`, `test/server.test.js`.

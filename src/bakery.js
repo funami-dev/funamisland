@@ -10,6 +10,7 @@ const DAY = 8 * 60e3; // ein Spieltag, in Millisekunden
 export const GOODS = {
   roll: { name: 'Brötchen', price: 1, bites: 1, ask: 'Ein Brötchen, bitte.', eat: 'Brötchen essen' },
   bread: { name: 'Brot', price: 3, bites: 4, ask: 'Ein Brot, bitte.', eat: 'Scheibe Brot essen' },
+  cake: { name: 'Kuchen', price: 2, bites: 2, ask: 'Ein Stück Kuchen, bitte!', eat: 'Kuchen essen' }, // nur, solange Mehl vom Gut da ist
 };
 const KINDS = Object.keys(GOODS), whole = (v, most) => Math.max(0, Math.min(most, Math.floor(Number(v)) || 0));
 
@@ -28,7 +29,7 @@ export function refill(purse, now = Date.now()) {
   Object.assign(purse, { coins: FULL, since: now });
   return true;
 }
-const carried = (purse) => KINDS.reduce((n, k) => n + purse.bag[k], 0);
+const carried = (purse) => KINDS.reduce((n, k) => n + (purse.bag[k] ?? 0), 0);
 /** Warum man etwas gerade nicht kaufen kann, sonst null. */
 export function hurdle(purse, k) {
   if (purse.coins < GOODS[k].price) return 'Dafür reichen deine Taler nicht. Morgen hast du wieder welche.';
@@ -52,6 +53,7 @@ export function eat(purse) {
 const SOLD = {
   roll: ['Bitte schön, ganz frisch!', 'Noch warm. Lass es dir schmecken!', 'Eins mit extra Kruste für dich.', 'Hier, das knusprigste von heute.'],
   bread: ['Vorsicht, noch heiß!', 'Ein gutes Roggenbrot. Das hält eine Weile.', 'Heute früh um vier gebacken.', 'Hör mal, wie die Kruste knackt!'],
+  cake: ['Mit Mehl von unserem Gut!', 'Zwei Gabeln? Ist ja ein großes Stück.', 'Der geht heute weg wie nichts.', 'Mit Kirschen. Das beste Rezept der Insel.'],
 };
 /** Was der Bäcker beim Verkaufen sagt. level: wie gut man sich kennt, turn: der wievielte Kauf. */
 export function serve(v, k, level, turn, name) {

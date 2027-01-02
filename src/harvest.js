@@ -3,8 +3,10 @@
 import { PLANTS } from './garden.js';
 import { hash } from './noise.js';
 
-const FULL = 20, KINDS = Object.keys(PLANTS);
-export const FLOWERS = KINDS.filter((k) => !PLANTS[k].eat), GREENS = KINDS.filter((k) => PLANTS[k].eat);
+/** Was es nur auf den Feldern des Guts gibt, dazu. */
+export const CRATE = { corn: { name: 'Mais', eat: true }, potato: { name: 'Kartoffeln', eat: true } };
+const ALL = { ...PLANTS, ...CRATE }, FULL = 20, KINDS = Object.keys(ALL);
+export const FLOWERS = KINDS.filter((k) => !ALL[k].eat), GREENS = KINDS.filter((k) => ALL[k].eat);
 
 /** Korb: {Art: Anzahl}. */
 export const cleanBasket = (data) => Object.fromEntries(KINDS.map((k) => [k, Math.max(0, Math.min(FULL, Math.floor(Number(data?.[k])) || 0))]));
@@ -16,13 +18,13 @@ export function take(basket, list) {
   return true;
 }
 /** 'Tulpen (2), Kohl (1)', leer bei leerem Korb. */
-export const contents = (basket) => KINDS.filter((k) => basket[k]).map((k) => `${PLANTS[k].name} (${basket[k]})`).join(', ');
+export const contents = (basket) => KINDS.filter((k) => basket[k]).map((k) => `${ALL[k].name} (${basket[k]})`).join(', ');
 
 // --- Suppe: {v: Gemüse, t: aufgesetzt, n: Teller} oder null ----------------------
 
 export const PLATES = 4, NEEDS = 2;
 const SIMMER = 10e3; // so lange kocht sie
-const SOUPS = { carrot: 'Möhrensuppe', cabbage: 'Kohlsuppe', pumpkin: 'Kürbissuppe' };
+const SOUPS = { carrot: 'Möhrensuppe', cabbage: 'Kohlsuppe', pumpkin: 'Kürbissuppe', corn: 'Maissuppe', potato: 'Kartoffelsuppe' };
 const greens = (v) => Array.isArray(v) && v.length === NEEDS && v.every((k) => GREENS.includes(k));
 
 export const cleanSoup = (o) => (o && greens(o.v) && Number.isFinite(o.t) && Number.isInteger(o.n) && o.n > 0 && o.n <= PLATES ? { v: [...o.v], t: o.t, n: o.n } : null);

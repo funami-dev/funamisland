@@ -46,6 +46,7 @@ import { flurry, windfall } from './objects/fruit.js';
 import { buy, cleanPurse, eat, GOODS, holds, hurdle, refill, serve } from './bakery.js';
 import { sound } from './sound.js';
 import { cab } from './cab.js';
+import { PRICE } from './estate.js';
 import { cleanAct, cleanHeld, cleanPet, cleanText, HEAR, hoursAt, ISLAND, SAY_MAX, WORLD } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
@@ -130,7 +131,7 @@ function tenant(at, seed) {
   if (!shared) try { saved = JSON.parse(recall(MANOR)); if (saved?.seed !== seed) saved = null; } catch { /* unlesbar: frisches Gut */ }
   const out = (o) => o.spot && !o.place?.inside && !o.abed;
   return cab({
-    at, world, map, me, saved, hint: (text) => hint(text), hop,
+    at, world, map, me, saved, hint: (text) => hint(text), hop, share: gleaned,
     save: (gut) => remember(MANOR, JSON.stringify({ seed, ...gut })),
     people: () => [...guests.values(), ...[...folk, ...beasts].filter(out).map((o) => ({ x: o.spot[0], y: o.spot[1], ride: o.ride }))], guests: () => guests.values(),
     net: () => shared?.net ?? null, now: () => Date.now() + (shared?.offset ?? 0), epoch: () => (shared?.ready ? shared.epoch : undefined),
@@ -143,8 +144,31 @@ let boardTo = null; // Maschine, zu der man gerade läuft
 function farmNote() {
   const o = farm?.offer() ?? {};
   for (const [id, text] of [['lane', o.lane], ['seed', o.seed], ['hitch', o.hitch]]) { $(id).hidden = !text; if (text) setText($(id), text); }
-  $('pour').hidden = !o.pour; $('garage').hidden = !o.home;
+  $('pour').hidden = !o.pour; if (o.pour) setText($('pour'), o.pour); $('garage').hidden = !o.home; $('adorn').hidden = !o.adorn || !finery.hidden;
+  if (!finery.hidden) { if (o.adorn) showFinery(); else leaveFinery(); }
   return o.text;
+}
+const finery = $('finery'), finest = [];
+function leaveFinery() { if (finery.hidden) return; finery.hidden = true; document.body.classList.remove('buying'); if (finery.contains(document.activeElement)) canvas.focus(); }
+/** Auswahl für Lack und Schmuck. Bezahlt wird einmal aus der Hofkasse, dann gehört es allen. */
+function showFinery() {
+  const o = farm.finery();
+  if (!o) { leaveFinery(); return; }
+  const tools = finery.querySelector('.tools');
+  if (!finest.length) {
+    for (const { w } of o.list) { const b = Object.assign(document.createElement('button'), { type: 'button', onclick: () => farm.adorn(w) }); finest.push(b); tools.append(b); }
+    tools.append(Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', title: 'Esc', textContent: 'Fertig', onclick: leaveFinery }));
+  }
+  setText(finery.querySelector('p'), `${o.name} schmücken. In der Hofkasse: ${o.coins} Taler`);
+  o.list.forEach(({ name, have, on }, i) => { const b = finest[i]; setText(b, have ? name : `${name}\n${PRICE} Taler`); b.classList.toggle('on', on); b.classList.toggle('dear', !have && o.coins < PRICE); b.setAttribute('aria-pressed', on); });
+}
+$('adorn').onclick = () => { showBox(null); held.clear(); finery.hidden = false; document.body.classList.add('buying'); showFinery(); finest[0]?.focus({ preventScroll: true }); };
+addEventListener('keydown', (e) => { if (e.key === 'Escape') leaveFinery(); });
+/** Mais und Kartoffeln kommen beim Abladen auch in den eigenen Korb, je zwanzig Körbe ein Stück. */
+function gleaned(tank) {
+  let some = 0;
+  for (const [i, k] of [[2, 'corn'], [3, 'potato']]) for (let n = Math.min(5, Math.floor(tank[i] / 20)); n > 0; n--) { put(basket, k); some++; }
+  if (some) { keepBasket(); hint(`Ein Teil ist für dich. Im Korb: ${contents(basket)}`); }
 }
 
 // --- Häuser: Allein hat man eines für alle Inseln, gemerkt im Browser. Auf gemeinsamen Inseln merkt sie sich der Server ---
@@ -1018,7 +1042,8 @@ function shopNote(here, now) {
   if (k) setText($('eat'), `${GOODS[k].eat} (${purse.bag[k]})`); else if (juicy) setText($('eat'), `${FRUIT[juicy].eat} (${fruit[juicy]})`);
   if (counter.hidden) return;
   setText(counter.querySelector('[data-purse]'), `Im Beutel: ${taler(purse.coins)}`);
-  for (const b of wares) { const { name, price } = GOODS[b.dataset.buy]; setText(b, `${name}\n${taler(price)}`); }
+  for (const b of wares) { const { name, price } = GOODS[b.dataset.buy]; setText(b, `${name}\n${taler(price)}`); if (b.dataset.buy === 'cake') b.hidden = !farm?.cake; }
+  counter.classList.toggle('baked', !!farm?.cake);
 }
 $('shop').onclick = () => {
   const here = map.roomAt(me.x, me.y), host = here?.spots.find((s) => s.host);

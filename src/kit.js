@@ -34,10 +34,10 @@ export function box(b, f, [x, y, z], [w, d, h], look, top = Array.isArray(look) 
 }
 
 /** Waagerechte Scheibe. */
-export function disc(b, f, [x, y, z], r, [ramp, amb]) {
+export function disc(b, f, [x, y, z], r, look) {
   quad(b, f, [x - r, y - r, z], [2 * r, 0, 0], [0, 2 * r, 0], [0, 0, 1], (u, v, out) => {
     if (Math.hypot(u - 0.5, v - 0.5) > 0.5) return false;
-    out.ramp = ramp; out.amb = amb;
+    if (Array.isArray(look)) [out.ramp, out.amb] = look; else look(u, v, out);
   }, [2 * r * PX, 2 * r * PX]);
 }
 

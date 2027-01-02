@@ -11,7 +11,7 @@ import { SEA } from './terrain.js';
 const TOP = 12; // höher ist nichts gebaut
 const CROPS = { wheat: 'Weizenfeld', cabbage: 'Kohlfeld', pumpkin: 'Kürbisfeld' };
 const THINGS = { well: 'Brunnen', stall: 'Marktstand', table: 'Tisch vor dem Gasthaus', ruin: 'Ruine', hay: 'Heuhaufen', bench: 'Bank', rock: 'Felsen', driftwood: 'Treibholz', tree: 'Laubbaum' };
-const MANOR = new Set(['machine', 'silo', 'bay', 'tank', 'dung', 'field']); // das Gut, Karten dazu in cab.js
+const MANOR = new Set(['machine', 'silo', 'bay', 'tank', 'dung', 'field', 'bales', 'rack']); // das Gut, Karten dazu in cab.js
 const PLAIN = new Set(['tree', 'rock', 'driftwood', 'bridge', 'acre', 'field']); // davon gibt es viele, sie zeigen sich erst nach kurzem Verweilen
 const pets = { cow: 'Kuh', sheep: 'Schaf' };
 
@@ -42,6 +42,8 @@ export function under({ g, world, land, map, guests, time, snow }, px, py, groun
       case 'herd': case 'ducks': return false;
       case 'acre': return z < 0.12 && Math.abs(o.x - x) < o.w / 2 && Math.abs(o.y - y) < o.d / 2;
       case 'machine': return z < 1.9 && o.covers(x, y);
+      case 'rack': return z < 1.4 && o.covers(x, y);
+      case 'bales': return z < 1 && o.covers(x, y);
       case 'silo': return z < 5 && d < 1.6;
       case 'tank': case 'dung': return z < 1.6 && d < o.solid;
       case 'bay': return z < 2.9 && Math.abs(o.x - x) < o.w / 2 && Math.abs(o.y - y) < o.d / 2 && (z > 2 || y < o.y - o.d / 2 + 0.2);

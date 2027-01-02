@@ -12,7 +12,7 @@ const STEP_UP = 0.3; // höchste Stufe, die man nimmt
 export function fingerprint(objects, bits) {
   let h = 0x811c9dc5;
   const eat = (bytes) => { for (const b of bytes) h = Math.imul(h ^ b, 0x01000193); };
-  for (const o of objects) if (!['boat', 'villager', 'pet', 'garden', 'wild', 'machine', 'crops'].includes(o.kind)) eat(new Uint8Array(Float64Array.of(o.x, o.y, o.r).buffer));
+  for (const o of objects) if (!['boat', 'villager', 'pet', 'garden', 'wild', 'machine', 'crops', 'bales', 'rack'].includes(o.kind)) eat(new Uint8Array(Float64Array.of(o.x, o.y, o.r).buffer));
   eat(bits);
   return h >>> 0;
 }

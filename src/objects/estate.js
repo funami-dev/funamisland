@@ -45,8 +45,8 @@ function bay({ x, y, i, last }) {
       for (const [yy, z, n] of [[-b0 + e, low[2] + rise[2], 1], [b0 - e, low[2], -1]]) quad(b, f, [low[0], yy, z], [wide, 0, 0], [0, 0, -0.12], [0, n, 0], [RAMP.slate, 0.34]);
       for (const [px, on, n] of [[low[0], i === 0, -1], [low[0] + wide, last, 1]]) if (on) quad(b, f, [px, low[1], low[2]], rise, [0, 0, -0.12], [n, 0, 0], [RAMP.slate, 0.3]);
       // Was sich in einer Halle sammelt
-      if (i === 4) for (const [px, py, z] of [[-1.1, -1.35, 0], [-0.1, -1.4, 0], [-0.6, -1.35, 0.5]]) box(b, f, [px - 0.45, py - 0.3, z], [0.9, 0.55, 0.48], (U, V, c) => { c.ramp = V === 3 || V === 6 ? RAMP.bark : RAMP.straw; c.amb = 0.3 + hash(U, V, 3) * 0.16; }, [RAMP.straw, 0.44]);
-      if (i === 5) { for (const [px, py] of [[-1, -1.3], [-0.45, -1.45]]) round(b, f, [px, py], 0, 0.7, () => 0.24, (a, z, c) => { c.ramp = z > 0.3 && z < 0.4 ? RAMP.white : RAMP.paint; c.amb = 0.3; }, { sides: 8, cap: [RAMP.paint, 0.2] }); box(b, f, [0.3, -1.75, 0], [1.2, 0.45, 0.7], [RAMP.bark, 0.34]); box(b, f, [0.5, -1.65, 0.7], [0.4, 0.25, 0.22], [RAMP.tile, 0.36]); }
+      if (i === 0) for (const [px, py, z] of [[-1.3, -1.5, 0]]) box(b, f, [px - 0.45, py - 0.3, z], [0.9, 0.55, 0.48], (U, V, c) => { c.ramp = V === 3 || V === 6 ? RAMP.bark : RAMP.straw; c.amb = 0.3 + hash(U, V, 3) * 0.16; }, [RAMP.straw, 0.44]);
+      if (i === 1) { for (const [px, py] of [[-1.45, -1.55], [1.4, -1.6]]) round(b, f, [px, py], 0, 0.7, () => 0.24, (a, z, c) => { c.ramp = z > 0.3 && z < 0.4 ? RAMP.white : RAMP.paint; c.amb = 0.3; }, { sides: 8, cap: [RAMP.paint, 0.2] }); }
     },
     lamp: [x, y - b0 + 0.05, HIGH - 0.35],
     lampsLive() { return i % 2 ? [] : [{ p: this.lamp, n: [0, 0.6, -0.8], r: 4 }]; },

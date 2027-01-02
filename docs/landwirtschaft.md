@@ -1,6 +1,8 @@
 # Landwirtschaft: Plan
 
-Stand: Schritt 1 (Erprobung) und Schritt 2 (Kern) sind gebaut. Schritt 3 (Pflege und Ernte) und Schritt 4 sind offen.
+Stand: Schritt 1 (Erprobung), Schritt 2 (Kern) und Schritt 3 (Pflege und Ernte) sind gebaut. Schritt 4 (Leben) ist offen.
+
+Anders als geplant: Regen wässert die Felder nicht, das macht nur das Fass. Die Hofkasse bekommt Taler beim Abladen am Silo und beim Müller. Anhänger bringen Korn zur Mühle, nicht ins Dorf; ob eine Mühle erreichbar ist, hängt von der Insel ab, mindestens eine ist es auf allen geprüften.
 
 ## Ziel
 

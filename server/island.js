@@ -10,7 +10,7 @@ import { cleanCalls, host, invite } from '../src/calls.js';
 import { cleanSlips, collect, slip, SLIP } from '../src/post.js';
 import { accept, cleanMuseum } from '../src/museum.js';
 import { BOARD, timetable } from '../src/ferry.js';
-import { cellAt, cleanGut, found, gear, MACHINES, packGut, spot, work, yard } from '../src/estate.js';
+import { cellAt, cleanGut, found, gear, MACHINES, packGut, packYard, spot, work, yard } from '../src/estate.js';
 import { cleanAct, cleanHeld, cleanPet, cleanText, CLOSED, HEAR, hoursAt, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
 const SLACK = 1.25, RESERVE = 6; // Zuschlag aufs Lauftempo und Vorrat in Kacheln, falls Nachrichten gebündelt ankommen
@@ -50,7 +50,7 @@ export class Island extends DurableObject {
     if (!this.island || this.survey) return;
     const [{ generate }, { fingerprint, walkable }] = await Promise.all([import('../src/world.js'), import('../src/walk.js')]);
     const { objects, land, gate, ferry, gut } = generate(this.island.seed), bits = walkable(objects, land, gate).bits();
-    const survey = { sum: fingerprint(objects, bits), bits, world: WORLD, ferry, gut: gut && { x: gut.x, y: gut.y } };
+    const survey = { sum: fingerprint(objects, bits), bits, world: WORLD, ferry, gut: gut && { x: gut.x, y: gut.y, mills: gut.mills } };
     this.ctx.storage.kv.put('survey', survey);
     this.survey = survey;
   }
@@ -211,7 +211,7 @@ export class Island extends DurableObject {
     const w = close.length ? work(this.gut, n, close, msg.k, now, this.island.epoch) : [];
     this.tell({ t: 'fahr', m: n, x, y, a, ...(w.length ? { w, k: msg.k, at: now } : {}) }, ws);
     const wrong = want.filter((i) => !w.includes(i));
-    if (wrong.length) this.send(ws, { t: 'feld', c: wrong.map((i) => [i, this.gut.cells[i], this.gut.sown[i]]) });
+    if (wrong.length) this.send(ws, { t: 'feld', c: wrong.map((i) => [i, this.gut.cells[i], this.gut.sown[i], this.gut.care[i]]) });
     this.later();
   }
   /** Kuppeln, abladen, in die Halle stellen. Heimholen darf man auch eine verlassene Maschine, neben der man steht. */
@@ -221,9 +221,9 @@ export class Island extends DurableObject {
     const s = spot(this.gut.machines[n], n, at), drives = p.act?.m === n && p.act.p === 0, empty = !this.players().some(([, q]) => q.act?.m === n);
     const [x, y] = this.where(p, now);
     if (!(drives || (a === 'heim' && empty && Math.hypot(s.x - x, s.y - y) < REACH + 1))) return;
-    if (!yard(this.gut, n, { a, w }, s.x - at.x, s.y - at.y)) return;
+    if (!yard(this.gut, n, { a, w }, s.x - at.x, s.y - at.y, { at, mills: at.mills, now })) return;
     if (drives && a === 'heim') { const h = spot(this.gut.machines[n], n, at); p.x = h.x; p.y = h.y; p.reach = RESERVE; }
-    this.tell({ t: 'hof', a, m: n, id: p.id, yard: { silo: this.gut.silo, machines: this.gut.machines } });
+    this.tell({ t: 'hof', a, m: n, id: p.id, w, yard: packYard(this.gut) });
     this.saveGut();
   }
   /** Sichert das Gut bald; beim Fahren käme sonst fünfmal je Sekunde alles neu in den Speicher. */
