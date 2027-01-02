@@ -53,7 +53,7 @@ export class Gpu extends Camera {
     }
     gl.bindVertexArray(gl.createVertexArray());
     this.textures = {};
-    this.buffers = Object.fromEntries(Object.keys(LAYOUT).flatMap((n) => [[n, gl.createBuffer()], [`${n}Live`, gl.createBuffer()]]));
+    this.buffers = Object.fromEntries(Object.keys(LAYOUT).flatMap((n) => [[n, gl.createBuffer()], [`${n}Live`, gl.createBuffer()], [`${n}Bed`, gl.createBuffer()]]));
     this.texture('noiseTex', NOISE_N, NOISE_N, 'R8', 'RED', 'UNSIGNED_BYTE', noiseData());
     this.shadeStill = this.target({ depth: 'shadeStill' }, SHADERS.SHADOW_N, SHADERS.SHADOW_N);
     this.shadeLive = this.target({ depth: 'shadeLive' }, SHADERS.SHADOW_N, SHADERS.SHADOW_N);
@@ -106,12 +106,25 @@ export class Gpu extends Camera {
       gl.bufferData(gl.ARRAY_BUFFER, data.byteLength + SPARE, gl.STATIC_DRAW);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
     }
+    this.beds = scene.beds;
+    if (this.beds) for (const name of ['quad', 'blade']) { gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[`${name}Bed`]); gl.bufferData(gl.ARRAY_BUFFER, this.beds[name].data, gl.DYNAMIC_DRAW); }
     this.texture('atlasTex', ATLAS_W, scene.atlas.height, 'RGBA8', 'RGBA', 'UNSIGNED_BYTE', scene.atlas.data);
     this.loaded = { height: scene.atlas.height, ...Object.fromEntries(['quad', 'ball'].map((name) => [name, scene[name].data.byteLength + SPARE])) };
     this.texture('landTex', land.grid.n, land.grid.n, 'RGBA32F', 'RGBA', 'FLOAT', land.grid.data);
     this.landOff = land.grid.off;
     this.flow = land.flow;
     this.staleShade = true; this.room = null;
+  }
+
+  /** Lädt geänderte Zellen der Felder nach: je Zelle ein Boden und slots Halme, immer an derselben Stelle. */
+  sow(beds, cells, slots) {
+    const { gl } = this;
+    for (const [name, per] of [['quad', 1], ['blade', slots]]) {
+      const { stride, bytes, data } = beds[name], size = stride * per;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[`${name}Bed`]);
+      if (cells.size > 80) gl.bufferSubData(gl.ARRAY_BUFFER, 0, data); // viele auf einmal: alles in einem Rutsch
+      else for (const i of cells) gl.bufferSubData(gl.ARRAY_BUFFER, i * size, bytes.subarray(i * size, (i + 1) * size));
+    }
   }
 
   /** Lädt nur den Raum nach, den scene.refit() gerade erneuert hat. */
@@ -281,10 +294,13 @@ export class Gpu extends Camera {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const seen = this.shown(this.groups.filter((f) => this.sees(f)));
     this.drawGroups('QUAD', 'quad', seen);
+    const beds = this.beds?.groups.filter((f) => this.sees(f)) ?? [];
+    for (const { start, end } of beds) this.draw('quadBed', 'quad', start.quad, end.quad - start.quad);
     this.drawGroups('BALL', 'ball', seen);
     this.drawGroups('LEAF', 'leaf', seen);
     this.fill('GROUND');
     this.drawGroups('BLADE', 'blade', seen);
+    for (const { start, end } of beds) this.draw('bladeBed', 'blade', start.blade, end.blade - start.blade);
     this.drawLive('QUAD', 'quad');
     this.drawLive('BALL', 'ball');
     this.drawLive('DOT', 'dot');

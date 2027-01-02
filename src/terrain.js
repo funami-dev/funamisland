@@ -171,6 +171,15 @@ export function terrain(seed, half) {
     for (const h of order) walk(h);
     crossing();
   }
+  /** Schließt nachträglich etwas an, ohne die übrigen Wege zu ändern; der Weg führt um block herum. */
+  function attach(house, block) {
+    walls = [...walls, block];
+    for (let c = 0; c < n * n; c++) {
+      const [x, y] = center(c);
+      if (Math.max(Math.abs(x - block.x) - block.w / 2, Math.abs(y - block.y) - block.d / 2) < 0.3) cost[c] += 500;
+    }
+    walk(house);
+  }
   /** Zweite Brücke ein gutes Stück entfernt von der ersten, damit man nicht immer denselben Weg geht. */
   function crossing() {
     const across = turn(0, 1), at = (p, s) => [p[0] + across[0] * s, p[1] + across[1] * s];
@@ -271,7 +280,7 @@ export function terrain(seed, half) {
     height: (x, y) => coastHeight(coast.at(x, y), steep.at(x, y)),
     inland,
     towns, // Mitten der beiden Dörfer mit Namen, Platzradius r und ring, dem Rundweg auf dem Marktplatz
-    half, flow: turn(down, 0), river, lake: { x: lake[0], y: lake[1], size }, bridges, connect, route, isles,
+    half, flow: turn(down, 0), river, lake: { x: lake[0], y: lake[1], size }, bridges, connect, attach, route, isles,
   };
 }
 

@@ -28,14 +28,14 @@ export function minimap(canvas, onPick) {
       if (land.path(wx, wy) < 0.25) { dot(x, y, colors.path); continue; }
       dot(x, y, noise(wx * 0.9 + 17, wy * 0.9 + 5) > 0.64 ? colors.meadow : colors.grass);
     }
-    for (const o of objects) if (o.kind === 'acre') for (let i = -o.w / 2; i <= o.w / 2; i += 0.5) for (let j = -o.d / 2; j <= o.d / 2; j += 0.5) {
+    for (const o of objects) if (o.kind === 'acre' || o.kind === 'field') for (let i = -o.w / 2; i <= o.w / 2; i += 0.5) for (let j = -o.d / 2; j <= o.d / 2; j += 0.5) {
       dot(Math.round(w / 2 + k * (g.R[0] * (o.x + i) + g.R[1] * (o.y + j))), Math.round(h / 2 - k * (g.U[0] * (o.x + i) + g.U[1] * (o.y + j))), colors.acre);
     }
     for (const o of objects) if (o.kind === 'tree') dot(Math.round(w / 2 + k * (g.R[0] * o.x + g.R[1] * o.y)), Math.round(h / 2 - k * (g.U[0] * o.x + g.U[1] * o.y)), colors.tree);
-    for (const kind of ['bridge', 'pier', 'ruin', 'house']) for (const o of objects) {
+    for (const kind of ['bridge', 'pier', 'ruin', 'house', 'bay', 'silo']) for (const o of objects) {
       if (o.kind !== kind) continue;
       const x = Math.round(w / 2 + k * (g.R[0] * o.x + g.R[1] * o.y)), y = Math.round(h / 2 - k * (g.U[0] * o.x + g.U[1] * o.y));
-      for (const [i, j] of [[-1, 0], [0, 0], [-1, -1], [0, -1]]) dot(x + i, y + j, colors[kind]);
+      for (const [i, j] of [[-1, 0], [0, 0], [-1, -1], [0, -1]]) dot(x + i, y + j, colors[kind] ?? colors.house);
     }
     base = img;
   }

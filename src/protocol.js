@@ -15,6 +15,10 @@
 //                   besuch {calls}                   welche Bewohner wann wen besuchen (siehe calls.js), steht auch in da
 //                   museum {got, id, k}              Bestand des Museums (siehe museum.js), id und k: wer gerade was geschenkt hat; der Bestand steht auch in da
 //                   post  {slips} oder {n, ok}         Zettel für das eigene Haus [{name, text, at}], oder ob der eigene Zettel in den Kasten von Haus n gepasst hat (siehe post.js)
+//                   gut   {cells, silo, machines}       Stand des Guts nach dem Ankommen (packGut in estate.js)
+//                   fahr  {m, x, y, a, w, k, at}    Maschine m ist gefahren, w: dabei bearbeitete Zellen, k: Sorte, at: Zeitpunkt
+//                   feld  {c}                       Zellen richtiggestellt: [[Nummer, Zustand, Zeitpunkt der Saat]]
+//                   hof   {a, m, yard}              jemand hat gekuppelt, abgeladen oder eine Maschine in die Halle gestellt (yard in estate.js)
 //                   weg   {id}                         jemand geht
 //                   halt  {x, y}                       Schritt abgelehnt, zurück an diese Stelle
 // Spiel -> Server   rein  {key, own, look, x, y, act}  Figur betritt die Insel, key ist geheim und je Seite neu, own ist geheim und bleibt im Browser: damit gehört einem ein Haus; act nur, wenn sie nach einem Funkloch noch auf der Fähre sitzt
@@ -31,11 +35,14 @@
 //                   zettel {n, text}                in den Briefkasten von Haus n werfen
 //                   post  {at}                      Zettel bis zum Zeitpunkt at sind angekommen, der Server vergisst sie
 //                   look  {look}
+//                   fahr  {x, y, a, w, k}           am Steuer: Standort, Winkel, bearbeitete Zellen und Sorte; höchstens alle SEND_MS
+//                   hof   {a, m, w}                 auf dem Hof handeln (yard in estate.js)
 
 import { FLEET, SEATS } from './ferry.js';
+import { MACHINES } from './estate.js';
 
 /** Fassung der Weltgestaltung. Erhöhen, sobald derselbe Startwert eine andere Insel oder andere begehbare Stellen ergibt: Der Server vermisst dann neu. */
-export const WORLD = 12;
+export const WORLD = 13;
 /** Server bei Cloudflare und die einfache Adresse bei Vercel, die nur die Seite durchreicht (vercel.json). */
 export const SERVER = 'https://funamisland.dw-a6b.workers.dev', HOME = 'https://funamisland.vercel.app';
 export const MAX_PLAYERS = 20;
@@ -64,11 +71,12 @@ export function cleanText(text, most = SAY_MAX) {
 }
 
 /** Was eine Figur im Stehen tut: {s} ist die Nummer eines Platzes aus places(), {x, y} ein Schwimmer in der Nähe,
- * {f, p} Platz p auf der Fähre f, sonst null. */
+ * {f, p} Platz p auf der Fähre f, {m, p} Platz p auf der Maschine m, sonst null. */
 export function cleanAct(act, x, y) {
   if (!act || typeof act !== 'object') return null;
   if (Number.isInteger(act.s)) return act.s >= 0 && act.s < 2000 ? { s: act.s } : null;
   if (Number.isInteger(act.f)) return act.f >= 0 && act.f < FLEET && Number.isInteger(act.p) && act.p >= 0 && act.p < SEATS ? { f: act.f, p: act.p } : null;
+  if (Number.isInteger(act.m)) return MACHINES[act.m] && Number.isInteger(act.p) && act.p >= 0 && act.p < MACHINES[act.m].seats.length ? { m: act.m, p: act.p } : null;
   const to = { x: round(Number(act.x)), y: round(Number(act.y)) };
   return Math.hypot(to.x - x, to.y - y) < 5 ? to : null;
 }

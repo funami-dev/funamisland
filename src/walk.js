@@ -12,7 +12,7 @@ const STEP_UP = 0.3; // höchste Stufe, die man nimmt
 export function fingerprint(objects, bits) {
   let h = 0x811c9dc5;
   const eat = (bytes) => { for (const b of bytes) h = Math.imul(h ^ b, 0x01000193); };
-  for (const o of objects) if (!['boat', 'villager', 'pet', 'garden', 'wild'].includes(o.kind)) eat(new Uint8Array(Float64Array.of(o.x, o.y, o.r).buffer));
+  for (const o of objects) if (!['boat', 'villager', 'pet', 'garden', 'wild', 'machine', 'crops'].includes(o.kind)) eat(new Uint8Array(Float64Array.of(o.x, o.y, o.r).buffer));
   eat(bits);
   return h >>> 0;
 }
@@ -53,6 +53,7 @@ export function walkable(objects, land, start) {
   const block = (x, y, r) => near(x, y, r, (c, px, py) => { if (hypot(px - x, py - y) < r) open[c] = 0; });
   for (const o of objects) {
     if (ROUND[o.kind]) block(o.x, o.y, ROUND[o.kind]);
+    else if (o.solid) block(o.x, o.y, o.solid);
     else if (o.kind === 'tree') block(o.x, o.y, 0.1 + o.r * 0.15);
     else if (o.kind === 'rock') block(o.x, o.y, 0.1 + o.r * 0.5);
     else if (o.type === 'mill' || o.type === 'lighthouse') block(o.x, o.y, o.w / 2 + 0.2);
@@ -77,17 +78,65 @@ export function walkable(objects, land, start) {
   reach[home] = 1;
   for (const c of queue) for (const d of SIDES) { const k = c + d; if (open[k] && !reach[k] && Math.abs(level[k] - level[c]) < STEP_UP) { reach[k] = 1; queue.push(k); } }
 
-  const free = (x, y) => reach[cellOf(x, y)] === 1;
+  let shut = null; // Zellen unter Maschinen: Wer schon darin steht, kommt noch heraus
+  const free = (x, y) => { const c = cellOf(x, y); return reach[c] === 1 && !shut?.has(c); };
+  /** Sperrt, was covers(x, y) bedeckt; list: Maschinen {x, y}, r: so weit reichen sie. */
+  const park = (list, r) => { shut = new Set(); for (const o of list) near(o.x, o.y, r, (c, x, y) => { if (reach[c] && o.covers(x, y)) shut.add(c); }); if (!shut.size) shut = null; };
   /** Darf man von a nach b, höchstens eine Zelle weiter? */
-  const pass = (ax, ay, bx, by) => free(bx, by) && Math.abs(level[cellOf(bx, by)] - level[cellOf(ax, ay)]) < STEP_UP;
+  const pass = (ax, ay, bx, by) => (free(bx, by) || (reach[cellOf(bx, by)] === 1 && shut?.has(cellOf(ax, ay)))) && Math.abs(level[cellOf(bx, by)] - level[cellOf(ax, ay)]) < STEP_UP;
   /** In welchem Innenraum liegt die Stelle? null heißt draußen. */
   const roomAt = (x, y) => buildings.find((o) => o.room && Math.abs(x - o.x) < o.w / 2 && Math.abs(y - o.y) < o.d / 2 && o.room.within(x, y))?.room ?? null;
   /** Nächste begehbare Stelle, ohne dabei auf die andere Seite einer Hauswand zu geraten. */
   const nearest = (x, y) => {
     if (free(x, y)) return [x, y];
     const lim = HALF - 1, cl = (v) => Math.max(-lim, Math.min(lim, v)), room = roomAt(x, y);
-    return center(closest(cellOf(cl(x), cl(y)), (c) => reach[c] && roomAt(...center(c)) === room));
+    return center(closest(cellOf(cl(x), cl(y)), (c) => reach[c] && !shut?.has(c) && roomAt(...center(c)) === room));
   };
+  let space = null; // Abstand jeder Zelle zum nächsten Hindernis in Kacheln, für Maschinen
+  function measure() {
+    space = new Float32Array(N * N).fill(99);
+    const drive = (c) => { const [x, y] = center(c); return boards(x, y, 0) === null && land.inland(x, y) > 0.2; };
+    for (let c = 0; c < N * N; c++) if (!reach[c] || !drive(c)) space[c] = 0;
+    for (const o of objects) { // in Häuser und über Beete fährt man nicht
+      if (o.kind === 'house') near(o.x, o.y, o.r + 0.5, (c, x, y) => { if (Math.abs(x - o.x) < o.w / 2 + 0.2 && Math.abs(y - o.y) < o.d / 2 + 0.2) space[c] = 0; });
+      else if (o.kind === 'garden') near(o.x, o.y, hypot(o.w, o.d) / 2, (c, x, y) => { if (Math.abs(x - o.x) < o.w / 2 && Math.abs(y - o.y) < o.d / 2) space[c] = 0; });
+    }
+    const a = CELL, b = CELL * 1.414;
+    for (let c = N + 1; c < N * N - N - 1; c++) if (space[c]) space[c] = Math.min(space[c], space[c - 1] + a, space[c - N] + a, space[c - N - 1] + b, space[c - N + 1] + b);
+    for (let c = N * N - N - 2; c > N; c--) if (space[c]) space[c] = Math.min(space[c], space[c + 1] + a, space[c + N] + a, space[c + N + 1] + b, space[c + N - 1] + b);
+  }
+  /** Wie viel Platz ist rund um eine Stelle für eine Maschine? */
+  const clear = (x, y) => { if (!space) measure(); return space[cellOf(x, y)]; };
+  /** Weg für eine Maschine, die rundum need Kacheln braucht. Kommt sie nicht hin, endet er so nah wie möglich. */
+  function haul(a, b, need) {
+    if (!space) measure();
+    const ok = (c) => space[c] >= need, from = closest(cellOf(...a), ok), to = closest(cellOf(...b), ok), gx = to % N, gy = Math.floor(to / N);
+    const prev = new Map([[from, -1]]), far = (c) => hypot(c % N - gx, Math.floor(c / N) - gy);
+    const cost = new Map([[from, 0]]); // nur jede zweite Zelle, das reicht für grobe Wege und bleibt schnell
+    let best = from;
+    const heap = [[far(from), from]];
+    const push = (f, c) => { let i = heap.push([f, c]) - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= f) break; heap[i] = heap[p]; i = p; } heap[i] = [f, c]; };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (!heap.length) return top; let i = 0; for (;;) { let k = i * 2 + 1; if (k >= heap.length) break; if (k + 1 < heap.length && heap[k + 1][0] < heap[k][0]) k++; if (heap[k][0] >= last[0]) break; heap[i] = heap[k]; i = k; } heap[i] = last; return top; };
+    while (heap.length) {
+      const [f, c] = pop(), g = cost.get(c);
+      if (f > g + far(c) + 0.01) continue;
+      if (far(c) < far(best)) best = c;
+      if (far(best) < 2.9) break;
+      for (const d of ALL) {
+        const k = c + d * 2;
+        if (k < N || k >= N * N - N || !ok(k) || !ok(c + d)) continue;
+        const next = g + (Math.abs(d) !== 1 && Math.abs(d) !== N ? 2.83 : 2) * (space[k] < need + 0.5 ? 1.3 : 1);
+        if (next < (cost.get(k) ?? Infinity) - 1e-4) { cost.set(k, next); prev.set(k, c); push(next + far(k), k); }
+      }
+    }
+    const cells = [];
+    for (let c = best; c !== -1; c = prev.get(c)) cells.unshift(center(c));
+    const wide = (p, q) => { const n = Math.ceil(hypot(q[0] - p[0], q[1] - p[1]) / 0.15); for (let i = 1; i <= n; i++) if (clear(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n) < need) return false; return true; };
+    const out = [];
+    for (let i = 0; i < cells.length - 1;) { let j = cells.length - 1; while (j > i + 1 && !wide(cells[i], cells[j])) j = j - i > 40 ? i + ((j - i) >> 1) : j - 1; out.push(cells[j]); i = j; }
+    if (far(best) < 3 && clear(...b) >= need) out.splice(out.length ? -1 : 0, 1, b);
+    return out;
+  }
   function straight(a, b) {
     const len = hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(len / 0.1);
     let p = a;
@@ -116,7 +165,7 @@ export function walkable(objects, land, start) {
       if (f > cost[c] + guess(c) + 0.01) continue;
       for (const d of ALL) {
         const k = c + d;
-        if (!reach[k] || Math.abs(level[k] - level[c]) >= STEP_UP) continue;
+        if (!reach[k] || (shut?.has(k) && !shut.has(c)) || Math.abs(level[k] - level[c]) >= STEP_UP) continue;
         const slant = Math.abs(d) !== 1 && Math.abs(d) !== N;
         if (slant) { const side = Math.abs(d) === N + 1 ? Math.sign(d) : -Math.sign(d); if (!reach[c + side] || !reach[k - side]) continue; } // nicht um Ecken schneiden
         const next = cost[c] + (slant ? 1.414 : 1);
@@ -136,6 +185,7 @@ export function walkable(objects, land, start) {
     return out;
   }
 
+  const bays = objects.filter((o) => o.kind === 'bay'), roofed = (o, x, y, z) => z > 1.9 && z < o.h && Math.abs(x - o.x) < o.w / 2 && Math.abs(y - o.y) < o.d / 2;
   const inside = (o, x, y, z) => z > 0 && z < o.h * 0.6 && Math.abs(x - o.x) < o.w / 2 && Math.abs(y - o.y) < o.d / 2;
   /** Worauf zeigt ein Sehstrahl? p ist sein Punkt auf Höhe 0, F die Richtung zur Kamera. Häuser führen hinein, inside ist der Raum, in dem man gerade steht. */
   function pick(p, F, current = null) {
@@ -154,7 +204,7 @@ export function walkable(objects, land, start) {
   /** Steht etwas zwischen dem Punkt und der Kamera? */
   function hidden([x, y, z], F, open) {
     if (open?.within(x, y)) return false;
-    for (let t = 0.3; z + F[2] * t < 6; t += 0.25) { const q = [x + F[0] * t, y + F[1] * t, z + F[2] * t]; if (buildings.some((o) => inside(o, ...q))) return true; }
+    for (let t = 0.3; z + F[2] * t < 6; t += 0.25) { const q = [x + F[0] * t, y + F[1] * t, z + F[2] * t]; if (buildings.some((o) => inside(o, ...q)) || bays.some((o) => roofed(o, ...q))) return true; }
     return trees.some((o) => {
       const s = o.r / 2.4, d = [o.x - x, o.y - y, 3.5 * s - z], along = d[0] * F[0] + d[1] * F[1] + d[2] * F[2];
       return along > 0 && hypot(d[0] - F[0] * along, d[1] - F[1] * along, d[2] - F[2] * along) < 1.6 * s;
@@ -175,5 +225,5 @@ export function walkable(objects, land, start) {
     for (const c of wave) for (const d of SIDES) { const k = c + d; if (open[k] && !reach[k] && Math.abs(level[k] - level[c]) < STEP_UP) { reach[k] = 1; wave.push(k); } }
   }
   const middle = (x, y) => center(cellOf(x, y));
-  return { free, middle, roomAt, pass, height, nearest, find, pick, hidden, bits, refit };
+  return { free, middle, roomAt, pass, height, nearest, find, pick, hidden, bits, refit, clear, haul, park };
 }

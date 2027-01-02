@@ -10,12 +10,15 @@ import { cleanCalls, host, invite } from '../src/calls.js';
 import { cleanSlips, collect, slip, SLIP } from '../src/post.js';
 import { accept, cleanMuseum } from '../src/museum.js';
 import { BOARD, timetable } from '../src/ferry.js';
+import { cellAt, cleanGut, found, gear, MACHINES, packGut, spot, work, yard } from '../src/estate.js';
 import { cleanAct, cleanHeld, cleanPet, cleanText, CLOSED, HEAR, hoursAt, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
 const SLACK = 1.25, RESERVE = 6; // Zuschlag aufs Lauftempo und Vorrat in Kacheln, falls Nachrichten gebündelt ankommen
 const RATE = 12, BURST = 40; // Nachrichten pro Sekunde und Vorrat
 const MAX_BYTES = 1300; // ein voll eingerichtetes Haus braucht am meisten
 const LATE = 0.1; // Spielstunden Nachsicht beim Ein- und Aussteigen, zwei Sekunden
+const REACH = 4.5; // so weit steht man beim Ein- und Aussteigen höchstens von der Maschine
+const SAVE = 4000; // so lange darf der Stand des Guts ungesichert sein, Millisekunden
 const BREATH = 5; // so viele Sprechblasen am Stück, danach eine pro Sekunde
 
 export class Island extends DurableObject {
@@ -25,7 +28,8 @@ export class Island extends DurableObject {
     this.homes = ctx.storage.kv.get('homes') ?? Array(HOMES).fill(null); // wer in den leeren Häusern wohnt, siehe home.js
     this.calls = cleanCalls(ctx.storage.kv.get('calls')); // welche Bewohner gerade wen besuchen, siehe calls.js
     this.museum = cleanMuseum(ctx.storage.kv.get('museum')); // {Art: wer sie geschenkt hat}
-    const survey = ctx.storage.kv.get('survey'); // {sum, bits, world, ferry}, entsteht kurz nach dem Anlegen
+    if (this.island) this.gut = cleanGut(ctx.storage.kv.get('gut')) ?? found(Date.now(), this.island.epoch); // Felder, Maschinen und Silo, siehe estate.js
+    const survey = ctx.storage.kv.get('survey'); // {sum, bits, world, ferry, gut}, entsteht kurz nach dem Anlegen
     this.survey = survey?.world === WORLD ? survey : undefined;
     // Lebenszeichen beantwortet Cloudflare, ohne die Insel aufzuwecken
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
@@ -36,6 +40,8 @@ export class Island extends DurableObject {
     const island = { seed, epoch: Date.now() };
     this.ctx.storage.kv.put('island', island);
     this.island = island;
+    this.gut = found(Date.now(), island.epoch);
+    this.saveGut();
     await this.ctx.storage.setAlarm(Date.now());
   }
 
@@ -43,8 +49,8 @@ export class Island extends DurableObject {
   async alarm() {
     if (!this.island || this.survey) return;
     const [{ generate }, { fingerprint, walkable }] = await Promise.all([import('../src/world.js'), import('../src/walk.js')]);
-    const { objects, land, gate, ferry } = generate(this.island.seed), bits = walkable(objects, land, gate).bits();
-    const survey = { sum: fingerprint(objects, bits), bits, world: WORLD, ferry };
+    const { objects, land, gate, ferry, gut } = generate(this.island.seed), bits = walkable(objects, land, gate).bits();
+    const survey = { sum: fingerprint(objects, bits), bits, world: WORLD, ferry, gut: gut && { x: gut.x, y: gut.y } };
     this.ctx.storage.kv.put('survey', survey);
     this.survey = survey;
   }
@@ -68,7 +74,13 @@ export class Island extends DurableObject {
 
     if (msg.t === 'rein' && !p.id) return this.enter(ws, p, msg);
     if (!p.id) { ws.serializeAttachment(p); return; }
-    if (msg.t === 'geh' && p.act?.f !== undefined) { // aussteigen
+    if (msg.t === 'geh' && p.act?.m !== undefined) { // von einer Maschine absteigen
+      const x = round(Number(msg.x)), y = round(Number(msg.y)), [mx, my] = this.where(p, now), ok = this.allowed(x, y) && Math.hypot(x - mx, y - my) < REACH;
+      p.act = null; p.reach = RESERVE;
+      if (ok) { p.x = x; p.y = y; } else { p.x = round(mx); p.y = round(my); this.send(ws, { t: 'halt', x: p.x, y: p.y }); }
+      this.tell({ t: 'geh', id: p.id, x: p.x, y: p.y }, ws);
+      this.tell({ t: 'tut', id: p.id, act: null }, ws);
+    } else if (msg.t === 'geh' && p.act?.f !== undefined) { // aussteigen
       const x = round(Number(msg.x)), y = round(Number(msg.y));
       const ok = this.allowed(x, y) && this.atFerry(p.act.f, x, y, now);
       p.act = null; p.reach = RESERVE;
@@ -82,6 +94,17 @@ export class Island extends DurableObject {
         p.reach -= far; p.x = x; p.y = y;
         this.tell({ t: 'geh', id: p.id, x, y }, ws);
       } else this.send(ws, { t: 'halt', x: p.x, y: p.y });
+    } else if (msg.t === 'fahr') {
+      this.haul(ws, p, msg, now, gone);
+    } else if (msg.t === 'hof') {
+      this.farmyard(ws, p, msg, now);
+    } else if (msg.t === 'tut' && (p.act?.m !== undefined || Number.isInteger(msg.act?.m))) {
+      const act = cleanAct(msg.act, p.x, p.y), same = act?.m !== undefined && p.act?.m === act.m && p.act.p === act.p;
+      if (p.act?.m !== undefined && !same) { const [x, y] = this.where(p, now); if (Math.hypot(x - p.x, y - p.y) > REACH) { p.x = round(x); p.y = round(y); } }
+      const ok = act?.m === undefined || same || this.seated(act, p, now);
+      p.act = ok ? act : null; p.reach = RESERVE;
+      if (!ok) this.send(ws, { t: 'halt', x: p.x, y: p.y });
+      this.tell({ t: 'tut', id: p.id, act: p.act }, ws);
     } else if (msg.t === 'tut') {
       const act = cleanAct(msg.act, p.x, p.y), riding = p.act?.f;
       if (riding === undefined || act?.f === riding) { // wer auf der Fähre sitzt, kann dort nur den Platz wechseln
@@ -154,16 +177,58 @@ export class Island extends DurableObject {
     if (others.length >= MAX_PLAYERS) return this.dismiss(ws, CLOSED.full, 'voll');
     let id = 1;
     while (others.some((o) => o.id === id)) id++;
-    const act = msg.act?.f === undefined ? null : cleanAct(msg.act, x, y), own = OWNER.test(msg.own) ? msg.own : undefined;
+    let act = msg.act?.f === undefined && msg.act?.m === undefined ? null : cleanAct(msg.act, x, y);
+    if (act?.m !== undefined && !this.seated(act, { id, x, y, act: null }, Date.now())) act = null; // inzwischen fährt jemand anders
+    const own = OWNER.test(msg.own) ? msg.own : undefined;
     const mine = own && this.homes.find((h) => h?.own === own), now = Date.now();
     if (mine) mine.seen = now;
     const free = vacate(this.homes, new Set(this.players().map(([, q]) => q.own)), now);
     if (free.length) this.settled(free); else if (mine) this.ctx.storage.kv.put('homes', this.homes);
     ws.serializeAttachment({ ...p, id, key, own, look, x, y, act, reach: RESERVE });
-    this.send(ws, { t: 'da', id, x, y, others, homes: this.homes.flatMap((h, n) => (h ? [this.homeAt(n, own)] : [])), calls: this.calls, museum: this.museum });
+    this.send(ws, { t: 'da', id, x, y, act, others, homes: this.homes.flatMap((h, n) => (h ? [this.homeAt(n, own)] : [])), calls: this.calls, museum: this.museum });
+    if (this.gut) this.send(ws, { t: 'gut', ...packGut(this.gut) });
     if (mine) this.deliver(ws, mine);
     this.tell({ t: 'neu', id, look, x, y, act }, ws);
   }
+
+  /** Ist der Platz {m, p} frei und steht p nah genug an der Maschine? */
+  seated(act, p, now) {
+    if (!this.survey?.gut || this.players().some(([, q]) => q.id !== p.id && q.act?.m === act.m && q.act.p === act.p)) return false;
+    const s = spot(this.gut.machines[act.m], act.m, this.survey.gut), [c, d] = [Math.cos(s.a), Math.sin(s.a)];
+    return MACHINES[act.m].circles.some(([off]) => Math.hypot(s.x + c * off - p.x, s.y + d * off - p.y) < REACH);
+  }
+  /** Jemand fährt: Tempo und Lauffläche prüfen, dann die Zellen, die in Reichweite des Geräts liegen. */
+  haul(ws, p, msg, now, gone) {
+    const n = p.act?.m, at = this.survey?.gut;
+    if (n === undefined || p.act.p !== 0 || !at) return;
+    const m = this.gut.machines[n], from = spot(m, n, at), x = round(Number(msg.x)), y = round(Number(msg.y)), a = Number(msg.a), far = Math.hypot(x - from.x, y - from.y);
+    p.reach = Math.min(RESERVE, p.reach + gone * MACHINES[n].top * SLACK);
+    if (!this.allowed(x, y) || !Number.isFinite(a) || Math.abs(a) > 7 || !(far <= p.reach)) { this.send(ws, { t: 'halt', m: n, ...from }); return; }
+    p.reach -= far; p.x = x; p.y = y;
+    Object.assign(m, { x, y, a });
+    const want = Array.isArray(msg.w) ? msg.w.slice(0, 24).filter((i) => Number.isInteger(i) && i >= 0 && i < this.gut.cells.length) : [], tool = gear(m, n);
+    const close = tool ? want.filter((i) => { const [cx, cy] = cellAt(i); return Math.hypot(at.x + cx - x, at.y + cy - y) < 3 + tool.width / 2 + far; }) : [];
+    const w = close.length ? work(this.gut, n, close, msg.k, now, this.island.epoch) : [];
+    this.tell({ t: 'fahr', m: n, x, y, a, ...(w.length ? { w, k: msg.k, at: now } : {}) }, ws);
+    const wrong = want.filter((i) => !w.includes(i));
+    if (wrong.length) this.send(ws, { t: 'feld', c: wrong.map((i) => [i, this.gut.cells[i], this.gut.sown[i]]) });
+    this.later();
+  }
+  /** Kuppeln, abladen, in die Halle stellen. Heimholen darf man auch eine verlassene Maschine, neben der man steht. */
+  farmyard(ws, p, { a, m: n, w }, now) {
+    const at = this.survey?.gut;
+    if (!at || !Number.isInteger(n) || !MACHINES[n]) return;
+    const s = spot(this.gut.machines[n], n, at), drives = p.act?.m === n && p.act.p === 0, empty = !this.players().some(([, q]) => q.act?.m === n);
+    const [x, y] = this.where(p, now);
+    if (!(drives || (a === 'heim' && empty && Math.hypot(s.x - x, s.y - y) < REACH + 1))) return;
+    if (!yard(this.gut, n, { a, w }, s.x - at.x, s.y - at.y)) return;
+    if (drives && a === 'heim') { const h = spot(this.gut.machines[n], n, at); p.x = h.x; p.y = h.y; p.reach = RESERVE; }
+    this.tell({ t: 'hof', a, m: n, id: p.id, yard: { silo: this.gut.silo, machines: this.gut.machines } });
+    this.saveGut();
+  }
+  /** Sichert das Gut bald; beim Fahren käme sonst fünfmal je Sekunde alles neu in den Speicher. */
+  later() { this.saving ??= setTimeout(() => this.saveGut(), SAVE); }
+  saveGut() { clearTimeout(this.saving); this.saving = undefined; this.ctx.storage.kv.put('gut', packGut(this.gut)); }
 
   /** Schickt dem Besitzer die Zettel aus seinem Kasten. Aufgehoben werden sie, bis er sie bestätigt. */
   deliver(ws, home) { const slips = cleanSlips(home.slips).map(({ name, text, at }) => ({ name, text, at })); if (slips.length) this.send(ws, { t: 'post', slips }); }
@@ -200,14 +265,15 @@ export class Island extends DurableObject {
     const dock = this.survey.ferry?.docks[this.table.docked(hoursAt(now, this.island.epoch), f, LATE)];
     return !!dock && Math.hypot(dock[0] - x, dock[1] - y) < BOARD;
   }
-  /** Wo jemand gerade ist; auf der Fähre fährt er mit. */
-  where(p, now) { return p.act?.f !== undefined && this.table ? this.table.at(hoursAt(now, this.island.epoch), p.act.f) : [p.x, p.y]; }
+  /** Wo jemand gerade ist; auf Fähre und Maschine fährt er mit. */
+  where(p, now) { const m = this.survey?.gut && this.gut?.machines[p.act?.m]; if (m) { const s = spot(m, p.act.m, this.survey.gut); return [s.x, s.y]; } return p.act?.f !== undefined && this.table ? this.table.at(hoursAt(now, this.island.epoch), p.act.f) : [p.x, p.y]; }
   /** Alle, die gerade auf der Insel sind. Die Angaben hängen an der Verbindung und überstehen den Schlaf. */
   players() { return this.ctx.getWebSockets().map((ws) => [ws, ws.deserializeAttachment()]).filter(([, p]) => p?.id); }
   leave(ws) {
     const p = ws.deserializeAttachment();
     if (!p?.id) return;
     ws.serializeAttachment(null);
+    if (this.saving) this.saveGut();
     this.tell({ t: 'weg', id: p.id }, ws);
   }
   dismiss(ws, code, reason) { this.leave(ws); try { ws.close(code, reason); } catch { /* schon zu */ } }

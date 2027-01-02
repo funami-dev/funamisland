@@ -21,6 +21,10 @@ import { noise, rng } from './noise.js';
 import { settle, townAt } from './plan.js';
 import { DECK } from './objects/harbor.js';
 import { cos, hypot, sin } from './exact.js';
+import { D as DEEP, locate, W as WIDE } from './estate.js';
+import { estate } from './objects/estate.js';
+import { crops } from './objects/crops.js';
+import { machines } from './objects/machines.js';
 
 export const FIELDS = 19; // Felder je Kante
 export const FIELD = 12; // Kacheln je Feld
@@ -60,14 +64,23 @@ export function generate(seed) {
   // 1. Dorf, Höfe, Hafen und Leuchtturm, dann Wege von jeder Tür zum Marktplatz
   const plan = settle(dice(seed * 1009 + 7), land), { buildings } = plan;
   land.connect([...plan.buildings, ...plan.gates, ...(plan.posts.camp ? [plan.posts.camp] : [])], plan.taken.filter((t) => t.solid));
+  // Das Gut kommt nach allem anderen, so bleiben Häuser und Wege, wo sie sind
+  const gut = locate(land, plan.taken, HALF);
+  const plot = gut && { kind: 'estate', x: gut.x, y: gut.y, w: WIDE, d: DEEP, r: hypot(WIDE, DEEP) / 2 };
+  if (gut) {
+    land.attach(gut.gate, plot);
+    plan.taken.push(plot);
+  }
+  const manor = gut ? estate(gut) : [];
+  plan.bare.push(...manor.filter((o) => o.bare));
   for (const b of buildings) b.room = room(b);
-  const objects = [...land.bridges.map(bridge), ...buildings, ...plan.things, ...plan.trees.map(tree)];
+  const objects = [...land.bridges.map(bridge), ...buildings, ...plan.things, ...(gut ? [plot] : []), ...plan.trees.map(tree)];
 
   // 2. Wiese und Bäume in den Lücken
   for (let row = -half; row <= half; row++) for (let col = -half; col <= half; col++) {
     const r = dice(seed * 1013 + (row + half) * FIELDS + col + half), x = col * FIELD, y = row * FIELD;
     const { flowers, grove } = KINDS[chooseKind(r, col, row, shift, land)](r);
-    const near = plan.taken.filter((t) => Math.abs(t.x - x) < 16 && Math.abs(t.y - y) < 16).map((t) => ({ ...t, x: t.x - x, y: t.y - y }));
+    const near = plan.taken.filter((t) => Math.abs(t.x - x) < 11 + t.w / 2 && Math.abs(t.y - y) < 11 + t.d / 2).map((t) => ({ ...t, x: t.x - x, y: t.y - y }));
     objects.push(grass({ x, y, w: FIELD, d: FIELD, flowers, land, bare: plan.bare, seed: r.int(1, 1e6) }));
     objects.push(...scatter(r, grove, near, land, x, y).map((t) => tree({ ...t, x: t.x + x, y: t.y + y })));
   }
@@ -103,10 +116,11 @@ export function generate(seed) {
     ducks({ x: lx, y: ly, radius: size * 0.55, adults: 2, chicks: 4, seed: life.int(1, 999) }),
     ducks({ x: lx, y: ly, radius: size * 0.3, adults: 2, seed: life.int(1, 999) }),
   );
+  const within = (x, y) => gut && Math.abs(x - gut.x) < WIDE / 2 && Math.abs(y - gut.y) < DEEP / 2;
   for (let i = 0; i < 1000; i++) { // Glühwürmchen mögen Ufer und Waldränder, keine Wege
     const x = life.span(-HALF + 3, HALF - 3), y = life.span(-HALF + 3, HALF - 3), w = land.water(x, y);
     const shady = objects.some((o) => o.kind === 'tree' && hypot(o.x - x, o.y - y) < 3.5);
-    if (w > 0.3 && land.inland(x, y) > 0.5 && land.path(x, y) > 1 && (w < 3 || (shady && life.next() < 0.45))) objects.push(fireflies({ x, y, count: life.int(5, 8), seed: life.int(1, 1e6) }));
+    if (!within(x, y) && w > 0.3 && land.inland(x, y) > 0.5 && land.path(x, y) > 1 && (w < 3 || (shady && life.next() < 0.45))) objects.push(fireflies({ x, y, count: life.int(5, 8), seed: life.int(1, 1e6) }));
   }
   objects.push(...land.towns.map(festoon));
   objects.push(...pets(plan, land, (p) => stand(p, land, plan.piers), seed));
@@ -116,7 +130,8 @@ export function generate(seed) {
   const beasts = fauna(dice(seed * 1031 + 5), land, objects, HALF);
   objects.push(...beasts); plan.bare.push(...beasts.flatMap((o) => (o.hills ?? []).map(([x, y, s]) => ({ x, y, w: s * 1.6, d: s * 1.6 }))));
   objects.push(tradeship({ plan: voyage(plan.piers, land, plan.ferry && timetable(plan.ferry)), seed }));
-  return { objects, land, fields: group(objects), gate: plan.gate.door, towns: land.towns, ferry: plan.ferry };
+  if (gut) objects.push(...manor, crops(gut), ...machines(gut)); // beweglich, zählen nicht zur Prüfsumme
+  return { objects, land, fields: group(objects), gate: plan.gate.door, towns: land.towns, ferry: plan.ferry, gut };
 }
 
 /** Ordnet die Objekte den Feldern zu, damit unsichtbare Felder gar nicht erst gezeichnet werden. */

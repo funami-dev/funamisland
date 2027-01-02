@@ -71,6 +71,11 @@ export function connect(id, own, on) {
       sentAt = 0; this.move(x, y);
       send({ t: 'tut', act });
     },
+    get inside() { return inside; },
+    /** Am Steuer: Standort und bearbeitete Zellen. Wie oft, entscheidet cab.js. */
+    drive(x, y, a, w, k) { if (!inside) return; sx = sy = NaN; send({ t: 'fahr', x: round(x), y: round(y), a: Math.round(a * 1000) / 1000, ...(w.length ? { w, k } : {}) }); },
+    /** Kuppeln, abladen oder in die Halle stellen, siehe yard() in estate.js. */
+    yard(deed) { if (inside) send({ t: 'hof', ...deed }); },
     hold(h) { if (inside) send({ t: 'hat', h }); },
     /** Umgang mit einem Tier, siehe cleanPet. Vorher die eigene Stelle, wie bei act(). */
     pet(msg, x, y) { if (!inside) return; sentAt = 0; this.move(x, y); send({ t: 'tier', ...msg }); },

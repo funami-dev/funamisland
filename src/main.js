@@ -45,6 +45,7 @@ import { amount, barter, bears, cleanFruit, cleanOrchard, DEAL, falls, fits, FRU
 import { flurry, windfall } from './objects/fruit.js';
 import { buy, cleanPurse, eat, GOODS, holds, hurdle, refill, serve } from './bakery.js';
 import { sound } from './sound.js';
+import { cab } from './cab.js';
 import { cleanAct, cleanHeld, cleanPet, cleanText, HEAR, hoursAt, ISLAND, SAY_MAX, WORLD } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
@@ -57,7 +58,7 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', FRUITS = 'funamisland.obst', ORCHARD = 'funamisland.baeume', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', POST = 'funamisland.post', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen', FOUND = 'funamisland.fund', TIDES = 'funamisland.strand', MUSEUM = 'funamisland.museum', PAIL = 'funamisland.eimer', TRADE = 'funamisland.handel';
+const STORE = 'funamisland.seed', MANOR = 'funamisland.gut', FRUITS = 'funamisland.obst', ORCHARD = 'funamisland.baeume', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', POST = 'funamisland.post', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen', FOUND = 'funamisland.fund', TIDES = 'funamisland.strand', MUSEUM = 'funamisland.museum', PAIL = 'funamisland.eimer', TRADE = 'funamisland.handel';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
@@ -115,10 +116,35 @@ function build(seed, keep = true) {
   sailOn();
   scene = new Scene(made.fields);
   g.load(scene, land);
+  farm = made.gut && tenant(made.gut, seed);
   audio?.load(world, land, map);
   relit = true;
   settleIn();
   if (keep) remember(STORE, seed);
+}
+
+let farm = null; // das Gut, siehe cab.js
+/** Das Gut dieser Insel aus Sicht des Spielers. Allein merkt sich der Browser den Stand der letzten Insel. */
+function tenant(at, seed) {
+  let saved = null;
+  if (!shared) try { saved = JSON.parse(recall(MANOR)); if (saved?.seed !== seed) saved = null; } catch { /* unlesbar: frisches Gut */ }
+  const out = (o) => o.spot && !o.place?.inside && !o.abed;
+  return cab({
+    at, world, map, me, saved, hint: (text) => hint(text), hop,
+    save: (gut) => remember(MANOR, JSON.stringify({ seed, ...gut })),
+    people: () => [...guests.values(), ...[...folk, ...beasts].filter(out).map((o) => ({ x: o.spot[0], y: o.spot[1], ride: o.ride }))], guests: () => guests.values(),
+    net: () => shared?.net ?? null, now: () => Date.now() + (shared?.offset ?? 0), epoch: () => (shared?.ready ? shared.epoch : undefined),
+    free: () => !g.room && !decor.on && !(shared && !shared.inside),
+  });
+}
+addEventListener('pagehide', () => { if (!shared) farm?.keep(); });
+let boardTo = null; // Maschine, zu der man gerade läuft
+/** Knöpfe am Steuer. */
+function farmNote() {
+  const o = farm?.offer() ?? {};
+  for (const [id, text] of [['lane', o.lane], ['seed', o.seed], ['hitch', o.hitch]]) { $(id).hidden = !text; if (text) setText($(id), text); }
+  $('pour').hidden = !o.pour; $('garage').hidden = !o.home;
+  return o.text;
 }
 
 // --- Häuser: Allein hat man eines für alle Inseln, gemerkt im Browser. Auf gemeinsamen Inseln merkt sie sich der Server ---
@@ -344,6 +370,7 @@ function board(f) {
 }
 /** Steigt aus, sofern die Fähre an einem Steg liegt. */
 function ashore() {
+  if (farm?.mine()) { farm.leave(); return true; }
   const { dock } = me.ride.ferry;
   if (dock === null) { hint('Aussteigen geht erst am nächsten Steg.'); return false; }
   hop(() => me.put(...map.nearest(...line.docks[dock])));
@@ -351,10 +378,12 @@ function ashore() {
 }
 /** Fährt vor oder auf dem Steg: Text unten links und der Knopf dazu. */
 function ferryNote() {
-  const at = pierHere(), here = ferryHere(), button = $('ride'), dock = me.ride?.ferry.dock;
+  const seat = farmNote(), engine = farm?.near();
+  const at = pierHere(), here = ferryHere() ?? engine, button = $('ride'), dock = me.ride?.ferry.dock;
   button.hidden = !(here || (me.ride && dock !== null));
   const word = me.ride ? 'Aussteigen' : 'Einsteigen';
   if (button.textContent !== word) button.textContent = word;
+  if (seat) return seat;
   if (me.ride) return dock === null ? `Fähre nach ${land.towns[me.ride.ferry.next].name}` : `Steg ${land.towns[dock].name}`;
   if (at < 0) return null;
   const minutes = line.wait(ferryClock(), at) * 20 / 60;
@@ -384,7 +413,7 @@ function inform(now) {
   }
   card.hidden = !find;
   if (!find) { shown = ''; return; }
-  const { title, sub, lines: facts, bond } = describe(find.o, { world, land, bond: (v) => bonds.bond(state.seed, v), level: (v) => bonds.level(state.seed, v) }), host = inviter(), lines = host && (find.o === host || find.o === host.who.house) ? [...facts, find.o === host ? 'Hat dich zu sich eingeladen' : 'Hier bist du eingeladen'] : facts, text = JSON.stringify([title, sub, lines, bond]);
+  const { title, sub, lines: facts, bond } = describe(find.o, { world, land, bond: (v) => bonds.bond(state.seed, v), level: (v) => bonds.level(state.seed, v), manor: farm }), host = inviter(), lines = host && (find.o === host || find.o === host.who.house) ? [...facts, find.o === host ? 'Hat dich zu sich eingeladen' : 'Hier bist du eingeladen'] : facts, text = JSON.stringify([title, sub, lines, bond]);
   if (text !== shown) {
     shown = text;
     const row = (tag, value) => Object.assign(document.createElement(tag), { textContent: value });
@@ -1242,6 +1271,7 @@ function draw(now) {
   if (year.snow > 0) { snow.beasts(g, year.snow, world, land, env); snow.draw(g, year.snow); }
   decor.draw(g); beachNote(here, now); bugNote(here, now, env); tradeNote(here, now); shakeNote(here, now);
   env.jolt = joltNow(now);
+  farm?.flush(g);
   g.render(env);
   if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year, goal: inviter()?.who.house }, me, others);
   friendsNear(now); inform(now);
@@ -1331,7 +1361,7 @@ const held = new Set();
 let told = null, tugs = false; // zuletzt gemeldete Pose, zieht gerade ein Fisch?
 function loop(now) {
   requestAnimationFrame(loop);
-  const busy = me.moving || (me.ride && me.ride.ferry.dock === null) || [...guests.values()].some((o) => o.moving) || held.size || turnStart >= 0 || now - moved < 300;
+  const busy = me.moving || farm?.driving()?.v || (me.ride && me.ride.ferry.dock !== undefined && me.ride.ferry.dock === null) || farm?.machines.some((o) => o.v) || [...guests.values()].some((o) => o.moving) || held.size || turnStart >= 0 || now - moved < 300;
   if (lost || now - last < (busy ? FRAME : FRAME_IDLE) - 2) return;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -1348,12 +1378,16 @@ function loop(now) {
   if (Math.abs(state.hour - shone.hour) > 0.03 || Math.abs(sky.cover - shone.cover) > 0.015 || ['bloom', 'turn', 'bare', 'snow'].some((k) => Math.abs(year[k] - shone[k]) > 0.02)) relight();
   if (label() !== shownLabel) showState();
   const x = held.has('right') - held.has('left'), y = held.has('down') - held.has('up');
-  if ((x || y) && me.ride && !ashore()) held.clear();
+  const pull = (x || y) && g.ground(x, y / 2), wheel = farm?.driving();
+  farm?.tick(dt, wheel && pull ? pull : null, year.kind === 'winter');
+  if (wheel) { if (pull) follow(); }
+  else if ((x || y) && me.ride && !ashore()) held.clear();
   else if (x || y) { // Richtung im Bild, schräg entlang der Kachelkanten
     const d = g.ground(x, y / 2), len = Math.hypot(...d);
-    me.go([d[0] / len, d[1] / len]); boarding = visit = quarry = null; bound = false; follow();
+    me.go([d[0] / len, d[1] / len]); boarding = boardTo = visit = quarry = null; bound = false; follow();
   } else me.go(null);
   me.step(dt);
+  if (boardTo) { if (farm.near() === boardTo) { const o = boardTo; boardTo = null; farm.board(o); } else if (!me.target) boardTo = null; }
   if (boarding) { // auf dem Weg zur Fähre: einsteigen, sobald sie erreicht ist
     const f = ferryHere();
     if (f === boarding && !me.target) board(f); else if (!me.target) boarding = null;
@@ -1409,13 +1443,14 @@ function welcome(msg) {
   sharedClock(); setWeather(Infinity); relight();
   if (arrived) open(); else enter();
 }
-const aboard = () => (me.ride ? { f: me.ride.ferry.index, p: me.ride.seat } : undefined);
-function enter() { note('Verbinde ...'); shared.net.enter(state.look, ...(me.ride?.shore ?? [me.x, me.y]), aboard()); }
+const aboard = () => (farm?.mine() ? { m: farm.mine().ferry.no, p: me.ride.seat } : me.ride ? { f: me.ride.ferry.index, p: me.ride.seat } : undefined);
+function enter() { note('Verbinde ...'); shared.net.enter(state.look, ...((!farm?.mine() && me.ride?.shore) || [me.x, me.y]), aboard()); }
 /** Ein Mitspieler setzt sich, legt sich hin, angelt oder steht auf. */
 function perform(o, act) {
   const { x, y } = o.last();
   act = cleanAct(act, x, y);
   if (act?.f !== undefined && ferries[act.f]) { o.pose = null; o.board(ferries[act.f], act.p); return; }
+  if (act?.m !== undefined && farm?.machines[act.m]) { o.pose = null; o.board(farm.machines[act.m], act.p); return; }
   if (o.ride) o.put(x, y);
   const spot = !act ? null : act.s === undefined ? cast(land, map, x, y, act.x, act.y) : spots.find((s) => s.no === act.s) ?? null;
   o.pose = spot && Math.hypot(spot.x - x, spot.y - y) < 5 ? spot : null;
@@ -1450,7 +1485,7 @@ function join(id) {
   shared = { epoch: 0, offset: 0, inside: false, ready: false, nest: null, sent: 0 }; // nest: eigenes Haus {n, items}, sent: noch nicht bestätigtes Umräumen
   shared.net = connect(id, owner(), {
     insel: welcome,
-    da(msg) { [...guests.keys()].forEach(depart); callers.calls = cleanCalls(msg.calls); neighbourhood(msg.homes); display(cleanMuseum(msg.museum)); msg.others.forEach(arrive); shared.inside = true; shared.id = me.id = msg.id; for (const o of msg.others) animal(o); again(); told = me.ride; note(''); roster(); },
+    da(msg) { if (farm?.mine() && !msg.act) { farm.thrown(); me.put(...map.nearest(msg.x, msg.y)); } [...guests.keys()].forEach(depart); callers.calls = cleanCalls(msg.calls); neighbourhood(msg.homes); display(cleanMuseum(msg.museum)); msg.others.forEach(arrive); shared.inside = true; shared.id = me.id = msg.id; for (const o of msg.others) animal(o); again(); told = me.ride; note(''); roster(); },
     neu(msg) { const fresh = !guests.has(msg.id); arrive(msg); if (fresh) animal(msg); roster(); },
     hat({ id, h }) { const o = guests.get(id); if (o) { o.h = cleanHeld(h); if (o.h === 'shake') o.shakes = true; } }, // gemerkt, denn bis zum nächsten Bild kann es schon vorbei sein
     tier(msg) { const o = msg.id === shared.id ? me : guests.get(msg.id); if (o) petEvent(o, msg); },
@@ -1480,8 +1515,12 @@ function join(id) {
     post({ slips, n, ok }) { if (slips) slipsCame(slips); else { const house = vacant()[n]; hint(ok ? `Dein Zettel liegt im Briefkasten von ${house?.owned ?? 'nebenan'}.` : 'In den Briefkasten passt gerade nichts mehr von dir.'); } },
     museum({ got, id, k }) { donated(cleanMuseum(got), k, id === undefined ? null : id === shared.id ? me : guests.get(id)); },
     topf({ n, soup, a, id, v }) { const house = vacant()[n]; if (house) served(house, cleanSoup(soup), a, id === shared.id ? me : guests.get(id), folk.find((o) => o.id === v)); },
+    gut(msg) { farm?.all(msg); },
+    fahr(msg) { farm?.moved(msg); },
+    feld(msg) { farm?.patch(msg); },
+    hof(msg) { farm?.done(msg); },
     weg({ id }) { depart(id); roster(); },
-    halt({ x, y }) { me.put(x, y); shared.net.settled(x, y); },
+    halt({ x, y, m, a }) { if (m !== undefined) { farm?.halted({ x, y, a }); return; } farm?.thrown(); me.put(x, y); shared.net.settled(x, y); },
     lost() { shared.inside = false; note('Verbindung weg, neuer Versuch läuft ...'); },
     end(reason) { shared.inside = false; note(''); friends.end(reason); },
   });
@@ -1543,7 +1582,8 @@ $('in').onclick = () => zoom(1);
 $('out').onclick = () => zoom(-1);
 $('dice').onclick = () => { showBox(null); state.me = null; build(1 + Math.floor(Math.random() * 999999)); drift = [0, 0, 0]; state.follow = true; showState(); };
 $('me').onclick = follow;
-function rideClick() { if (me.ride) ashore(); else { const f = ferryHere(); if (f) board(f); } }
+function rideClick() { if (me.ride) ashore(); else { const f = ferryHere(), o = farm?.near(); if (f) board(f); else if (o) { held.clear(); farm.board(o); follow(); } } }
+for (const [id, act] of [['lane', 'lane'], ['seed', 'seed'], ['hitch', 'hitch'], ['pour', 'pour'], ['garage', 'home']]) $(id).addEventListener('click', () => { farm?.[act](); follow(); canvas.focus(); });
 $('ride').onclick = () => { rideClick(); canvas.focus(); };
 
 // Ton: aus, bis man ihn einschaltet. Browser erlauben ihn erst nach einer Eingabe.
@@ -1600,6 +1640,7 @@ addEventListener('keydown', (e) => {
   else if (key === 'e') rotate(1);
   else if (key === 'enter' && shared?.ready && !e.target.closest?.('button, input')) { e.preventDefault(); talk(true); }
   else if (key === 'f') rideClick();
+  else if (key === 'b') farm?.lane();
   else if (key === 't') playKey();
   else if (key === 'm') $('sound').click();
   else if (key === '+') zoom(1);
@@ -1669,6 +1710,7 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   if (decor.on) { decor.tap(p); return; }
   if (myTurn()) { toss(map.pick(p, g.F, g.room)); return; }
   visit = null;
+  if (farm?.driving()) { farm.tap(map.pick(p, g.F)); follow(); return; }
   const person = under({ g, world, land, map, guests: guests.values(), time }, e.clientX * k, e.clientY * k, p, e.pointerType === 'mouse' ? 1 : 4)?.o;
   if (person?.kind === 'garden' && !me.ride) { // daneben stehen bleiben statt hineinlaufen
     const { x, y, w, d } = person, by = (v, c, s) => Math.max(c - s / 2 - 0.35, Math.min(c + s / 2 + 0.35, v));
@@ -1676,6 +1718,8 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   }
   if (person?.kind === 'villager' || person?.kind === 'pet') { approachTo(person); return; }
   if (me.ride && !ashore()) return;
+  boardTo = null;
+  if (person?.kind === 'machine') { boarding = null; boardTo = person; if (farm.near() !== person) { const [c, s] = person.heading, side = (me.x - person.x) * -s + (me.y - person.y) * c < 0 ? -1 : 1; me.walkTo(map.nearest(person.x - s * side * 1.7, person.y + c * side * 1.7)); } follow(); return; }
   heading = quarry = climb = null; bound = false;
   if (person?.kind === 'bug') { boarding = null; quarry = { o: person, k: person.k, next: 0 }; follow(); return; }
   if (person?.kind === 'find') { boarding = null; me.walkTo(map.nearest(person.x, person.y)); heading = person; follow(); return; }

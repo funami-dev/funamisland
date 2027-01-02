@@ -11,7 +11,8 @@ import { SEA } from './terrain.js';
 const TOP = 12; // höher ist nichts gebaut
 const CROPS = { wheat: 'Weizenfeld', cabbage: 'Kohlfeld', pumpkin: 'Kürbisfeld' };
 const THINGS = { well: 'Brunnen', stall: 'Marktstand', table: 'Tisch vor dem Gasthaus', ruin: 'Ruine', hay: 'Heuhaufen', bench: 'Bank', rock: 'Felsen', driftwood: 'Treibholz', tree: 'Laubbaum' };
-const PLAIN = new Set(['tree', 'rock', 'driftwood', 'bridge', 'acre']); // davon gibt es viele, sie zeigen sich erst nach kurzem Verweilen
+const MANOR = new Set(['machine', 'silo', 'bay', 'tank', 'dung', 'field']); // das Gut, Karten dazu in cab.js
+const PLAIN = new Set(['tree', 'rock', 'driftwood', 'bridge', 'acre', 'field']); // davon gibt es viele, sie zeigen sich erst nach kurzem Verweilen
 const pets = { cow: 'Kuh', sheep: 'Schaf' };
 
 /** Baukörper: Wände bis 60 % der Höhe, darüber läuft das Dach zur Mitte zusammen. */
@@ -27,7 +28,7 @@ function walls(o, x, y, z) {
 export function under({ g, world, land, map, guests, time, snow }, px, py, ground, margin = 0) {
   const { F } = g, at = (z) => [ground[0] + F[0] / F[2] * z, ground[1] + F[1] / F[2] * z], room = g.room;
   const near = world.filter((o) => { // Abstand vom Blickstrahl, von oben gesehen
-    if (o.kind === 'house' ? o === room?.owner : !(o.kind in THINGS || o.kind === 'boat' || o.kind === 'herd' || o.kind === 'ducks' || o.kind === 'acre' || o.kind === 'garden')) return false;
+    if (o.kind === 'house' ? o === room?.owner : !(o.kind in THINGS || o.kind === 'boat' || o.kind === 'herd' || o.kind === 'ducks' || o.kind === 'acre' || o.kind === 'garden' || MANOR.has(o.kind))) return false;
     const len = TOP / F[2] * Math.hypot(F[0], F[1]), [ux, uy] = [F[0], F[1]].map((v) => v / Math.hypot(F[0], F[1])), dx = o.x - ground[0], dy = o.y - ground[1];
     const along = Math.max(-6, Math.min(len, dx * ux + dy * uy));
     return Math.hypot(dx - ux * along, dy - uy * along) < o.r + 0.5;
@@ -40,6 +41,11 @@ export function under({ g, world, land, map, guests, time, snow }, px, py, groun
       case 'boat': { return z > -SEA - 0.3 && z < 0.9 - SEA + (o.mast && d < 0.6 ? 2.6 : 0) && (o.covers ? o.covers(x, y) : d < 1.2); }
       case 'herd': case 'ducks': return false;
       case 'acre': return z < 0.12 && Math.abs(o.x - x) < o.w / 2 && Math.abs(o.y - y) < o.d / 2;
+      case 'machine': return z < 1.9 && o.covers(x, y);
+      case 'silo': return z < 5 && d < 1.6;
+      case 'tank': case 'dung': return z < 1.6 && d < o.solid;
+      case 'bay': return z < 2.9 && Math.abs(o.x - x) < o.w / 2 && Math.abs(o.y - y) < o.d / 2 && (z > 2 || y < o.y - o.d / 2 + 0.2);
+      case 'field': return z < 0.5 && Math.abs(o.x - x) < o.w / 2 && Math.abs(o.y - y) < o.d / 2;
       case 'garden': return z < 0.35 && Math.abs(o.x - x) < o.w / 2 && Math.abs(o.y - y) < o.d / 2;
       case 'ruin': return z < 1.6 && Math.abs(o.x - x) < o.w / 2 + 0.2 && Math.abs(o.y - y) < o.d / 2 + 0.2;
       default: return z < o.h && d < Math.min(o.r, o.kind === 'rock' ? o.r * 0.8 : 0.9);
@@ -79,7 +85,8 @@ export function under({ g, world, land, map, guests, time, snow }, px, py, groun
 }
 
 /** Text zu einem Fund: {title, sub, lines, bond}. */
-export function describe(o, { world, land, bond, level }) {
+export function describe(o, { world, land, bond, level, manor }) {
+  if (MANOR.has(o.kind)) return manor.describe(o);
   const people = world.filter((p) => p.kind === 'villager'), town = townAt(land.towns, o.x, o.y)?.name;
   if (o.look) return { title: o.look.name || 'Jemand', sub: 'spielt auch gerade hier', lines: [] };
   switch (o.kind) {

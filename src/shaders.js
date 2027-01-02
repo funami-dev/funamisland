@@ -333,16 +333,19 @@ in vec2 pos; in vec4 look; in vec2 shade; in float drop, early;
 flat out vec3 base; flat out vec3 form; flat out vec4 tint;
 void main() {
   if (roomTop > 0.0 && all(greaterThan(pos, room.xy - 0.15)) && all(lessThan(pos, room.zw + 0.15))) { gl_Position = nowhere(); return; } // kein Gras in der Stube
+  if (look.x < 0.5) { gl_Position = nowhere(); return; }
   vec3 p = vec3(pos, drop * -4.0);
   float h = look.x, bloom = look.z > 0.5 ? 1.0 : 0.0, kind = look.y, cold = max(year.z, year.w);
-  if (bloom > 0.5 ? (early > 0.5 ? shade.y >= year.x : shade.y < max(year.y * 0.8, cold)) : shade.y < year.w * 0.8) { gl_Position = nowhere(); return; } // Blumen haben ihre Zeit, unter Schnee schaut wenig Gras heraus
-  if (int(kind) == STRAW && drop == 0.0) { // Weizen: im Frühling grün und kurz, im Herbst geerntet
+  bool sown = look.w > 0.5; // Feldfrüchte des Guts: wie weit sie sind, steht schon in der Höhe, look.w ist die Neigung
+  if (sown) h = max(1.0, floor(h * (1.0 - 0.35 * year.w)));
+  else if (bloom > 0.5 ? (early > 0.5 ? shade.y >= year.x : shade.y < max(year.y * 0.8, cold)) : shade.y < year.w * 0.8) { gl_Position = nowhere(); return; } // Blumen haben ihre Zeit, unter Schnee schaut wenig Gras heraus
+  if (sown) { } else if (int(kind) == STRAW && drop == 0.0) { // Weizen: im Frühling grün und kurz, im Herbst geerntet
     h = max(1.0, floor(h * mix(1.0, 0.25, max(year.y, cold)) * mix(1.0, 0.55, year.x)));
     if (year.x > 0.4) kind = float(GRASS);
   } else if (bloom < 0.5) h = max(1.0, floor(h * (1.0 - 0.6 * year.w)));
   float s = gust(pos) * wind;
   float lean = S * dot(R.xy, WIND) / 23.0;
-  float bow = lean * s * (bloom > 0.5 ? 4.0 : h * 0.85) + sin(time * 2.6 + shade.y * 6.2832) * 0.55 * min(1.0, wind * 1.5);
+  float bow = lean * s * (bloom > 0.5 ? 4.0 : h * 0.85) + sin(time * 2.6 + shade.y * 6.2832) * 0.55 * min(1.0, wind * 1.5) + (sown ? (look.w - 128.0) / 8.0 : 0.0);
   base = vec3(floor(screen(p)), dot(F, p));
   form = vec3(h, bow, bloom); tint = vec4(kind, look.z, shade.x, 0.1 + (bloom > 0.5 ? 0.0 : 0.13 * s)); // Böen lassen die Spitzen aufleuchten
   float tip = nearest(bow);

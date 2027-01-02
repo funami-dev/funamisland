@@ -32,7 +32,7 @@ export function lookouts(r, land, objects, half, count = 9) {
     const far = lake ? land.water : land.coast;
     const out = Object.values(DIRS).reduce((a, b) => (far(x + b[0] * 1.5, y + b[1] * 1.5) < far(x + a[0] * 1.5, y + a[1] * 1.5) ? b : a));
     if (far(x, y) - far(x + out[0] * 1.5, y + out[1] * 1.5) < 1.1) continue; // steht schräg zum Ufer
-    if (solid.some((o) => hypot(o.x - x, o.y - y) < o.r + (o.kind === 'tree' ? 2.6 : 0.9)) || list.some((o) => hypot(o.x - x, o.y - y) < 14)) continue;
+    if (solid.some((o) => (o.kind === 'estate' ? Math.max(Math.abs(o.x - x) - o.w / 2, Math.abs(o.y - y) - o.d / 2) < 0.9 : hypot(o.x - x, o.y - y) < o.r + (o.kind === 'tree' ? 2.6 : 0.9))) || list.some((o) => hypot(o.x - x, o.y - y) < 14)) continue;
     list.push(Object.assign(bench({ x, y, out }), { lake }));
   }
   return list;
