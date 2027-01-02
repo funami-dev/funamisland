@@ -92,8 +92,8 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 #info b{font:inherit;font-size:20px;color:#f7d65c}
 #info span:nth-child(2){color:#f6f3e2}
 #info i{font-style:normal;color:#a9d47c}
-#home,#shop,#adopt,#garden,#cook,#knock,#mail,#gift,#lift,#wish,#donate{padding:0 14px;color:#fff;background:#3f7f45}
-:is(#home,#shop,#adopt,#garden,#cook,#knock,#gift,#lift,#wish,#donate):hover{background:#4a9150}
+#home,#shop,#adopt,#garden,#cook,#knock,#mail,#gift,#lift,#wish,#donate,#catch{padding:0 14px;color:#fff;background:#3f7f45}
+:is(#home,#shop,#adopt,#garden,#cook,#knock,#gift,#lift,#wish,#donate,#catch):hover{background:#4a9150}
 :is(#shop,#cook):disabled{background:#241a30cc;color:#c9bdd2}
 #eat,#play{padding:0 14px}
 #counter,#patch,#letters,#bottle{position:fixed;z-index:2;left:50%;bottom:max(10px,env(safe-area-inset-bottom));translate:-50%;width:min(430px,calc(100% - 20px));padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
@@ -178,6 +178,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
   <button id="gift" class="small" hidden></button>
   <button id="lift" class="small" hidden></button>
   <button id="donate" class="small" hidden></button>
+  <button id="catch" class="small" hidden></button>
   <button id="wish" class="small" hidden>Wünsch dir was</button>
   <button id="garden" class="small" hidden></button>
   <button id="play" class="small" title="Taste T" hidden></button>

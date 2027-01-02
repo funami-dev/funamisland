@@ -74,6 +74,8 @@ const HELD = {
   can: [[['.kk....', 'k..k..K', 'kKKKkKK', '.KKKKK.', '.KKKKk.'], 8, 4], [['.kk.', 'KKKK', 'KKKk'], 9, -1]],
   posy: [[['F.Y.F', '.FYF.', '.gFg.', '..g..', '..g..'], 5, 5], [['FYF', '.g.'], 7, -1]],
   bowl: [[['WNNNW', '.WWW.'], 9, 3], [['WN', '.W'], 9, 0]],
+  net: [[['.QQQ.', 'QWwWQ', 'QwWwQ', 'QWwWQ', '.QQQ.', '...q.', '...Q.', '...q.', '...Q.', '...q.', '...Q.', '...q.'], -3, 6], [['.QQQ.', 'QWwWQ', 'QwWwQ', 'QWwWQ', '.QQQ.', '...q.', '...Q.', '...q.', '...Q.', '...q.', '...Q.', '...q.'], -3, 6]],
+  swoop: [[['qQq....', '...QQQ.', '..QWwWQ', '..QwWwQ', '...QQQ.'], 9, 4], [['qQq....', '...QQQ.', '..QWwWQ', '..QwWwQ', '...QQQ.'], 9, 4]],
   eat: [[['NN', 'nN'], 5, 7], [null, 0, 0]],
 };
 const W = 13, H = 19, LEFT = 2, TOP = 4;

@@ -348,6 +348,15 @@ Am Rand des ersten Dorfs steht das Museum (`src/objects/museum.js`, Regeln in `s
 
 **Fische** (`src/fish.js`, Bilder in `src/objects/fishes.js`): Im Meer beißen andere als in See und Fluss, Dorsch und Aal nur nachts. `bite()` hängt allein von Stelle und Uhr ab, damit Mitspieler denselben Fisch sehen. Was dem Museum fehlt, kommt in den Eimer (`funamisland.eimer`), alles andere darf wieder schwimmen.
 
+## Schmetterlinge und Käfer
+
+Elf Arten stehen in `src/bugs.js` (`BUGS`): wo sie vorkommen (Wiese, Baumstamm, Ufer), in welcher Jahreszeit und zu welcher Uhrzeit. Bei Regen und im Winter ist nichts unterwegs. Bilder und Zeichnen liegen in `src/objects/insects.js`.
+
+- `haunts()` verteilt feste Stellen, `visitor()` sagt, wer dort gerade ist, `flutter()` wo genau. Alles folgt aus Startwert und Uhr, Mitspieler sehen also dieselben Tiere. Alle 90 Sekunden (`STAY`) wechselt der Besuch.
+- Die Stellen kommen erst im Browser in die Welt (`hatch()` in `main.js`) und zählen nicht zur Prüfsumme.
+- Gefangen wird mit dem Kescher: Insekt antippen oder den Knopf unten links drücken. Was fliegt, entwischt manchmal. Jeder fängt für sich, den Kescher sehen alle (`HELD`).
+- Was dem Museum fehlt, kommt ins Glas (`funamisland.eimer`, zusammen mit den Fischen), alles andere wird wieder freigelassen. Im Museum gibt es dafür zwei Schaukästen.
+
 ## Bäckerei
 
 In jeder Bäckerei kann man einkaufen, solange dort jemand verkauft. `src/bakery.js` enthält Waren (`GOODS`), Geldbeutel und die Sätze des

@@ -21,6 +21,3 @@ export function bite({ x, y, z }, time, hour = 12) {
   let q = hash(turn, Math.round(own * 9)) * list.reduce((a, k) => a + FISH[k].often, 0);
   return { tug: t > 21 && t < 23 ? 1 : 0, fish: t >= 23, kind: list.find((k) => (q -= FISH[k].often) < 0) ?? list[0], away };
 }
-
-/** Eimer: {Art: 1}. Von jeder Art kommt höchstens einer mit, für das Museum. */
-export const cleanPail = (data) => Object.fromEntries(KINDS.filter((k) => data?.[k] === 1).map((k) => [k, 1]));

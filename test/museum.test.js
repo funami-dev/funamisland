@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cleanFinds } from '../src/beach.js';
-import { bite, cleanPail, FISH } from '../src/fish.js';
-import { accept, cleanMuseum, cleanShelf, EXHIBITS, exhibitName, museumOf, offers, thankful } from '../src/museum.js';
+import { bite, FISH } from '../src/fish.js';
+import { accept, cleanMuseum, cleanPail, cleanShelf, EXHIBITS, exhibitName, museumOf, offers, thankful } from '../src/museum.js';
 import { FISHES } from '../src/objects/fishes.js';
 import { fingerprint, walkable } from '../src/walk.js';
 import { far, island, seeds } from './hilfe.js';

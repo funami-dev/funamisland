@@ -181,6 +181,8 @@ export function sound(pan, ctx = new AudioContext()) {
     cry(type, at) { if (on) CALLS[type].call(ctx.currentTime + 0.02, out(1, at)); },
     /** Kleines Glitzern: etwas gefunden oder eine Sternschnuppe. high: höher und länger. */
     glint(at, high = false) { if (on) { const t = ctx.currentTime + 0.02, o = out(1, at); (high ? [1319, 1568, 1976, 2637, 3136] : [784, 988, 1319]).forEach((f, i) => tone(t + i * (high ? 0.09 : 0.07), [f, f], 0.006, high ? 0.7 : 0.3, high ? 0.035 : 0.06, o)); } },
+    /** Der Kescher saust durch die Luft. */
+    swish(at) { if (on) { const t = ctx.currentTime + 0.01, o = out(1, at); for (let i = 0; i < 5; i++) puff(t + i * 0.035, 'bandpass', 900 + i * 380, 1.2, 0.02, 0.07, 0.12, o); } },
     /** Schnurren aus nächster Nähe. */
     purr(at) { if (on) { const t = ctx.currentTime + 0.02, o = out(1, at); for (let i = 0; i < 30; i++) puff(t + i * 0.042, 'lowpass', i < 16 ? 210 : 170, 1.5, 0.006, 0.03, 0.3 * Math.sin((i + 1) / 31 * Math.PI), o); } },
     /** Schwimmer fällt ins Wasser oder ein Fisch beißt. */

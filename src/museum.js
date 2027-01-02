@@ -2,11 +2,12 @@
 // Allein merkt es sich der Browser je Insel, auf gemeinsamen Inseln der Server für alle.
 import { FINDS } from './beach.js';
 import { FISH } from './fish.js';
+import { BUGS, one } from './bugs.js';
 import { NAME_MAX } from './look.js';
 import { cleanText } from './protocol.js';
 
-export const EXHIBITS = [...Object.keys(FINDS), ...Object.keys(FISH)];
-export const exhibitName = (k) => (FINDS[k] ?? FISH[k]).name;
+export const EXHIBITS = [...Object.keys(FINDS), ...Object.keys(FISH), ...Object.keys(BUGS)];
+export const exhibitName = (k) => (FINDS[k] ?? FISH[k] ?? BUGS[k]).name;
 const KEEP = 20; // so viele Inseln merkt sich der Browser
 
 /** Bestand: {Art: Name dessen, der es geschenkt hat}. */
@@ -17,6 +18,8 @@ export function accept(museum, k, name) {
   museum[k] = cleanText(name, NAME_MAX) || 'Unbekannt';
   return true;
 }
+/** Eimer und Glas: {Art: 1}. Von jedem Fisch und jedem Insekt kommt höchstens eines mit, für das Museum. */
+export const cleanPail = (data) => Object.fromEntries(EXHIBITS.filter((k) => !FINDS[k] && data?.[k] === 1).map((k) => [k, 1]));
 /** Was man aus Fundbeutel und Eimer noch schenken könnte. */
 export const offers = (museum, found, pail) => EXHIBITS.filter((k) => !museum[k] && (found[k] || pail[k]));
 
@@ -29,4 +32,4 @@ export function museumOf(shelf, seed) {
 }
 
 const DANKE = ['Oh, wie schön! Das bekommt einen Ehrenplatz.', 'Das hat uns noch gefehlt. Danke!', 'Ich schreibe gleich das Schild dazu.', 'So eins habe ich lange nicht gesehen!'];
-export const thankful = (k) => (k === 'star' ? 'Ein echter Sternsplitter! Schau nur, wie er leuchtet.' : FISH[k] ? `${FISH[k].one}! Der zieht gleich ins Aquarium.`.replace(/^(Eine .*)! Der/, '$1! Die') : DANKE[EXHIBITS.indexOf(k) % DANKE.length]);
+export const thankful = (k) => (k === 'star' ? 'Ein echter Sternsplitter! Schau nur, wie er leuchtet.' : FISH[k] ? `${FISH[k].one}! Der zieht gleich ins Aquarium.`.replace(/^(Eine .*)! Der/, '$1! Die') : BUGS[k] ? `${one(k)}! Im Schaukasten ist noch eine Nadel frei.` : DANKE[EXHIBITS.indexOf(k) % DANKE.length]);

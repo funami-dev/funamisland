@@ -35,7 +35,7 @@
 import { FLEET, SEATS } from './ferry.js';
 
 /** Fassung der Weltgestaltung. Erhöhen, sobald derselbe Startwert eine andere Insel oder andere begehbare Stellen ergibt: Der Server vermisst dann neu. */
-export const WORLD = 11;
+export const WORLD = 12;
 /** Server bei Cloudflare und die einfache Adresse bei Vercel, die nur die Seite durchreicht (vercel.json). */
 export const SERVER = 'https://funamisland.dw-a6b.workers.dev', HOME = 'https://funamisland.vercel.app';
 export const MAX_PLAYERS = 20;
@@ -73,8 +73,8 @@ export function cleanAct(act, x, y) {
   return Math.hypot(to.x - x, to.y - y) < 5 ? to : null;
 }
 
-/** Was andere in der Hand sehen: Brot, Brötchen, einen Happen, Gießkanne, Strauß oder Suppenteller. Das Stöckchen folgt aus dem Spiel mit dem Hund. */
-export const HELD = ['roll', 'bread', 'eat', 'can', 'posy', 'bowl'];
+/** Was andere in der Hand sehen: Brot, Brötchen, einen Happen, Gießkanne, Strauß, Suppenteller oder Kescher (net erhoben, swoop im Schwung). Das Stöckchen folgt aus dem Spiel mit dem Hund. */
+export const HELD = ['roll', 'bread', 'eat', 'can', 'posy', 'bowl', 'net', 'swoop'];
 export const cleanHeld = (h) => (HELD.includes(h) ? h : '');
 
 export const THROW = 7; // so weit fliegt ein Stöckchen, in Kacheln

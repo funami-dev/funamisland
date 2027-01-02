@@ -13,8 +13,10 @@ import { aim, fetching } from './play.js';
 import { hello, reply } from './greet.js';
 import { tracks } from './tracks.js';
 import { cleanFinds, cleanTide, FINDS, listing, message, room as spare, shore, turn as tideTurn, washed, WISHES } from './beach.js';
-import { accept, cleanMuseum, cleanShelf, exhibitName, EXHIBITS, museumOf, offers, thankful } from './museum.js';
-import { bite, cleanPail, FISH } from './fish.js';
+import { accept, cleanMuseum, cleanPail, cleanShelf, exhibitName, EXHIBITS, museumOf, offers, thankful } from './museum.js';
+import { bite, FISH } from './fish.js';
+import { BUGS, haunts, it, one, shift } from './bugs.js';
+import { haunt } from './objects/insects.js';
 import { meteor, streak } from './stars.js';
 import { find as findObject } from './objects/finds.js';
 import { describe, under } from './inspect.js';
@@ -102,7 +104,7 @@ function build(seed, keep = true) {
   map = walkable(made.objects, land, made.gate);
   me = player(state.look, map, state.me ?? made.gate);
   spots = places(made.objects);
-  world = [...made.objects, me]; sands = null; heading = null; star = null;
+  world = [...made.objects, me]; sands = null; heading = null; star = null; swarm = null; quarry = swing = null;
   folk = made.objects.filter((o) => o.kind === 'villager'); beasts = made.objects.filter((o) => o.kind === 'pet'); patches = made.objects.filter((o) => o.kind === 'garden'); callers = made.objects.find((o) => o.kind === 'clockwork'); grown = 0; stroke = visit = null; toys.clear();
   ferries = world.filter((o) => o.type === 'ferry'); boarding = fitted = null;
   line = made.ferry && { ...made.ferry, ...timetable(made.ferry) };
@@ -553,7 +555,7 @@ function donated(got, k, who) {
   if (!who || !EXHIBITS.includes(k)) return;
   if (who !== me) { hint(`${who.look.name || 'Jemand'} hat dem Museum etwas geschenkt: ${exhibitName(k)}`); return; }
   if (pail[k]) { delete pail[k]; remember(PAIL, JSON.stringify(pail)); } else if (found[k]) { found[k]--; keepFound(); }
-  audio?.glint([me.x, me.y], true); hint(`${exhibitName(k)} steht jetzt im Museum, mit deinem Namen auf dem Schild.`.replace(/steht/, FISH[k] ? 'schwimmt' : 'steht'));
+  audio?.glint([me.x, me.y], true); hint(`${exhibitName(k)} steht jetzt im Museum, mit deinem Namen auf dem Schild.`.replace(/steht/, FISH[k] ? 'schwimmt' : BUGS[k] ? 'sitzt' : 'steht'));
   const host = folk.find((v) => v.who.house === gallery() && v.place.of === gallery() && !v.busy);
   if (host) respond(host, [thankful(k)], performance.now() - 600);
 }
@@ -563,6 +565,52 @@ function landed(k) {
   pail[k] = 1; remember(PAIL, JSON.stringify(pail));
   hint(`${FISH[k].one}! So etwas hat das Museum noch nicht, ab in den Eimer.`);
 }
+
+// --- Insekten und Kescher, siehe bugs.js ----
+
+let swarm = null, quarry = null, swing = null; // Stellen auf dieser Insel; Insekt, dem man nachgeht {o, k, next}; Schwung {o, k, turn, at, until}
+const REACH = 1.5, SWING = 480; // so weit reicht der Kescher, so lange dauert es in Millisekunden
+function hatch() {
+  swarm = haunts(world, land, map, HALF, state.seed).map((o, i) => haunt({ ...o, z: land.height(o.x, o.y) }, i, state.seed));
+  world.push(...swarm);
+}
+const reaches = (o) => !!o.p && Math.hypot(o.p[0] - me.x, o.p[1] - me.y) < REACH;
+function bugNote(here, now, env) {
+  if (!swarm) hatch();
+  for (const o of swarm) if (g.sees(o) || o === quarry?.o || o === swing?.o) o.settle(g, env, shift(o.i, time)); else o.p = null;
+  const idle = !here && !me.ride && !decor.on && !me.pose;
+  let near = null, least = REACH;
+  if (idle) for (const o of swarm) if (o.p) { const d = Math.hypot(o.p[0] - me.x, o.p[1] - me.y); if (d < least) { least = d; near = o; } }
+  $('catch').hidden = !near && !swing; $('catch').disabled = !!swing;
+  if (near) setText($('catch'), `${near.name} fangen`);
+  if (quarry) { // dem Insekt nach, es fliegt ja weiter
+    const { o, k } = quarry;
+    if (o.k !== k || !idle) quarry = null;
+    else if (reaches(o)) { quarry = null; swoop(o, now); }
+    else if (now > quarry.next) { quarry.next = now + 600; me.walkTo(map.nearest(o.p[0], o.p[1])); }
+  }
+  if (swing && now > swing.until) { const { o, k, turn } = swing; swing = null; if (idle) netted(o, k, turn); }
+}
+function swoop(o, now) {
+  if (swing) return;
+  me.walkTo([me.x, me.y]); me.face(o.p[0], o.p[1]);
+  swing = { o, k: o.k, turn: shift(o.i, time), at: now, until: now + SWING }; audio?.swish([me.x, me.y]);
+}
+/** Der Kescher ist unten: Ist etwas darin? Was fliegt, entwischt manchmal. */
+function netted(o, k, turn) {
+  const there = o.k === k && reaches(o);
+  o.gone = turn;
+  if (!there || (BUGS[k].flies && Math.random() < 0.22)) { hint(`Daneben! Schon ist ${it(k) === 'ihn' ? 'er' : it(k)} weg.`); return; }
+  audio?.glint([me.x, me.y]);
+  if (museum[k] || pail[k]) { hint(`${one(k)}! Du schaust ${it(k)} dir an und lässt ${it(k)} wieder frei.`); return; }
+  pail[k] = 1; remember(PAIL, JSON.stringify(pail));
+  hint(`${one(k)}! So etwas hat das Museum noch nicht, ab ins Glas.`);
+}
+$('catch').onclick = () => {
+  const list = (swarm ?? []).filter(reaches).sort((a, b) => Math.hypot(a.p[0] - me.x, a.p[1] - me.y) - Math.hypot(b.p[0] - me.x, b.p[1] - me.y));
+  if (list[0]) { quarry = null; swoop(list[0], performance.now()); }
+  canvas.focus();
+};
 
 let sipping = 0, giving = 0, near = null, gifts = 0; // bis wann Teller und Strauß zu sehen sind; wen man gerade gegrüßt hat
 /** Ofen, vor dem man in einem bewohnten Haus steht. */
@@ -782,7 +830,7 @@ function shopNote(here, now) {
   $('shop').hidden = !shop; $('shop').disabled = !open;
   setText($('shop'), open ? 'Einkaufen' : 'Gerade geschlossen');
   const k = holds(purse);
-  const own = now < pouring ? 'can' : now < giving ? 'posy' : now < sipping ? 'bowl' : now < chewing ? 'eat' : k ?? '';
+  const own = swing ? (now < swing.at + SWING * 0.4 ? 'net' : 'swoop') : quarry ? 'net' : now < pouring ? 'can' : now < giving ? 'posy' : now < sipping ? 'bowl' : now < chewing ? 'eat' : k ?? '';
   if (own !== shownHeld && shared?.inside) { shownHeld = own; shared.net.hold(own); }
   me.held = toyHeld(me, now) ?? own;
   $('eat').hidden = !k;
@@ -1018,7 +1066,7 @@ function draw(now) {
   if (g.angle !== angle * Math.PI / 2) g.setAngle(angle * Math.PI / 2);
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
-  if (fresh) { here?.clear(); if (here?.owner.type === 'home') fit(here.owner); g.enter(here); }
+  if (fresh) { here?.clear(); if (here) fit(here.owner); g.enter(here); }
   homeNote(here); petNote(now); gardenNote(here, now); kitchenNote(here, now); callNote(here, now); tourNote(here, now); postNote(here, now); museumNote(here, now);
   const { feast, now: party } = feastAt(env), town = townAt(land.towns, me.x, me.y)?.name;
   const where = ferryNote() ?? here?.name ?? (town && party ? `${town}: ${feast.title}` : town) ?? '';
@@ -1039,7 +1087,7 @@ function draw(now) {
   here?.sweep(); playNote(now); shopNote(here, now); for (const toy of toys.values()) toy.draw(g, now); // erst jetzt steht fest, wer im Raum ist
   snow.step(dt, [me, ...others, ...folk, ...beasts], { snow: year.snow, rain: sky.rain, land, map, eye: [state.x, state.y] });
   if (year.snow > 0) { snow.beasts(g, year.snow, world, land, env); snow.draw(g, year.snow); }
-  decor.draw(g); beachNote(here, now);
+  decor.draw(g); beachNote(here, now); bugNote(here, now, env);
   g.render(env);
   if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year, goal: inviter()?.who.house }, me, others);
   friendsNear(now); inform(now);
@@ -1149,7 +1197,7 @@ function loop(now) {
   if ((x || y) && me.ride && !ashore()) held.clear();
   else if (x || y) { // Richtung im Bild, schräg entlang der Kachelkanten
     const d = g.ground(x, y / 2), len = Math.hypot(...d);
-    me.go([d[0] / len, d[1] / len]); boarding = visit = null; follow();
+    me.go([d[0] / len, d[1] / len]); boarding = visit = quarry = null; follow();
   } else me.go(null);
   me.step(dt);
   if (boarding) { // auf dem Weg zur Fähre: einsteigen, sobald sie erreicht ist
@@ -1474,7 +1522,8 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   }
   if (person?.kind === 'villager' || person?.kind === 'pet') { approachTo(person); return; }
   if (me.ride && !ashore()) return;
-  heading = null;
+  heading = quarry = null;
+  if (person?.kind === 'bug') { boarding = null; quarry = { o: person, k: person.k, next: 0 }; follow(); return; }
   if (person?.kind === 'find') { boarding = null; me.walkTo(map.nearest(person.x, person.y)); heading = person; follow(); return; }
   const ferry = ferries.find((f) => f.dock !== null && [0.2, 0.6, 1].some((up) => f.covers(...[0, 1].map((i) => p[i] + g.F[i] / g.F[2] * (up - SEA)))));
   boarding = ferry ?? null;

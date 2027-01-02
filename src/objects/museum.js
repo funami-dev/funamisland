@@ -6,7 +6,9 @@ import { hypot } from '../exact.js';
 import { sprite } from '../sprite.js';
 import { FINDS } from '../beach.js';
 import { FISH } from '../fish.js';
+import { BUGS } from '../bugs.js';
 import { FISHES } from './fishes.js';
+import { INSECTS } from './insects.js';
 import { relic } from './furniture.js';
 
 const set = (out, ramp, amb) => { out.ramp = ramp; out.amb = amb; };
@@ -76,7 +78,7 @@ export function gallery(p, o, items) {
 
   // Sockel in zwei Reihen, auf jeder Seite des Läufers vier
   Object.keys(FINDS).forEach((k, i) => {
-    const x = [-2.3, -1.15, 1.15, 2.3][i % 4], y = B + (i < 4 ? 2.1 : 3.3), z = 0.4;
+    const x = [-2.02, -0.98, 0.98, 2.02][i % 4], y = B + (i < 4 ? 2.1 : 3.3), z = 0.4;
     p.solid(x - 0.27, y - 0.27, 0.54, 0.54, z, (U, V, out) => (V < 2 || V > 5 ? set(out, RAMP.stone, 0.44) : set(out, RAMP.white, U < 1 || U > 7 ? 0.34 : 0.42)), (u, v, out) => set(out, u < 0.12 || u > 0.88 || v < 0.12 || v > 0.88 ? RAMP.white : RAMP.paint, u < 0.12 || u > 0.88 || v < 0.12 || v > 0.88 ? 0.5 : 0.24));
     if (by[k]) {
       p.put((b) => relic(k)(...grown(b, frame(...f.at([x, y, 0]).slice(0, 2), f.dir([0, 1, 0]).slice(0, 2), z - 0.05), SCALE)));
@@ -84,6 +86,18 @@ export function gallery(p, o, items) {
     }
     p.cards.push({ ...card(k, FINDS[k].name), at: () => f.at([x, y, z]), wide: 5, high: by[k] ? 12 : 4 });
   });
+
+  // Zwei flache Schaukästen an den Seitenwänden: links Falter, rechts Käfer und Libelle
+  const pins = Object.keys(BUGS), flat = pins.filter((k) => BUGS[k].flies && k !== 'dragonfly');
+  for (const [x, list] of [[L + 0.02, flat], [R - 0.42, pins.filter((k) => !flat.includes(k))]]) {
+    const y0 = B + 1.5, len = 2.5, high = 0.42;
+    p.solid(x, y0, 0.4, len, high, (U, V, out) => set(out, RAMP.bark, V === high * 16 || U % 9 === 0 ? 0.16 : 0.32), (u, v, out) => { const X = Math.floor(u * 6.4), Y = Math.floor(v * 40), edge = X < 1 || X > 5 || Y < 1 || Y > 38; set(out, edge ? RAMP.bark : RAMP.straw, edge ? 0.24 : (X + Y) % 11 === 0 ? 0.8 : 0.6); });
+    list.forEach((k, i) => {
+      const at = () => f.at([x + 0.2, y0 + 0.2 + (i + 0.5) * (len - 0.4) / list.length, high + 0.01]);
+      if (by[k]) p.moves.push((g) => sprite(g, at(), INSECTS[k][0][0], INSECTS[k][1]));
+      p.cards.push({ ...card(k, BUGS[k].name), at, wide: 4, high: 7 });
+    });
+  }
 
   // Aquarien: links das Meer, rechts See und Fluss. Man sieht durch das Glas auf die hinteren Innenwände.
   for (const [x0, sea] of [[L + 0.5, true], [0.55, false]]) {
@@ -124,7 +138,7 @@ export function gallery(p, o, items) {
   p.solid(R - 1.2, -0.72, 0.75, 0.3, 0.46, (U, V, out) => set(out, RAMP.umber, U % 6 === 0 ? 0.18 : 0.34), [RAMP.bark, 0.5]);
   p.put((b) => box(b, f, [R - 1, -0.68, 0.46], [0.3, 0.2, 0.03], [RAMP.white, 0.5]));
   p.spot(R - 0.83, -0.95, [0, 1], { host: true });
-  for (const x of [L + 0.55, L + 1.45]) p.stool(x, -0.55, [0, -1]);
+  for (const x of [L + 0.7, L + 1.5]) p.stool(x, -0.55, [0, -1]);
   for (const [x, y] of [[-1.7, 1.5], [1.7, 1.5], [-0.62, 2.7], [0.62, 2.6], [-1.7, 2.7]]) p.spot(x, B + y, [0, -1]);
   p.lights.push([0, B + 3, 3.4]);
 }
