@@ -41,6 +41,8 @@ import { cleanCalls, HOME as OWN_HOME, host as awaitHome, invite as announce, kn
 import { cleanInvitation, cleanSeeds, fullName, GIFT, RARE, tour } from './invited.js';
 import { cleanLetters, drop, grateful, inBox, news as gossip, pending, SLIP, welcome as greeting } from './post.js';
 import { decorator } from './decor.js';
+import { amount, barter, bears, cleanFruit, cleanOrchard, DEAL, falls, fits, FRUIT, ownOf, relish, renew, treat } from './shake.js';
+import { flurry, windfall } from './objects/fruit.js';
 import { buy, cleanPurse, eat, GOODS, holds, hurdle, refill, serve } from './bakery.js';
 import { sound } from './sound.js';
 import { cleanAct, cleanHeld, cleanPet, cleanText, HEAR, hoursAt, ISLAND, SAY_MAX, WORLD } from './protocol.js';
@@ -55,7 +57,7 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', POST = 'funamisland.post', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen', FOUND = 'funamisland.fund', TIDES = 'funamisland.strand', MUSEUM = 'funamisland.museum', PAIL = 'funamisland.eimer', TRADE = 'funamisland.handel';
+const STORE = 'funamisland.seed', FRUITS = 'funamisland.obst', ORCHARD = 'funamisland.baeume', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', POST = 'funamisland.post', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen', FOUND = 'funamisland.fund', TIDES = 'funamisland.strand', MUSEUM = 'funamisland.museum', PAIL = 'funamisland.eimer', TRADE = 'funamisland.handel';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
@@ -106,6 +108,7 @@ function build(seed, keep = true) {
   me = player(state.look, map, state.me ?? made.gate);
   spots = places(made.objects);
   world = [...made.objects, me]; sands = null; heading = null; star = null; swarm = null; quarry = swing = null;
+  grove = made.objects.filter((o) => o.kind === 'tree'); shaking = jolt = climb = null; shaken = ''; orchardAt = 0;
   folk = made.objects.filter((o) => o.kind === 'villager'); beasts = made.objects.filter((o) => o.kind === 'pet'); patches = made.objects.filter((o) => o.kind === 'garden'); callers = made.objects.find((o) => o.kind === 'clockwork'); grown = 0; stroke = visit = null; toys.clear();
   ferries = world.filter((o) => o.type === 'ferry'); boarding = fitted = null; merchant = world.find((o) => o.type === 'trader'); bound = false; horizon = performance.now() + 9000; harbored = null;
   line = made.ferry && { ...made.ferry, ...timetable(made.ferry) };
@@ -486,7 +489,7 @@ function beachNote(here, now) {
   }
   const o = here || me.ride || decor.on ? null : findHere();
   $('lift').hidden = !o;
-  if (o) setText($('lift'), `${o.name} aufheben`);
+  if (o) setText($('lift'), o.tree && world.some((q) => q !== o && q.tree === o.tree) ? 'Alles aufheben' : `${o.name} aufheben`);
   if (heading && (!world.includes(heading) || (!me.target && !me.moving && o !== heading))) heading = null;
   if (heading && o === heading && !me.moving) pickUp(o);
   if (!bottle.hidden && me.moving) leaveBottle();
@@ -502,11 +505,12 @@ function beachNote(here, now) {
 /** Fund, neben dem man steht. */
 function findHere() {
   let best = null, least = 0.9;
-  for (const o of world) if (o.kind === 'find') { const d = Math.hypot(o.x - me.x, o.y - me.y); if (d < least) { least = d; best = o; } }
+  for (const o of world) if (o.kind === 'find' && (!o.tree || o.landed)) { const d = Math.hypot(o.x - me.x, o.y - me.y) * (o.tree ? 0.5 : 1); if (d < least) { least = d; best = o; } }
   return best;
 }
 function pickUp(o) {
   heading = null;
+  if (o.tree) { gatherUp(o.tree); return; }
   if (!spare(found, o.k)) { hint(`Mehr ${FINDS[o.k].n} kannst du nicht tragen.`); return; }
   found[o.k]++; tide.got.push(o.i); keepFound(); keepTide();
   world = world.filter((q) => q !== o); audio?.glint([o.x, o.y], o.k === 'star');
@@ -617,6 +621,91 @@ $('catch').onclick = () => {
   canvas.focus();
 };
 
+// --- Bäume schütteln, siehe shake.js ----
+
+let grove = [], shaken = '', orchardAt = 0; // alle Bäume in fester Reihenfolge; Tag, für den picked stimmt; wann wieder nachgesehen wird
+let climb = null, shaking = null, jolt = null; // Baum, zu dem man geht; eigenes Schütteln {o, until, drops}; welcher Baum gerade wackelt {o, at}
+let fruit = cleanFruit(null), orchard = cleanOrchard(null);
+try { fruit = cleanFruit(JSON.parse(recall(FRUITS))); } catch { /* unlesbar: leere Taschen */ }
+try { orchard = cleanOrchard(JSON.parse(recall(ORCHARD))); } catch { /* unlesbar: alles hängt wieder */ }
+const keepFruit = () => remember(FRUITS, JSON.stringify(fruit)), keepOrchard = () => remember(ORCHARD, JSON.stringify(orchard));
+const RATTLE = 950, trunk = (o) => 0.1 + o.r * 0.15; // so lange wird geschüttelt, in Millisekunden; so dick ist der Stamm
+/** Baum, an dessen Stamm man steht. */
+function treeHere() {
+  let best = null, least = Infinity;
+  for (const o of grove) { const d = Math.hypot(o.x - me.x, o.y - me.y) - trunk(o); if (d < 0.75 && d < least) { least = d; best = o; } }
+  return best;
+}
+/** Steht der getippte Punkt p für den Stamm von o, oder hängt Obst daran? */
+const meant = (o, p) => (!o.picked && bears(o.x, year.kind)) || [0.2, 0.6, 1, 1.4, 1.8].some((up) => Math.hypot(p[0] + g.F[0] / g.F[2] * up - o.x, p[1] + g.F[1] / g.F[2] * up - o.y) < trunk(o) + 0.15);
+function rattle(o, now) { jolt = { o, at: now }; world.push(flurry(o, { ...year }, time)); audio?.rustle([o.x, o.y]); }
+function shakeTree(o) {
+  const now = performance.now(), first = !o.picked;
+  climb = null; if (shaking) return;
+  me.walkTo([me.x, me.y]); me.face(o.x, o.y); rattle(o, now);
+  const drops = first ? falls(o.x, grove.indexOf(o), state.seed, tide.n, year.kind) : [], toward = Math.atan2(g.F[1], g.F[0]), s = o.r / 2.4;
+  drops.forEach((k, i) => { // auf die Seite, die man sieht, sonst liegt es hinter dem Stamm
+    for (let tries = 0; tries < 12; tries++) {
+      const a = toward + (Math.random() - 0.5) * 2.6, d = trunk(o) + 0.45 + Math.random() * 0.9, x = o.x + Math.cos(a) * d, y = o.y + Math.sin(a) * d;
+      if (!map.free(x, y) && tries < 11) continue;
+      const [px, py] = map.nearest(x, y);
+      world.push(windfall({ k, i, x: px, y: py, z: land.height(px, py), from: [o.x + Math.cos(a) * 1.3 * s, o.y + Math.sin(a) * 1.3 * s, 2.5 * s], born: time + 0.25 + i * 0.16, tree: o })); break;
+    }
+  });
+  o.picked = true;
+  if (first) { orchard.got.push(grove.indexOf(o)); keepOrchard(); }
+  shaking = { o, until: now + RATTLE, first, drops };
+}
+function shakeNote(here, now) {
+  if (now > orchardAt && tide.isle) { // ein neuer Morgen: Es hängt wieder etwas
+    orchardAt = now + 1000;
+    if (renew(orchard, tide)) keepOrchard();
+    const day = `${orchard.isle}:${orchard.n}`;
+    if (day !== shaken) { shaken = day; const got = new Set(orchard.got); grove.forEach((o, i) => { o.picked = got.has(i); }); }
+  }
+  world = world.some((o) => o.kind === 'flurry' && o.until < time) ? world.filter((o) => o.kind !== 'flurry' || o.until >= time) : world;
+  for (const o of world) if (o.tree && !o.landed && time > o.down) { o.landed = true; audio?.thud([o.x, o.y]); }
+  for (const o of guests.values()) { // Mitspieler schütteln auch; ihr Obst sehen nur sie
+    if (!o.shakes || o.moving) continue; // erst ankommen lassen
+    o.shakes = false;
+    const t = grove.reduce((a, t) => (!a || Math.hypot(t.x - o.x, t.y - o.y) < Math.hypot(a.x - o.x, a.y - o.y) ? t : a), null); if (t && Math.hypot(t.x - o.x, t.y - o.y) < 3) { o.face(t.x, t.y); rattle(t, now); }
+  }
+  const idle = !here && !me.ride && !decor.on && !me.pose, o = idle && !me.moving ? treeHere() : null;
+  $('shake').hidden = !o && !shaking; $('shake').disabled = !!shaking;
+  if (climb) { if (!idle || (!me.target && !me.moving && o !== climb)) climb = null; else if (o === climb) shakeTree(o); }
+  if (shaking && now > shaking.until) {
+    const { first, drops } = shaking; shaking = null;
+    if (!drops.length) hint(first ? 'Nur ein wenig Geraschel. Hier fällt nichts herunter.' : 'Hier fällt heute nichts mehr herunter. Morgen wieder.');
+  }
+}
+/** Ausschlag für die Grafikkarte; schwingt von selbst aus. */
+function joltNow(now) {
+  const t = jolt ? (now - jolt.at) / 1000 : 9;
+  if (t > 1.6 || calm.matches) { if (t > 1.6) jolt = null; return undefined; }
+  const l = Math.hypot(g.R[0], g.R[1]);
+  return { at: [jolt.o.x, jolt.o.y, ownOf(jolt.o.x) * 6.2832, Math.sin(t * 30) * 0.24 * Math.min(1, t * 8) * (t < 0.8 ? 1 : Math.max(0, 1.6 - t) / 0.8)], way: [g.R[0] / l, g.R[1] / l] };
+}
+/** Hebt alles auf, was unter diesem Baum liegt. */
+function gatherUp(tree) {
+  heading = null;
+  const got = {}, full = new Set();
+  let bug = null;
+  for (const o of world) if (o.tree === tree && o.landed) {
+    if (BUGS[o.k]) bug = o.k; else if (fits(fruit, o.k)) { fruit[o.k]++; got[o.k] = (got[o.k] ?? 0) + 1; } else { full.add(o.k); continue; }
+    o.taken = true;
+  }
+  world = world.filter((o) => !o.taken); keepFruit();
+  const list = Object.entries(got).map(([k, n]) => amount(k, n));
+  if (list.length || bug) audio?.glint([me.x, me.y]);
+  const words = [list.length ? `Eingesteckt: ${list.join(', ')}.` : '', full.size ? `Mehr ${[...full].map((k) => FRUIT[k].n).join(' und ')} kannst du nicht tragen.` : ''];
+  if (bug) {
+    if (museum[bug] || pail[bug]) words.push(`${one(bug)} war auch dabei und krabbelt davon.`);
+    else { pail[bug] = 1; remember(PAIL, JSON.stringify(pail)); words.push(`${one(bug)} war auch dabei! So etwas hat das Museum noch nicht, ab ins Glas.`); }
+  }
+  hint(words.filter(Boolean).join(' '));
+}
+$('shake').onclick = () => { const o = treeHere(); if (o) shakeTree(o); canvas.focus(); };
+
 // --- Händlerboot, siehe trader.js ----
 
 const stand = $('trade'), lots = [...stand.querySelectorAll('[data-offer]')];
@@ -627,6 +716,8 @@ function leaveTrade() { if (stand.hidden) return; stand.hidden = true; document.
 function showLots() {
   const list = lotsHere(), asked = list.flatMap((o) => Object.keys(o.price)), have = listing(Object.fromEntries(Object.entries(found).filter(([k]) => asked.includes(k)))); // nur, was gerade gefragt ist
   setText(stand.querySelector('[data-purse]'), have ? `Du hast ${have}.` : 'Passendes findest du am Strand, jeden Morgen neu.');
+  const k = barter(fruit), b = stand.querySelector('[data-barter]');
+  b.hidden = !k; if (k) setText(b, `${amount(k, DEAL)} gegen 1 ${FINDS[FRUIT[k].swap].name}`);
   list.forEach((o, i) => { const gone = trade.got.includes(o.k); setText(lots[i], gone ? `${WARES[o.k].name}\ngehört jetzt dir` : `${WARES[o.k].name}\n${costs(o.price).join('\n')}`); lots[i].classList.toggle('short', !!snag(o, found, trade)); });
 }
 function openTrade() {
@@ -659,11 +750,18 @@ for (const b of lots) b.onclick = () => {
   }
   setText(say, `${merchant.name}: ${wear ? `${name}, steht dir gut! Wechseln kannst du bei deiner Figur.` : ownHouse() ? `${name}, gute Wahl! Liegt zu Hause beim Einrichten bereit.` : `${name}, gute Wahl! Zum Hinstellen brauchst du nur noch ein Haus.`}`);
 };
+stand.querySelector('[data-barter]').onclick = () => {
+  const k = barter(fruit), to = k && FRUIT[k].swap, say = stand.querySelector('[data-line]');
+  if (!k) return;
+  if (!spare(found, to)) { setText(say, `${merchant.name}: Mehr ${FINDS[to].n} kannst du doch gar nicht tragen!`); return; }
+  fruit[k] -= DEAL; found[to]++; keepFruit(); keepFound(); audio?.glint([me.x, me.y]); showLots();
+  setText(say, `${merchant.name}: ${k === 'twig' ? 'Brennholz kann man an Bord immer brauchen.' : 'Frisches Obst auf See, wunderbar!'}`);
+};
 $('deal').onclick = openTrade;
 stand.querySelector('[data-leave-trade]').onclick = leaveTrade;
 addEventListener('keydown', (e) => { if (e.key === 'Escape') leaveTrade(); });
 
-let sipping = 0, giving = 0, near = null, gifts = 0; // bis wann Teller und Strauß zu sehen sind; wen man gerade gegrüßt hat
+let sipping = 0, giving = 0, handed = 0, near = null, gifts = 0; // bis wann Teller und Strauß zu sehen sind; wen man gerade gegrüßt hat
 /** Ofen, vor dem man in einem bewohnten Haus steht. */
 function stoveHere(here) {
   const house = here?.owner, stove = !decor.on && house?.type === 'home' && house.owned && (!shared || shared.inside) && house.items.find((o) => o.k === 'stove');
@@ -693,21 +791,23 @@ function served(house, soup, a, who, folks) {
   else if (who === me) { sipping = performance.now() + 5000; me.walkTo([me.x, me.y]); hint(soup ? 'Mmh, schön heiß!' : 'Mmh! Jetzt ist der Topf leer.'); }
   else if (house.yours && who && was && a === 'iss') hint(`${who.look.name || 'Jemand'} isst einen Teller ${soupName(was)} mit.`);
 }
-/** Nach einem Gruß kann man Blumen verschenken. */
+/** Nach einem Gruß kann man etwas verschenken: erst Blumen, sonst Obst. */
+const present = () => FLOWERS.find((q) => basket[q]) ?? treat(fruit);
 function giftNote(now) {
-  const k = FLOWERS.find((q) => basket[q]);
+  const k = present();
   if (near && (now > near.until || !reachable(near.v) || near.v.asleep)) near = null;
   $('gift').hidden = !near || !k;
-  if (near && k) setText($('gift'), `${PLANTS[k].name} schenken`);
+  if (near && k) setText($('gift'), `${(PLANTS[k] ?? FRUIT[k]).name} schenken`);
 }
 $('gift').onclick = () => {
-  const k = FLOWERS.find((q) => basket[q]), now = performance.now();
-  if (!near || !k || !take(basket, [k])) return;
+  const k = present(), now = performance.now();
+  if (!near || !k || (!FRUIT[k] && !take(basket, [k]))) return;
   const { v } = near;
-  keepBasket(); giving = now + 2200; near = null;
+  if (FRUIT[k]) { fruit[k]--; keepFruit(); handed = now + 2200; } else { keepBasket(); giving = now + 2200; }
+  near = null;
   say(me, `Für dich, ${v.who.first}!`, true);
-  thank(v, 'flowers');
-  respond(v, thanks(v, k, gifts++, state.look.name, !bonds.gift(state.seed, v)), now);
+  thank(v, FRUIT[k] ? 'fruit' : 'flowers');
+  respond(v, (FRUIT[k] ? relish : thanks)(v, k, gifts++, state.look.name, !bonds.gift(state.seed, v)), now);
   canvas.focus();
 };
 
@@ -864,7 +964,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') leaveLetters(); });
 // --- Einkaufen: in der Bäckerei, siehe bakery.js. Beutel und Brot merkt sich der Browser ----
 
 let shownHeld = ''; // was Mitspieler gerade in der Hand sehen
-let purse = cleanPurse(null), bought = 0, chewing = 0; // chewing: bis wann gekaut wird
+let purse = cleanPurse(null), bought = 0, chewing = 0, biting = 0; // bis wann an Brot und an Obst gekaut wird
 try { purse = cleanPurse(JSON.parse(recall(PURSE))); } catch { /* unlesbar: neuer Beutel */ }
 const counter = $('counter'), wares = [...counter.querySelectorAll('[data-buy]')];
 const keepPurse = () => remember(PURSE, JSON.stringify(purse));
@@ -881,11 +981,12 @@ function shopNote(here, now) {
   $('shop').hidden = !shop; $('shop').disabled = !open;
   setText($('shop'), open ? 'Einkaufen' : 'Gerade geschlossen');
   const k = holds(purse);
-  const own = swing ? (now < swing.at + SWING * 0.4 ? 'net' : 'swoop') : quarry ? 'net' : now < pouring ? 'can' : now < giving ? 'posy' : now < sipping ? 'bowl' : now < chewing ? 'eat' : k ?? '';
+  const juicy = k ? null : treat(fruit);
+  const own = shaking ? 'shake' : swing ? (now < swing.at + SWING * 0.4 ? 'net' : 'swoop') : quarry ? 'net' : now < pouring ? 'can' : now < giving ? 'posy' : now < sipping ? 'bowl' : now < chewing ? 'eat' : now < biting || now < handed ? 'fruit' : k ?? '';
   if (own !== shownHeld && shared?.inside) { shownHeld = own; shared.net.hold(own); }
   me.held = toyHeld(me, now) ?? own;
-  $('eat').hidden = !k;
-  if (k) setText($('eat'), `${GOODS[k].eat} (${purse.bag[k]})`);
+  $('eat').hidden = !k && !juicy;
+  if (k) setText($('eat'), `${GOODS[k].eat} (${purse.bag[k]})`); else if (juicy) setText($('eat'), `${FRUIT[juicy].eat} (${fruit[juicy]})`);
   if (counter.hidden) return;
   setText(counter.querySelector('[data-purse]'), `Im Beutel: ${taler(purse.coins)}`);
   for (const b of wares) { const { name, price } = GOODS[b.dataset.buy]; setText(b, `${name}\n${taler(price)}`); }
@@ -909,9 +1010,10 @@ for (const b of wares) b.onclick = () => {
 counter.querySelector('[data-leave-shop]').onclick = leaveShop;
 addEventListener('keydown', (e) => { if (e.key === 'Escape') leaveShop(); });
 $('eat').onclick = () => {
-  if (performance.now() < chewing || !eat(purse)) return;
-  chewing = performance.now() + 1800; keepPurse();
-  if (!holds(purse)) canvas.focus();
+  const now = performance.now(), k = treat(fruit);
+  if (now < chewing || now < biting) return;
+  if (eat(purse)) { chewing = now + 1800; keepPurse(); } else if (k) { fruit[k]--; biting = now + 1800; keepFruit(); }
+  if (!holds(purse) && !treat(fruit)) canvas.focus();
 };
 
 // --- Grüßen: Bewohner antippen. Das sieht nur, wer grüßt; ihr Tagesablauf bleibt für alle gleich ----
@@ -1138,7 +1240,8 @@ function draw(now) {
   here?.sweep(); playNote(now); shopNote(here, now); for (const toy of toys.values()) toy.draw(g, now); // erst jetzt steht fest, wer im Raum ist
   snow.step(dt, [me, ...others, ...folk, ...beasts], { snow: year.snow, rain: sky.rain, land, map, eye: [state.x, state.y] });
   if (year.snow > 0) { snow.beasts(g, year.snow, world, land, env); snow.draw(g, year.snow); }
-  decor.draw(g); beachNote(here, now); bugNote(here, now, env); tradeNote(here, now);
+  decor.draw(g); beachNote(here, now); bugNote(here, now, env); tradeNote(here, now); shakeNote(here, now);
+  env.jolt = joltNow(now);
   g.render(env);
   if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year, goal: inviter()?.who.house }, me, others);
   friendsNear(now); inform(now);
@@ -1349,7 +1452,7 @@ function join(id) {
     insel: welcome,
     da(msg) { [...guests.keys()].forEach(depart); callers.calls = cleanCalls(msg.calls); neighbourhood(msg.homes); display(cleanMuseum(msg.museum)); msg.others.forEach(arrive); shared.inside = true; shared.id = me.id = msg.id; for (const o of msg.others) animal(o); again(); told = me.ride; note(''); roster(); },
     neu(msg) { const fresh = !guests.has(msg.id); arrive(msg); if (fresh) animal(msg); roster(); },
-    hat({ id, h }) { const o = guests.get(id); if (o) o.h = cleanHeld(h); },
+    hat({ id, h }) { const o = guests.get(id); if (o) { o.h = cleanHeld(h); if (o.h === 'shake') o.shakes = true; } }, // gemerkt, denn bis zum nächsten Bild kann es schon vorbei sein
     tier(msg) { const o = msg.id === shared.id ? me : guests.get(msg.id); if (o) petEvent(o, msg); },
     geh({ id, x, y }) { guests.get(id)?.heard(x, y, performance.now()); },
     tut({ id, act }) { const o = guests.get(id); if (o) perform(o, act); },
@@ -1573,9 +1676,10 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   }
   if (person?.kind === 'villager' || person?.kind === 'pet') { approachTo(person); return; }
   if (me.ride && !ashore()) return;
-  heading = quarry = null; bound = false;
+  heading = quarry = climb = null; bound = false;
   if (person?.kind === 'bug') { boarding = null; quarry = { o: person, k: person.k, next: 0 }; follow(); return; }
   if (person?.kind === 'find') { boarding = null; me.walkTo(map.nearest(person.x, person.y)); heading = person; follow(); return; }
+  if (person?.kind === 'tree' && meant(person, p)) { boarding = null; climb = person; const l = Math.hypot(g.F[0], g.F[1]), d = trunk(person) + 0.4; me.walkTo(map.nearest(person.x + g.F[0] / l * d, person.y + g.F[1] / l * d)); follow(); return; }
   if (merchant?.state === 'da' && [0.3, 0.8, 1.4].some((up) => merchant.covers(...[0, 1].map((i) => p[i] + g.F[i] / g.F[2] * (up - SEA))))) { boarding = null; bound = true; me.walkTo(map.nearest(...merchant.plan.spot)); follow(); return; }
   const ferry = ferries.find((f) => f.dock !== null && [0.2, 0.6, 1].some((up) => f.covers(...[0, 1].map((i) => p[i] + g.F[i] / g.F[2] * (up - SEA)))));
   boarding = ferry ?? null;

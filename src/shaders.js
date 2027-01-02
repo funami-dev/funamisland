@@ -30,6 +30,7 @@ precision highp float; precision highp int; precision highp sampler2D;
 uniform vec3 R, U, F, sun;
 uniform vec2 origin, size, shadeMid; // shadeMid: Mitte der Schattenkarte in Texeln
 uniform float time, travel, wind;
+uniform vec4 jolt; uniform vec2 joltWay; // geschüttelter Baum: Ort, Kennzahl, Ausschlag; und seine Richtung
 uniform vec4 sky; // Bewölkung, Regen, Nebel, Sturm
 uniform vec4 year; // Jahreszeit: Blüte, Herbstfärbung, kahle Bäume, Schnee (season.js)
 uniform vec4 room; uniform float roomTop; // betretener Raum: Grundriss und Höhe, 0 heißt keiner
@@ -79,6 +80,8 @@ vec4 nowhere() { return vec4(2.0, 2.0, 2.0, 1.0); }
 /** Position in der Schattenkarte: entlang der Sonne auf den Boden projiziert, die Höhe wird zur Tiefe. */
 vec2 shadowUV(vec3 p) { return (p.xy - p.z * sun.xy / sun.z) * ${f(SHADOW_T)}; }
 vec4 shadowClip(vec2 uv, float z) { return vec4((uv - shadeMid) / ${f(SHADOW_N / 2)}, -z / 16.0, 1.0); }
+/** Ausschlag, wenn jemand genau diesen Baum schüttelt. */
+vec3 jolted(vec3 p, float idle) { return jolt.w != 0.0 && abs(idle - jolt.z) < 0.012 && distance(p.xy, jolt.xy) < 4.5 ? vec3(joltWay * jolt.w * min(p.z * 0.25, 1.4), 0.0) : vec3(0.0); }
 float sway(vec2 p, float k, float idle) { return (gust(p) * 0.2 + sin(time * 1.3 + idle) * 0.035) * wind * k; }
 `;
 
@@ -263,6 +266,7 @@ flat out vec4 disc; flat out vec4 look; flat out vec3 mid;
 void main() {
   vec3 p = ball.xyz;
   if (paint.z > 2.5 && paint.z < 3.5) p.xy += WIND * sway(p.xy, move.x, move.y);
+  if (paint.z > 2.5) p += jolted(ball.xyz, move.y);
   vec2 c = screen(p); float r = ball.w * S;
   look = vec4(paint, move.y); mid = p;
   if (paint.z > 3.5) { if (leafLoss(move.y / 6.2832) < 0.25) { gl_Position = nowhere(); return; } }
@@ -387,7 +391,7 @@ void main() {
 export const SHADOW_LEAF = [`${VERTEX}${LEAF_IN}
 void main() {
   if (LOST) { gl_Position = nowhere(); return; }
-  vec3 p = pos + vec3(WIND * sway(pos.xy, RISE, IDLE), 0.0);
+  vec3 p = pos + vec3(WIND * sway(pos.xy, RISE, IDLE), 0.0) + jolted(pos, IDLE);
   vec2 uv = shadowUV(p);
   gl_Position = shadowClip(mix(nearest(uv - 1.6), nearest(uv + 1.6), corner()), p.z);
 }`, NOTHING];

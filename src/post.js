@@ -29,6 +29,7 @@ export const pending = (post, seed, from) => post.list.some((o) => o.seed === se
 const pick = (list, r) => list[Math.floor(r * list.length)];
 const WELCOME = ['Willkommen in der Nachbarschaft! Wenn du etwas brauchst, klopf einfach.', 'Schön, dass in dem Haus wieder Licht brennt. Auf gute Nachbarschaft!'];
 const THANKS = ['Danke für die Blumen! Sie stehen am Fenster, und jeder fragt, von wem sie sind.', 'Deine Blumen duften durch das ganze Haus. Danke!', 'Mir hat lange keiner mehr Blumen geschenkt. Danke dir!'];
+const FRUITS = ['Danke für das Obst! Es hat genau so lange gehalten, bis ich zu Hause war.', 'Frisch vom Baum schmeckt es doch am besten. Danke!'];
 const VISIT = ['Es war schön bei dir. Ich habe zu Hause alles erzählt.', 'Danke, dass ich bleiben durfte. Beim nächsten Mal bringe ich mehr Zeit mit.'];
 const SOUP = ['Deine Suppe war köstlich. Verrätst du mir, was drin war?', 'Von der Suppe träume ich noch. Danke für den Teller!'];
 const FEAST = {
@@ -40,7 +41,7 @@ const FEAST = {
 const RIPE = ['Ich bin an deinem Garten vorbeigekommen. Da ist etwas reif!', 'Bei dir im Beet steht alles prächtig. Zeit zum Ernten!'];
 const CHAT = ['Ich habe heute an dich gedacht. Mehr wollte ich gar nicht sagen.', 'Wenn du mal wieder vorbeikommst, bleib auf ein Wort stehen.', 'Hast du die Möwen heute früh gehört? Was für ein Lärm!', 'Abends sitze ich gern draußen und schaue den Glühwürmchen zu. Probier das mal.', 'Bei mir knarrt seit gestern die Tür. Jetzt weiß jeder, wann ich heimkomme.'];
 export const welcome = (r) => pick(WELCOME, r);
-export const grateful = (why, r) => pick({ flowers: THANKS, visit: VISIT, soup: SOUP }[why], r);
+export const grateful = (why, r) => pick({ flowers: THANKS, fruit: FRUITS, visit: VISIT, soup: SOUP }[why], r);
 /** Ein Brief ohne besonderen Anlass. feast: Kennung des Fests, das heute noch kommt; ripe: ist im Garten etwas reif? */
 export const news = (r, feast, ripe) => pick(FEAST[feast] ?? (ripe ? RIPE : CHAT), r);
 

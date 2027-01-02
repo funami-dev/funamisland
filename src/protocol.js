@@ -74,7 +74,7 @@ export function cleanAct(act, x, y) {
 }
 
 /** Was andere in der Hand sehen: Brot, Brötchen, einen Happen, Gießkanne, Strauß, Suppenteller oder Kescher (net erhoben, swoop im Schwung). Das Stöckchen folgt aus dem Spiel mit dem Hund. */
-export const HELD = ['roll', 'bread', 'eat', 'can', 'posy', 'bowl', 'net', 'swoop'];
+export const HELD = ['roll', 'bread', 'eat', 'can', 'posy', 'bowl', 'net', 'swoop', 'shake', 'fruit'];
 export const cleanHeld = (h) => (HELD.includes(h) ? h : '');
 
 export const THROW = 7; // so weit fliegt ein Stöckchen, in Kacheln

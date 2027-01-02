@@ -366,6 +366,15 @@ An jedem zweiten Inseltag (`EVERY`) legt am Steg des zweiten Dorfs ein Segelboot
 - Neue Ware: Eintrag in `WARES`, dazu ein Möbel in `TREASURE` (`objects/furniture.js`) oder ein Kleidungsstück hinter der Nummer `sold` in `PARTS` (`look.js`). `test/handel.test.js` prüft, dass beides zusammenpasst.
 - Getauschtes merkt sich der Browser (`funamisland.handel`). Möbel erscheinen beim Einrichten, Kleidung zieht man sofort an.
 
+## Bäume schütteln
+
+Wer am Stamm steht, kann den Baum schütteln. `src/shake.js` enthält Sorten, Tagesernte und Taschen, `src/objects/fruit.js` die Bilder.
+
+- Die Sorte folgt aus dem Standort (`sort()`): Apfel und Kirsche sind genau die Bäume, die im Frühling blühen, dazu kommen Nussbäume. Äpfel hängen im Sommer und Herbst, Kirschen im Sommer, Nüsse im Herbst. Äste gibt es immer, selten fällt ein Käfer für das Museum herunter.
+- Jeder Baum gibt je Inseltag einmal etwas her, und zwar jedem Spieler für sich (`funamisland.baeume`, `funamisland.obst`). Der Tag wechselt mit dem Strandgut. Mitspieler sehen den Baum wackeln, dafür reicht `shake` in `HELD`.
+- Obst kann man essen, nach einem Gruß verschenken oder auf dem Händlerboot gegen Strandfunde tauschen (`DEAL`, `swap`).
+- Das Wackeln macht die Grafikkarte: `jolt` nennt Ort, Kennzahl und Ausschlag eines Baums. Es wackelt immer nur der zuletzt geschüttelte.
+
 ## Bäckerei
 
 In jeder Bäckerei kann man einkaufen, solange dort jemand verkauft. `src/bakery.js` enthält Waren (`GOODS`), Geldbeutel und die Sätze des

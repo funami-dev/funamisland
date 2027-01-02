@@ -1,4 +1,5 @@
 // Was liegt unter dem Zeiger? Bewohner werden im Bild gesucht, alles andere entlang des Blickstrahls.
+import { treeName } from './shake.js';
 import { onBridge } from './objects/bridge.js';
 import { aboutPet } from './pets.js';
 import { aboutHouse, aboutPerson } from './people.js';
@@ -105,7 +106,7 @@ export function describe(o, { world, land, bond, level }) {
     case 'ducks': return { title: 'Ente', lines: [] };
     case 'bridge': return { title: 'Brücke', lines: [] };
     case 'acre': return { title: CROPS[o.crop] ?? 'Feld', lines: [] };
-    case 'tree': return { title: ((Math.round(((o.x / 6.2832) % 1 + 1) % 1 * 255) / 255) * 7.31) % 1 < 0.3 ? 'Obstbaum' : 'Laubbaum', lines: [] };
+    case 'tree': return { title: treeName(o.x), lines: [] };
     default: return { title: THINGS[o.kind], lines: [] };
   }
 }

@@ -5,6 +5,7 @@ import { BARK, CORE, TWIG } from '../scene.js';
 import { STAMP_COUNT, SWAY_MAX } from '../shaders.js';
 import { cos, hypot, sin } from '../exact.js';
 import { foliage } from '../season.js';
+import { bears, ownOf } from '../shake.js';
 
 const models = new Map();
 
@@ -76,7 +77,10 @@ function build(size, leaves, seed) {
   // Fallende Blätter brauchen keinen Zustand, ihre Bahn folgt allein aus der Zeit.
   const falling = Array.from({ length: 7 }, () => ({ p: at(0.6 + rand(), rand() * 6.28, 2.4 + rand()), t: rand(), phase: rand() * 6.28 }));
 
-  return { blobs, foliage, wood, twigs, falling };
+  // Stellen für Obst, außen an den unteren Laubkugeln
+  const hangs = blobs.slice(2).flatMap((b, i) => [-0.5, 0.5].map((d) => { const l = hypot(b.p[0], b.p[1]) || 1, c = cos(d + i * 0.13), s = sin(d + i * 0.13), ux = b.p[0] / l, uy = b.p[1] / l; return [b.p[0] + (ux * c - uy * s) * b.r * 1.05, b.p[1] + (ux * s + uy * c) * b.r * 1.05, b.p[2] + b.r * (0.45 - 0.8 * ((i * 0.37 + d + 1) % 1))]; }));
+
+  return { blobs, foliage, wood, twigs, falling, hangs };
 }
 
 /**
@@ -88,11 +92,11 @@ function build(size, leaves, seed) {
  * @param {number} o.seed       anderer Wert = anderer Baum
  */
 export function tree({ x = 0, y = 0, size = 1, leaves = 1, seed = 1 } = {}) {
-  const m = model(size, leaves, seed), idle = Math.round(((x / 6.2832) % 1 + 1) % 1 * 255) / 255; // jeder Baum schwankt und färbt sich für sich, so genau wie im Puffer
+  const m = model(size, leaves, seed), idle = ownOf(x); // jeder Baum schwankt und färbt sich für sich, so genau wie im Puffer
   const [wx, wy] = WIND_DIR;
 
   return {
-    x, y, r: 2.4 * size, h: 5.8 * size, kind: 'tree',
+    x, y, r: 2.4 * size, h: 5.8 * size, kind: 'tree', picked: false, // heute schon geschüttelt
 
     build(b) {
       for (const [px, py, pz, r] of m.wood) b.addBall(x + px, y + py, pz, r, RAMP.bark, 0.2 + Math.min(0.06, pz * 0.05), BARK);
@@ -104,6 +108,12 @@ export function tree({ x = 0, y = 0, size = 1, leaves = 1, seed = 1 } = {}) {
     },
 
     live(g, { travel, wind, season }) {
+      const fruit = this.picked ? null : bears(x, season.kind);
+      if (fruit && fruit !== 'nut') for (const p of m.hangs) {
+        g.project(x + p[0], y + p[1], p[2]);
+        const px = Math.round(g.px), py = Math.round(g.py), c = g.pc + 0.8, put = (i, j, k) => g.put(px + i, py + j, c, RAMP.tile, k, g.sun[2]);
+        if (fruit === 'apple') { put(0, -1, 0.3); put(1, -1, 0.24); put(-1, 0, 0.3); put(0, 0, 0.42); put(1, 0, 0.24); put(0, 1, 0.16); put(1, 1, 0.1); } else { put(-1, 0, 0.26); put(0, 0, 0.16); put(-1, 1, 0.08); put(0, 1, 0.08); put(2, 1, 0.26); put(3, 1, 0.16); put(2, 2, 0.08); put(3, 2, 0.08); }
+      }
       const { color, bare, bloom } = foliage(idle, season), ramp = RAMP[bloom > 0.3 ? 'blossom' : color];
       if (wind < 0.05 || bare > 0.95) return;
       for (const f of m.falling) {

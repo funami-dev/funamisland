@@ -81,6 +81,8 @@ const HELD = {
   net: [[['.QQQ.', 'QWwWQ', 'QwWwQ', 'QWwWQ', '.QQQ.', '...q.', '...Q.', '...q.', '...Q.', '...q.', '...Q.', '...q.'], -3, 6], [['.QQQ.', 'QWwWQ', 'QwWwQ', 'QWwWQ', '.QQQ.', '...q.', '...Q.', '...q.', '...Q.', '...q.', '...Q.', '...q.'], -3, 6]],
   swoop: [[['qQq....', '...QQQ.', '..QWwWQ', '..QwWwQ', '...QQQ.'], 9, 4], [['qQq....', '...QQQ.', '..QWwWQ', '..QwWwQ', '...QQQ.'], 9, 4]],
   eat: [[['NN', 'nN'], 5, 7], [null, 0, 0]],
+  fruit: [[['.g', 'yy', 'yy'], 4, 7], [null, 0, 0]],
+  shake: [[['TTs', 'TTs'], 7, 7], [['TTs', 'TTs'], 7, 7]],
 };
 const W = 13, H = 19, LEFT = 2, TOP = 4;
 

@@ -104,7 +104,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 #decor [data-list] .long{font-size:17px;line-height:1}
 #patch .tools{grid-template-columns:repeat(3,1fr)}
 #patch button,#letters button,#bottle button{height:44px}
-#trade .tools{grid-template-columns:1fr 1fr}#trade button{height:62px;font-size:17px;line-height:1}#trade button.short{color:#c9bdd2;background:#402a38}#trade [data-leave-trade]{grid-column:1/-1;height:38px}#trade p+p{padding-top:0;font-size:17px;color:#f6f3e2}
+#trade .tools{grid-template-columns:1fr 1fr}#trade button{height:62px;font-size:17px;line-height:1}#trade button.short{color:#c9bdd2;background:#402a38}#trade :is([data-leave-trade],[data-barter]){grid-column:1/-1;height:38px}#trade p+p{padding-top:0;font-size:17px;color:#f6f3e2}
 #letters .tools{grid-template-columns:repeat(3,1fr)}
 :is(#letters,#bottle) [data-text]{margin-bottom:6px;padding:10px 12px 12px;min-height:66px;background:#f6f3e2;color:#241a30;font-size:20px;line-height:1.15;overflow-wrap:anywhere}
 #patch.rare button{height:38px}
@@ -180,6 +180,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
   <button id="lift" class="small" hidden></button>
   <button id="donate" class="small" hidden></button>
   <button id="catch" class="small" hidden></button>
+  <button id="shake" class="small" hidden>Baum schütteln</button>
   <button id="deal" class="small" hidden>Tauschen</button>
   <button id="wish" class="small" hidden>Wünsch dir was</button>
   <button id="garden" class="small" hidden></button>
@@ -211,7 +212,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 <div id="trade" role="group" aria-label="Händlerboot" hidden>
   <p data-line role="status"></p>
   <p data-purse></p>
-  <div class="tools"><button type="button" data-offer="0"></button><button type="button" data-offer="1"></button><button type="button" data-offer="2"></button><button type="button" data-offer="3"></button><button type="button" data-leave-trade class="quiet" title="Esc">Fertig</button></div>
+  <div class="tools"><button type="button" data-offer="0"></button><button type="button" data-offer="1"></button><button type="button" data-offer="2"></button><button type="button" data-offer="3"></button><button type="button" data-barter hidden></button><button type="button" data-leave-trade class="quiet" title="Esc">Fertig</button></div>
 </div>
 <div id="bottle" role="group" aria-label="Flaschenpost" hidden>
   <p data-from></p>

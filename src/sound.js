@@ -182,6 +182,10 @@ export function sound(pan, ctx = new AudioContext()) {
     /** Kleines Glitzern: etwas gefunden oder eine Sternschnuppe. high: höher und länger. */
     glint(at, high = false) { if (on) { const t = ctx.currentTime + 0.02, o = out(1, at); (high ? [1319, 1568, 1976, 2637, 3136] : [784, 988, 1319]).forEach((f, i) => tone(t + i * (high ? 0.09 : 0.07), [f, f], 0.006, high ? 0.7 : 0.3, high ? 0.035 : 0.06, o)); } },
     /** Der Kescher saust durch die Luft. */
+    /** Jemand schüttelt einen Baum: Laub raschelt, Holz knarrt. */
+    rustle(at) { if (on) { const t = ctx.currentTime + 0.01, o = out(1, at); for (let i = 0; i < 12; i++) puff(t + i * 0.07 + rnd(0, 0.03), 'bandpass', rnd(2200, 5200), 0.8, 0.015, 0.09, 0.16, o); tone(t + 0.1, [120, 95, 130], 0.05, 0.3, 0.03, o, 'sawtooth'); } },
+    /** Etwas fällt ins Gras. */
+    thud(at) { if (on) puff(ctx.currentTime + 0.01, 'lowpass', 380, 1.2, 0.003, 0.09, 0.5, out(1, at)); },
     swish(at) { if (on) { const t = ctx.currentTime + 0.01, o = out(1, at); for (let i = 0; i < 5; i++) puff(t + i * 0.035, 'bandpass', 900 + i * 380, 1.2, 0.02, 0.07, 0.12, o); } },
     /** Schnurren aus nächster Nähe. */
     purr(at) { if (on) { const t = ctx.currentTime + 0.02, o = out(1, at); for (let i = 0; i < 30; i++) puff(t + i * 0.042, 'lowpass', i < 16 ? 210 : 170, 1.5, 0.006, 0.03, 0.3 * Math.sin((i + 1) / 31 * Math.PI), o); } },
