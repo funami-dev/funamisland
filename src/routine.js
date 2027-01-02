@@ -15,7 +15,7 @@ const STEP = 0.25; // Punktabstand der Wege in Kacheln
 const TICK = 0.25, PER_HOUR = 80; // Schrittweite in Sekunden, Schritte je Spielstunde
 const PACE = 15; // Kacheln je Spielstunde, die auch der Langsamste schafft
 const MARKET = ['auf dem Markt', 'auf dem Weg zum Markt'];
-const HOSTS = ['inn', 'shop', 'bakery', 'townhall', 'church', 'watermill']; // dort ist tagsüber immer jemand
+const HOSTS = ['inn', 'shop', 'bakery', 'townhall', 'church', 'watermill', 'museum']; // dort ist tagsüber immer jemand
 const STUCK = ['inn', 'traveller', 'watch', 'fisher']; // haben nie Zeit für Besuche bei Spielern
 const TRAVELLERS = 5; // so viele je Dorf sind mit der Fähre unterwegs
 const DAWN = 4; // um diese Stunde schlafen alle, hier beginnt jeder Tag neu
@@ -238,7 +238,7 @@ export function populate(plan, land, stand, seed) {
   for (const b of buildings) {
     if (b.work) settle(b, farmer(place({ node: b.door, leg: b.work.way, act: 'hoe', face: b.work.face, of: b, say: ['bei der Arbeit', 'geht an die Arbeit'] })), { job: b.type }); // Schmied, Holzfäller
     else if (['lighthouse', 'mill'].includes(b.type)) settle(b, townsfolk(b), { job: b.type });
-    else if (['watermill', 'bakery', 'shop', 'townhall', 'church'].includes(b.type)) settle(b, keeper(rand() < 0.6), { job: b.type });
+    else if (['watermill', 'bakery', 'shop', 'townhall', 'church', 'museum'].includes(b.type)) settle(b, keeper(rand() < 0.6), { job: b.type });
     else if (b.type === 'inn') settle(b, (home) => () => home, { job: 'inn' });
   }
   introduce(cards, seed); relate(cards, seed);

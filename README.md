@@ -251,6 +251,7 @@ Fähre antippen oder Taste F: einsteigen. An einem Steg steigt man genauso wiede
 | `house` | `house.js` | Fachwerkhaus, mit Strohdach Bauernhaus, mit drei Stockwerken Gasthaus |
 | `church`, `plaza`, `well`, `stall`, `table` | `village.js` | Kirche, Marktplatz, Brunnen, Marktstand, Gasthaustisch |
 | `shed` | `farm.js` | Scheune (`barn: true`) oder Fischerhütte |
+| `museum` | `museum.js` | Museum mit Säulen, Aquarien und Sockeln |
 | `smithy`, `bakery`, `shop`, `townhall` | `trades.js` | Schmiede mit offener Esse, Bäckerei mit Backofen, Laden, Rathaus |
 | `watermill`, `cabin`, `greenhouse`, `ruin` | `outskirts.js` | Wassermühle am Fluss, Blockhaus, Gewächshaus, begehbare Burgruine |
 | `windmill`, `acre`, `fence`, `hay`, `herd` | `farm.js` | Mühle, Acker, Koppel, Stroh, Vieh |
@@ -336,6 +337,16 @@ Jeden Morgen um fünf spült die Flut Neues an: Muscheln, Seesterne, Meerglas, T
 - Die Grüße in der Flaschenpost sind erfunden, sie kommen nicht von anderen Spielern.
 
 **Sternschnuppen** (`src/stars.js`) ziehen in klaren Nächten durchs Bild, in jeder fünften Nacht besonders viele. Wer sich etwas wünscht, findet am nächsten Morgen einen leuchtenden Sternsplitter am Strand, höchstens drei je Nacht.
+
+## Museum und Fische
+
+Am Rand des ersten Dorfs steht das Museum (`src/objects/museum.js`, Regeln in `src/museum.js`). Es beginnt leer und füllt sich mit dem, was Spieler schenken: von jeder Art ein Stück, auf dem Kärtchen steht, von wem.
+
+- Ausgestellt werden alle Strandfunde aus `FINDS` auf Sockeln und alle Fische aus `FISH` in zwei Aquarien. Was dort dazukommt, hat im Museum automatisch einen Platz; ab neun Strandfunden braucht `gallery()` weitere Sockel.
+- Sockel und Becken stehen auch leer da. So bleiben Laufflächen und Prüfsumme gleich, egal was ausgestellt ist.
+- Allein merkt sich der Browser den Bestand je Insel (`funamisland.museum`). Auf gemeinsamen Inseln liegt er beim Server und gehört allen (Nachricht `museum`).
+
+**Fische** (`src/fish.js`, Bilder in `src/objects/fishes.js`): Im Meer beißen andere als in See und Fluss, Dorsch und Aal nur nachts. `bite()` hängt allein von Stelle und Uhr ab, damit Mitspieler denselben Fisch sehen. Was dem Museum fehlt, kommt in den Eimer (`funamisland.eimer`), alles andere darf wieder schwimmen.
 
 ## Bäckerei
 

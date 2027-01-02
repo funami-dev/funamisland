@@ -57,6 +57,18 @@ test('Prüfsumme wie im Spiel', { skip }, async () => {
   assert.equal(p.of('insel')[0].sum, fingerprint(objects, map.bits()));
   p.ws.close();
 });
+test('Museum: gehört allen', { skip }, async () => {
+  const a = await join(start), b = await join(start);
+  assert.deepEqual(a.of('da')[0].museum, {});
+  a.send({ t: 'museum', k: 'starfish' });
+  const msg = await until(() => b.of('museum')[0], 'Geschenk');
+  assert.deepEqual([msg.got, msg.k, msg.id], [{ starfish: LOOK.name }, 'starfish', a.of('da')[0].id]);
+  b.send({ t: 'museum', k: 'starfish' }); b.send({ t: 'museum', k: '__proto__' });
+  await until(() => b.of('museum').length === 3, 'Absage');
+  assert.ok(b.of('museum').slice(1).every((m) => m.id === undefined)); assert.equal(a.of('museum').length, 1);
+  const c = await join(start); assert.deepEqual(c.of('da')[0].museum, { starfish: LOOK.name });
+  for (const p of [a, b, c]) p.ws.close();
+});
 test('Zettel im Briefkasten', { skip }, async () => {
   const fresh = (await (await post('?seed=4242')).json()).id, keys = ['a', 'b', 'c'].map((k) => k.repeat(32)), enter = (i) => join(start, undefined, fresh, keys[i]);
   const a = await enter(0), b = await enter(1), c = await enter(2), slips = (p) => p.of('post').at(-1)?.slips;

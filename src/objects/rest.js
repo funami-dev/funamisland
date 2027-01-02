@@ -3,6 +3,8 @@ import { RAMP } from '../palette.js';
 import { hash } from '../noise.js';
 import { box, DIRS, frame } from '../kit.js';
 import { sprite } from '../sprite.js';
+import { bite } from '../fish.js';
+import { FISHES } from './fishes.js';
 import { SEA, WATER_DEPTH } from '../terrain.js';
 import { hypot } from '../exact.js';
 
@@ -72,18 +74,9 @@ export function cast(land, map, x, y, tx, ty) {
   return null;
 }
 
-const ROUND = 26; // Sekunden von Biss zu Biss
-/** Was tut der Fisch? tug 0 bis 1: zieht am Schwimmer; fish: die Figur hält ihn kurz hoch, bevor sie ihn freilässt. */
-export function bite({ x, y }, time) {
-  const own = hash(Math.round(x * 10), Math.round(y * 10)) * ROUND, t = (time + own) % ROUND, turn = Math.floor((time + own) / ROUND);
-  return { tug: t > 21 && t < 23 ? 1 : 0, fish: t >= 23, kind: Math.floor(hash(turn, Math.round(own * 9)) * 3), away: t - 23 };
-}
-
-const FISH = [['..FFFF..F', '.FFFFFFFF', 'FeFFfffFF', '.ffffff.F'], ['.FFF.F', 'FeFFFF', '.fff.f'], ['..FFFFFFF.F', 'FeFFFFFFFFF', '.fffffff..F']];
-const SCALES = [[RAMP.glass, 0.5], [RAMP.timber, 0.5], [RAMP.stone, 0.5]];
 /** Rute, Schnur und Schwimmer einer Figur an der Stelle at. */
-export function tackle(g, at, pose, time) {
-  const { tug, fish, kind, away } = bite(pose, time), [fx, fy] = pose.face, lift = fish ? 0.35 : tug ? 0.12 : 0;
+export function tackle(g, at, pose, time, hour) {
+  const { tug, fish, kind, away } = bite(pose, time, hour), [fx, fy] = pose.face, lift = fish ? 0.35 : tug ? 0.12 : 0;
   const hand = [at[0] + fx * 0.2, at[1] + fy * 0.2, at[2] + 0.42], tip = [at[0] + fx * 0.95, at[1] + fy * 0.95, at[2] + 1.05 + lift];
   const bob = tug ? -0.07 + Math.sin(time * 17) * 0.04 : Math.sin(time * 2.1 + pose.x) * 0.025;
   const end = fish ? [at[0] + fx * 0.6, at[1] + fy * 0.6, at[2] + 0.62] : [pose.x, pose.y, pose.z + bob];
@@ -96,7 +89,7 @@ export function tackle(g, at, pose, time) {
   line(tip, end, tug || fish ? 0 : 0.16, RAMP.white, 0.4);
   if (fish) {
     const wiggle = Math.floor(time * 7) & 1;
-    sprite(g, [end[0], end[1], end[2] - 0.2], FISH[kind], { F: SCALES[kind], f: [SCALES[kind][0], SCALES[kind][1] - 0.18], e: [RAMP.bark, 0] }, !!wiggle && away < 2, wiggle);
+    sprite(g, [end[0], end[1], end[2] - 0.2], ...FISHES[kind], !!wiggle && away < 2, wiggle);
   } else for (const [z, ramp] of [[0.1, RAMP.tile], [0.05, RAMP.tile], [0, RAMP.white]]) { g.project(end[0], end[1], end[2] + z); for (const d of [0, 1]) g.put(Math.round(g.px) + d, Math.round(g.py), g.pc + 0.05, ramp, 0.42, 0.5); }
   if (tug) for (let i = 0; i < 10; i++) { const a = i * 0.63, r = 0.14 + (time * 1.6 % 1) * 0.3; g.project(pose.x + Math.cos(a) * r, pose.y + Math.sin(a) * r, pose.z + 0.01); g.put(Math.round(g.px), Math.round(g.py), g.pc, RAMP.white, 0.45, 0.4); }
 }

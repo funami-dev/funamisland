@@ -69,6 +69,7 @@ export function under({ g, world, land, map, guests, time, snow }, px, py, groun
     else if (o.kind === 'wild') for (const { p, name, wide, high } of o.seen) figure({ kind: 'wild', x: p[0], y: p[1], name }, p, wide, high);
     else if (near.includes(o) && (o.kind === 'herd' || o.kind === 'ducks')) for (let i = 0; i < (o.count ?? 0); i++) figure(o, [...(o.kind === 'herd' ? o.at(i, time) : o.swim(i, time)), 0], o.kind === 'herd' ? 13 : 7, o.kind === 'herd' ? 18 : 9);
   }
+  for (const c of room?.cards ?? []) if (c.back) { const was = front; figure({ kind: 'exhibit', card: c }, c.at(), c.wide, c.high); if (best?.card === c) front = was; } else figure({ kind: 'exhibit', card: c }, c.at(), c.wide, c.high);
   for (const o of guests) if (o.view) figure(o, o.view);
   best ??= snow?.find(px, py, found?.o.kind === 'tree' ? -Infinity : depth, margin); // Fährte im Schnee, auch unter kahlen Kronen
   if (best) return { o: best };
@@ -96,6 +97,7 @@ export function describe(o, { world, land, bond, level }) {
     case 'herd': return { title: pets[o.type], lines: [] };
     case 'find':
     case 'wild': return { title: o.name, lines: [] };
+    case 'exhibit': return { title: o.card.title, sub: o.card.sub, lines: [] };
     case 'track': return { title: `Fährte: ${o.name}`, lines: [] };
     case 'ducks': return { title: 'Ente', lines: [] };
     case 'bridge': return { title: 'Brücke', lines: [] };

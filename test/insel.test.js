@@ -5,7 +5,7 @@ import { fingerprint } from '../src/walk.js';
 import { WORLD } from '../src/protocol.js';
 import { far, island, of, seeds } from './hilfe.js';
 
-const SUMS = { 10: 2458064041 }; // Prüfsumme der Insel 4242 je Fassung
+const SUMS = { 11: 1144624024 }; // Prüfsumme der Insel 4242 je Fassung
 
 test('Prüfsumme passt zur Fassung WORLD', () => {
   const { objects, map } = island(4242), sum = fingerprint(objects, map.bits());
@@ -15,7 +15,7 @@ test('Prüfsumme passt zur Fassung WORLD', () => {
 for (const seed of seeds(12)) test(`Insel ${seed}`, () => {
   const { objects, land, gate, ferry, towns, map } = island(seed), count = (type) => objects.filter((o) => o.type === type).length;
   assert.equal(towns.length, 2);
-  for (const [type, least] of Object.entries({ church: 2, inn: 2, smithy: 1, townhall: 1, lighthouse: 1, hut: 2, mill: 1, home: 4 })) assert.ok(count(type) >= least, `${type}: ${count(type)} statt ${least}`);
+  for (const [type, least] of Object.entries({ church: 2, inn: 2, smithy: 1, townhall: 1, lighthouse: 1, hut: 2, mill: 1, home: 4, museum: 1 })) assert.ok(count(type) >= least, `${type}: ${count(type)} statt ${least}`);
   assert.ok(land.bridges.length >= 1, 'keine Brücke');
   assert.equal(objects.filter((o) => o.row && o.berth).length, 2, 'Fischerboote mit freier Fahrt');
 

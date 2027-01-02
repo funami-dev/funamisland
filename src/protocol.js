@@ -13,6 +13,7 @@
 //                   beet  {n, beds, id}               Stand der Beete bei Haus n (siehe garden.js), id: wer dort gerade etwas getan hat
 //                   topf  {n, soup, a, id, v}        Suppentopf in Haus n (siehe harvest.js), id und a: wer was getan hat, v: Nummer des Bewohners, der zu Gast isst
 //                   besuch {calls}                   welche Bewohner wann wen besuchen (siehe calls.js), steht auch in da
+//                   museum {got, id, k}              Bestand des Museums (siehe museum.js), id und k: wer gerade was geschenkt hat; der Bestand steht auch in da
 //                   post  {slips} oder {n, ok}         Zettel für das eigene Haus [{name, text, at}], oder ob der eigene Zettel in den Kasten von Haus n gepasst hat (siehe post.js)
 //                   weg   {id}                         jemand geht
 //                   halt  {x, y}                       Schritt abgelehnt, zurück an diese Stelle
@@ -26,6 +27,7 @@
 //                   beet  {n, i, a, k}               am Beet i von Haus n arbeiten (tend in garden.js): gießen darf jeder, pflanzen und ernten nur der Besitzer
 //                   topf  {n, a, v}                 in Haus n Suppe kochen (nur der Besitzer) oder essen (stew in harvest.js); beim Essen ist v die Nummer eines Bewohners, dem der Besitzer aufträgt
 //                   besuch {v, way}                 Bewohner v kommt ins eigene Haus, way: Weg in Stunden (invite in calls.js); heim: stattdessen klopft man bei ihm und er kommt nach Hause (host)
+//                   museum {k}                      dem Museum etwas schenken, von jeder Art nur einmal
 //                   zettel {n, text}                in den Briefkasten von Haus n werfen
 //                   post  {at}                      Zettel bis zum Zeitpunkt at sind angekommen, der Server vergisst sie
 //                   look  {look}
@@ -33,7 +35,7 @@
 import { FLEET, SEATS } from './ferry.js';
 
 /** Fassung der Weltgestaltung. Erhöhen, sobald derselbe Startwert eine andere Insel oder andere begehbare Stellen ergibt: Der Server vermisst dann neu. */
-export const WORLD = 10;
+export const WORLD = 11;
 /** Server bei Cloudflare und die einfache Adresse bei Vercel, die nur die Seite durchreicht (vercel.json). */
 export const SERVER = 'https://funamisland.dw-a6b.workers.dev', HOME = 'https://funamisland.vercel.app';
 export const MAX_PLAYERS = 20;

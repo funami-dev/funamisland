@@ -92,14 +92,14 @@ export function player(look, map, [sx, sy]) {
 
     shadow(g) { for (const [up, r] of [[0.25, 0.12], [0.5, 0.17], [0.85, 0.16]]) { const [x, y, z] = this.view; g.cast(x, y, z + up, r); } },
 
-    live(g, { time, sky }) {
+    live(g, { time, sky, hour }) {
       const kneels = !!this.kneel && !moving && !this.pose && !this.ride;
       if (kneels) this.face(...this.kneel);
       const toward = g.F[0] * heading[0] + g.F[1] * heading[1] > -0.05, left = g.sideways(...heading) < 0;
       const phase = moving ? Math.floor(gone * 3.2) & 3 : kneels ? Math.floor(time * 2.6) & 1 : 0, lift = moving ? phase & 1 : 0, p = this.view;
       const doing = kneels ? 'stroke' : this.ride ? 'sit' : !this.pose || moving ? '' : this.pose.act === 'fish' ? 'fish' : there === 1 && this.pose === seat ? seat.act : '', rows = art.rows(toward || doing === 'sleep', phase, doing, doing === 'fish' || kneels ? '' : this.held);
       sprite(g, p, rows, art.colors, left, lift);
-      if (doing === 'fish') tackle(g, p, this.pose, time);
+      if (doing === 'fish') tackle(g, p, this.pose, time, hour);
       if (doing === 'sleep') for (const s of [0, 0.5]) { const t = (time * 0.35 + s) % 1; sprite(g, [p[0], p[1], p[2] + 0.6 + t * 0.7], DREAM, { z: [RAMP.white, 0.5 - t * 0.3] }, false, 0); }
       const rain = sky.rain > 0.3 && !map.roomAt(this.x, this.y);
       if (rain) sprite(g, p, UMBRELLA, { U: art.colors.T, u: art.colors.t, k: [RAMP.bark, 0.2] }, false, 14 + lift);

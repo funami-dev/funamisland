@@ -5,6 +5,7 @@ import { hash } from '../noise.js';
 import { FURNITURE, COLORS } from './furniture.js';
 import { arched, boards, box, disc, frame, masonry, pane, quad, round } from '../kit.js';
 import { lift } from '../home.js';
+import { gallery } from './museum.js';
 import { cos, sin } from '../exact.js';
 
 const T = 0.1; // Wandstärke
@@ -27,6 +28,7 @@ const KINDS = {
   bakery: { name: 'Bäckerei', floor: 'stone', fill: bakehouse },
   smithy: { name: 'Schmiede', wall: 'stone', floor: 'stone', fill: forge },
   townhall: { name: 'Rathaus', high: 1.7, floor: 'stone', fill: council },
+  museum: { name: 'Museum', high: 1.7, floor: 'stone', fill: gallery },
   church: { name: 'Kirche', high: 2.3, floor: 'stone', fill: chapel },
   watermill: { name: 'Wassermühle', wall: 'stone', fill: grinding },
   barn: { name: 'Scheune', high: 1.7, wall: 'wood', floor: 'earth', fill: loft },
@@ -51,6 +53,10 @@ export function room(o) {
     owner: o, get name() { return o.yours ? 'Dein Zuhause' : o.owned ? `Bei ${o.owned}` : o.type === 'house' && o.farm ? 'Bauernhaus' : kind.name; }, high,
     /** Neue Einrichtung für das eigene Haus, siehe home.js. Danach Lauffläche und Grafik erneuern. */
     arrange(items) { p = fresh(items); who.clear(); },
+    /** Tauscht nur aus, was zu sehen ist; Plätze und Laufflächen müssen dieselben bleiben. */
+    show(items) { p = fresh(items); },
+    /** Was sich drinnen anschauen lässt: [{title, sub, at(), wide, high}]. */
+    get cards() { return p.cards; },
     /** Rechnet zwischen Raum und Welt um. */
     local, world: (x, y) => f.at([x, y, 0]).slice(0, 2),
     /** Innenmaß in der Welt: [x0, y0, x1, y1]. */
@@ -87,6 +93,7 @@ export function room(o) {
       ...(dark(hour) ? p.lights.map(([x, y, r = 2.6]) => ({ p: f.at([x, y, 0.8]), n: [0, 0, 1], r })) : []),
     ],
     live(g, { time, calm, hour }) {
+      for (const move of p.moves) move(g, { time, calm });
       for (const [x, y, wide = 0.2] of p.fires) for (let i = 0; i < 10; i++) {
         const t = calm ? i / 10 : (time * 1.4 + i / 10) % 1, s = (hash(i, 3, seed) - 0.5) * 2 * wide;
         g.ball(...f.at([x + s * (1 - t * 0.6), y, 0.14 + t * 0.34]), 0.08 * (1 - t) + 0.02, RAMP.glow, 0.62 - t * 0.45);
@@ -183,7 +190,7 @@ const INNER = { back: 'front', front: 'back', left: 'right', right: 'left' };
 
 /** Sammelt Möbel, belegte Flächen und Plätze eines Raums. B ist die Rückwand, y wächst zur Tür. */
 function plan(L, R, B, f, seed) {
-  const p = { L, R, B, f, seed, blocks: [], draws: [], spots: [], fires: [], lights: [], candles: [], pot: null, bare: new Set() };
+  const p = { L, R, B, f, seed, blocks: [], draws: [], spots: [], fires: [], lights: [], candles: [], moves: [], cards: [], pot: null, bare: new Set() };
   const wood = boards(RAMP.bark, 0.34, seed), block = (...r) => { p.blocks.push(r); };
   const put = (draw) => { p.draws.push(draw); };
   /** Schnittfläche in einem hohen Möbel, sichtbar nur, wenn es abgeschnitten ist. */

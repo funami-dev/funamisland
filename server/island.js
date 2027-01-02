@@ -8,6 +8,7 @@ import { cleanBeds, tend } from '../src/garden.js';
 import { cleanSoup, stew } from '../src/harvest.js';
 import { cleanCalls, host, invite } from '../src/calls.js';
 import { cleanSlips, collect, slip, SLIP } from '../src/post.js';
+import { accept, cleanMuseum } from '../src/museum.js';
 import { BOARD, timetable } from '../src/ferry.js';
 import { cleanAct, cleanHeld, cleanPet, cleanText, CLOSED, HEAR, hoursAt, MAX_PLAYERS, PING, PONG, round, SPEED, WORLD } from '../src/protocol.js';
 
@@ -23,6 +24,7 @@ export class Island extends DurableObject {
     this.island = ctx.storage.kv.get('island'); // {seed, epoch}
     this.homes = ctx.storage.kv.get('homes') ?? Array(HOMES).fill(null); // wer in den leeren Häusern wohnt, siehe home.js
     this.calls = cleanCalls(ctx.storage.kv.get('calls')); // welche Bewohner gerade wen besuchen, siehe calls.js
+    this.museum = cleanMuseum(ctx.storage.kv.get('museum')); // {Art: wer sie geschenkt hat}
     const survey = ctx.storage.kv.get('survey'); // {sum, bits, world, ferry}, entsteht kurz nach dem Anlegen
     this.survey = survey?.world === WORLD ? survey : undefined;
     // Lebenszeichen beantwortet Cloudflare, ohne die Insel aufzuwecken
@@ -122,6 +124,9 @@ export class Island extends DurableObject {
       const often = msg.heim && total < (p.knocked ?? 0) + 1, calls = (n < 0 && !msg.heim) || often ? null : msg.heim ? host(this.calls, msg, total) : invite(this.calls, { v: msg.v, n, way: msg.way }, total);
       if (calls && msg.heim) p.knocked = total;
       if (calls) { this.calls = calls; this.ctx.storage.kv.put('calls', calls); this.tell({ t: 'besuch', calls }); }
+    } else if (msg.t === 'museum') {
+      if (accept(this.museum, msg.k, p.look.name)) { this.ctx.storage.kv.put('museum', this.museum); this.tell({ t: 'museum', got: this.museum, id: p.id, k: msg.k }); }
+      else this.send(ws, { t: 'museum', got: this.museum }); // jemand war schneller
     } else if (msg.t === 'zettel' && p.own) {
       const h = Number.isInteger(msg.n) ? this.homes[msg.n] : null, text = cleanText(msg.text, SLIP);
       if (h && text && h.own !== p.own) {
@@ -155,7 +160,7 @@ export class Island extends DurableObject {
     const free = vacate(this.homes, new Set(this.players().map(([, q]) => q.own)), now);
     if (free.length) this.settled(free); else if (mine) this.ctx.storage.kv.put('homes', this.homes);
     ws.serializeAttachment({ ...p, id, key, own, look, x, y, act, reach: RESERVE });
-    this.send(ws, { t: 'da', id, x, y, others, homes: this.homes.flatMap((h, n) => (h ? [this.homeAt(n, own)] : [])), calls: this.calls });
+    this.send(ws, { t: 'da', id, x, y, others, homes: this.homes.flatMap((h, n) => (h ? [this.homeAt(n, own)] : [])), calls: this.calls, museum: this.museum });
     if (mine) this.deliver(ws, mine);
     this.tell({ t: 'neu', id, look, x, y, act }, ws);
   }

@@ -5,6 +5,7 @@ import { church, plaza, stall, table, well } from './objects/village.js';
 import { acre, fence, hay, herd, shed, windmill } from './objects/farm.js';
 import { boat, DECK, driftwood, ferryboat, gulls, lighthouse, pier } from './objects/harbor.js';
 import { bakery, shop, smithy, townhall } from './objects/trades.js';
+import { museum } from './objects/museum.js';
 import { cabin, greenhouse, ruin, watermill, WHEEL } from './objects/outskirts.js';
 import { FLEET, timetable } from './ferry.js';
 import { DIRS, facing } from './kit.js';
@@ -284,6 +285,16 @@ export function settle(r, land) {
     add(o); set++;
     take(ax + o.out[0] * 1.6, ay + o.out[1] * 1.6, 7, 7, false); // Haus und Schild sollen auffallen
     take(x + 2, y + 2, 7, 7, false);
+  }
+
+  // --- Museum: am Rand des ersten Dorfs, sonst beim zweiten. Zuletzt, damit sich die übrigen Nummern nicht verschieben ---
+  search: for (const { x: tx, y: ty } of towns) for (let i = 0; i < 9000; i++) {
+    const a = r.span(0, 6.28), q = 8 + i % 4500 / 4500 * (VILLAGE + 8), x = tx + cos(a) * q, y = ty + sin(a) * q, front = facing(x, y, tx, ty);
+    if (i < 4500 && (front === 'north' || front === 'west')) continue;
+    const o = museum({ x, y, front, seed: 7 }), ax = o.door[0] + o.out[0] * 1.2, ay = o.door[1] + o.out[1] * 1.2;
+    if (hypot(ax - tx, ay - ty) < PLAZA || taken.some((t) => t.solid && Math.abs(t.x - ax) < t.w / 2 + 1.2 && Math.abs(t.y - ay) < t.d / 2 + 1.2) || !fits(x, y, o.w, o.d, 1.2)) continue;
+    add(o); take(ax + o.out[0] * 1.8, ay + o.out[1] * 1.8, 7, 7, false); take(x + 2.5, y + 2.5, 8, 8, false);
+    break search;
   }
   return { buildings, things, taken, trees, bare, harbor, piers, gate, gates: gate2 ? [gate, gate2] : [gate], ferry, farms, posts };
 }

@@ -12,6 +12,7 @@ export const JOBS = {
   trader: ['Markthändler', 'Markthändlerin'], traveller: ['Fernhändler', 'Fernhändlerin'], watch: ['Nachtwächter', 'Nachtwächterin'],
   farmer: ['Bauer', 'Bäuerin'], fisher: ['Fischer', 'Fischerin'], inn: ['Wirt', 'Wirtin'], shop: ['Krämer', 'Krämerin'], bakery: ['Bäcker', 'Bäckerin'],
   smithy: ['Schmied', 'Schmiedin'], cabin: ['Holzfäller', 'Holzfällerin'], townhall: ['Bürgermeister', 'Bürgermeisterin'], church: ['Pfarrer', 'Pfarrerin'],
+  museum: ['Museumsleiter', 'Museumsleiterin'],
   watermill: ['Müller', 'Müllerin'], mill: ['Müller', 'Müllerin'], lighthouse: ['Leuchtturmwärter', 'Leuchtturmwärterin'],
 };
 /** Berufe der übrigen Dorfleute. Sie arbeiten daheim und sind dazwischen viel unterwegs. */
@@ -23,6 +24,7 @@ const HOUSES = {
   smithy: ['Schmiede', 'in der Schmiede', 'in die Schmiede'], townhall: ['Rathaus', 'im Rathaus', 'ins Rathaus'], church: ['Kirche', 'in der Kirche', 'in die Kirche'],
   watermill: ['Wassermühle', 'in der Wassermühle', 'zur Wassermühle'], mill: ['Windmühle', 'in der Windmühle', 'zur Windmühle'], lighthouse: ['Leuchtturm', 'im Leuchtturm', 'zum Leuchtturm'],
   hut: ['Fischerhütte', 'in der Fischerhütte', 'zur Fischerhütte'], cabin: ['Blockhaus', 'im Blockhaus', 'zum Blockhaus'], barn: ['Scheune', 'in der Scheune', 'in die Scheune'],
+  museum: ['Museum', 'im Museum', 'ins Museum'],
   home: ['Leeres Haus', 'im leeren Haus', 'zum leeren Haus'],
   greenhouse: ['Gewächshaus', 'im Gewächshaus', 'ins Gewächshaus'],
 };

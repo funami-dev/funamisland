@@ -145,6 +145,8 @@ const BEACH = {
   flask: ['bottle', 'Flaschenpost', 0.3, (b, f) => { round(b, f, [0, 0], 0.03, 0.26, (z) => (z < 0.17 ? 0.065 : 0.028), (a, z, out) => set(out, z > 0.07 && z < 0.15 ? RAMP.white : RAMP.leaf, z > 0.07 && z < 0.15 ? 0.5 : 0.34), { sides: 8, cap: [RAMP.leaf, 0.3] }); b.addBall(...f.at([0, 0, 0.27]), 0.026, RAMP.umber, 0.4); }],
   starlight: ['star', 'Sternsplitter', 0.28, (b, f) => { b.addBall(...f.at([0, 0, 0.15]), 0.05, RAMP.glow, 0.95); for (let i = 0; i < 5; i++) for (const t of [0.5, 0.8, 1.1]) b.addBall(...f.at([sin(i * 1.2566) * 0.1 * t, 0, 0.15 + cos(i * 1.2566) * 0.1 * t]), 0.036 - t * 0.02, RAMP.glow, 0.9 - t * 0.2); }],
 };
+/** Malt ein Fundstück ohne Schale, für die Sockel im Museum. */
+export const relic = (find) => Object.values(BEACH).find((o) => o[0] === find)[3];
 for (const [k, [find, name, h, draw]] of Object.entries(BEACH)) FURNITURE[k] = {
   name, find, small: true, w: 0.25, d: 0.25, h, ...(k === 'starlight' && { lights: [[0, 0, 2.2]] }),
   draw(b, f, c) { round(b, f, [0, 0], 0, 0.035, (z) => 0.1 + z, (a, z, out) => set(out, c, 0.36), { sides: 10, cap: [c, 0.46] }); draw(b, f); },

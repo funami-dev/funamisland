@@ -13,6 +13,8 @@ import { aim, fetching } from './play.js';
 import { hello, reply } from './greet.js';
 import { tracks } from './tracks.js';
 import { cleanFinds, cleanTide, FINDS, listing, message, room as spare, shore, turn as tideTurn, washed, WISHES } from './beach.js';
+import { accept, cleanMuseum, cleanShelf, exhibitName, EXHIBITS, museumOf, offers, thankful } from './museum.js';
+import { bite, cleanPail, FISH } from './fish.js';
 import { meteor, streak } from './stars.js';
 import { find as findObject } from './objects/finds.js';
 import { describe, under } from './inspect.js';
@@ -22,7 +24,7 @@ import { fingerprint, walkable } from './walk.js';
 import { player } from './objects/player.js';
 import { BOARD, timetable } from './ferry.js';
 import { DECK } from './objects/harbor.js';
-import { bite, cast, places } from './objects/rest.js';
+import { cast, places } from './objects/rest.js';
 import { guest } from './objects/guest.js';
 import { cleanLook, randomLook } from './look.js';
 import { builder } from './builder.js';
@@ -50,7 +52,7 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', POST = 'funamisland.post', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen', FOUND = 'funamisland.fund', TIDES = 'funamisland.strand';
+const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', POST = 'funamisland.post', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen', FOUND = 'funamisland.fund', TIDES = 'funamisland.strand', MUSEUM = 'funamisland.museum', PAIL = 'funamisland.eimer';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
@@ -163,6 +165,7 @@ function inhabit(house, name, yours, items, pet = null) {
 /** Richtet das eigene Haus ein, wenn es auf dieser Insel steht. Auf gemeinsamen Inseln kommen die Häuser vom Server, siehe lived(). */
 function settleIn() {
   decor.close();
+  display(shared ? {} : museumOf(shelf, state.seed));
   const list = vacant(), house = !shared && nest?.seed === state.seed ? list[nest.n % list.length] : null;
   for (const o of list) if (o !== house) inhabit(o, null, false, []);
   for (const o of list) { o.beds = o === house ? nest.beds : null; o.soup = o === house ? nest.soup : null; }
@@ -517,6 +520,49 @@ $('wish').onclick = () => {
   say(me, 'Ich wünsche mir … ach, das verrate ich nicht.', true); audio?.glint([me.x, me.y], true);
   hint('Dein Wunsch ist unterwegs. Schau morgen früh am Strand nach.'); canvas.focus();
 };
+
+// --- Museum, siehe museum.js. Fische für das Museum kommen in den Eimer, siehe fish.js ----
+
+let shelf = [], pail = {}, museum = {}, handing = 0; // alle Museen im Browser, Eimer, Bestand dieser Insel; bis wann eine Antwort vom Server aussteht
+try { shelf = cleanShelf(JSON.parse(recall(MUSEUM))); } catch { /* unlesbar: leere Museen */ }
+try { pail = cleanPail(JSON.parse(recall(PAIL))); } catch { /* unlesbar: leerer Eimer */ }
+const gallery = () => world.find((o) => o.type === 'museum');
+/** Stellt den Bestand aus. */
+function display(got) {
+  museum = got;
+  const house = gallery(), items = Object.entries(got).map(([k, by]) => ({ k, by }));
+  if (!house || JSON.stringify(house.items ?? []) === JSON.stringify(items)) return;
+  house.room.show(items); house.items = items; house.stale = true;
+  if (g.room === house.room) fit(house);
+}
+function museumNote(here, now) {
+  const k = here?.owner.type === 'museum' && !me.ride ? offers(museum, found, pail)[0] : undefined;
+  $('donate').hidden = !k; $('donate').disabled = now < handing;
+  if (k) { setText($('donate'), `${exhibitName(k)} schenken`); $('donate').dataset.k = k; }
+}
+$('donate').onclick = () => {
+  const { k } = $('donate').dataset;
+  if (!offers(museum, found, pail).includes(k)) return;
+  if (shared) { if (shared.net.donate(k)) handing = performance.now() + 2000; else hint('Gerade keine Verbindung.'); }
+  else { const got = { ...museum }; accept(got, k, state.look.name); museumOf(shelf, state.seed); shelf.at(-1).got = got; remember(MUSEUM, JSON.stringify(shelf)); donated(got, k, me); }
+  canvas.focus();
+};
+/** Jemand hat dem Museum etwas geschenkt. */
+function donated(got, k, who) {
+  display(got); handing = 0;
+  if (!who || !EXHIBITS.includes(k)) return;
+  if (who !== me) { hint(`${who.look.name || 'Jemand'} hat dem Museum etwas geschenkt: ${exhibitName(k)}`); return; }
+  if (pail[k]) { delete pail[k]; remember(PAIL, JSON.stringify(pail)); } else if (found[k]) { found[k]--; keepFound(); }
+  audio?.glint([me.x, me.y], true); hint(`${exhibitName(k)} steht jetzt im Museum, mit deinem Namen auf dem Schild.`.replace(/steht/, FISH[k] ? 'schwimmt' : 'steht'));
+  const host = folk.find((v) => v.who.house === gallery() && v.place.of === gallery() && !v.busy);
+  if (host) respond(host, [thankful(k)], performance.now() - 600);
+}
+/** Ein Fisch ist an Land. Was dem Museum fehlt, kommt mit, alles andere darf wieder schwimmen. */
+function landed(k) {
+  if (museum[k] || pail[k]) { hint(`${FISH[k].one}! Du lässt ${/^Eine /.test(FISH[k].one) ? 'sie' : 'ihn'} wieder schwimmen.`); return; }
+  pail[k] = 1; remember(PAIL, JSON.stringify(pail));
+  hint(`${FISH[k].one}! So etwas hat das Museum noch nicht, ab in den Eimer.`);
+}
 
 let sipping = 0, giving = 0, near = null, gifts = 0; // bis wann Teller und Strauß zu sehen sind; wen man gerade gegrüßt hat
 /** Ofen, vor dem man in einem bewohnten Haus steht. */
@@ -973,7 +1019,7 @@ function draw(now) {
   g.aim(state.x, state.y, midX, midY + rise * RISE);
   const here = map.roomAt(me.x, me.y), fresh = here !== g.room;
   if (fresh) { here?.clear(); if (here?.owner.type === 'home') fit(here.owner); g.enter(here); }
-  homeNote(here); petNote(now); gardenNote(here, now); kitchenNote(here, now); callNote(here, now); tourNote(here, now); postNote(here, now);
+  homeNote(here); petNote(now); gardenNote(here, now); kitchenNote(here, now); callNote(here, now); tourNote(here, now); postNote(here, now); museumNote(here, now);
   const { feast, now: party } = feastAt(env), town = townAt(land.towns, me.x, me.y)?.name;
   const where = ferryNote() ?? here?.name ?? (town && party ? `${town}: ${feast.title}` : town) ?? '';
   const news = `Heute ${feast.title}, ${Math.floor(feast.from)}${feast.from % 1 ? ':30' : ''} Uhr`;
@@ -1117,7 +1163,8 @@ function loop(now) {
     shared?.net.act(told && (told.ferry ? aboard() : told.act === 'fish' ? { x: told.x, y: told.y } : { s: told.no }), ...(me.ride?.shore ?? [me.x, me.y]));
     if (told?.act === 'fish') audio?.plop([told.x, told.y]);
   }
-  const tug = told?.act === 'fish' && !!bite(told, time).tug;
+  const catching = told?.act === 'fish' ? bite(told, time, state.hour) : null, tug = !!catching?.tug;
+  if (tugs && catching?.fish) landed(catching.kind);
   if (tug && !tugs) audio?.plop([told.x, told.y]);
   tugs = tug;
   moveCamera(dt);
@@ -1201,7 +1248,7 @@ function join(id) {
   shared = { epoch: 0, offset: 0, inside: false, ready: false, nest: null, sent: 0 }; // nest: eigenes Haus {n, items}, sent: noch nicht bestätigtes Umräumen
   shared.net = connect(id, owner(), {
     insel: welcome,
-    da(msg) { [...guests.keys()].forEach(depart); callers.calls = cleanCalls(msg.calls); neighbourhood(msg.homes); msg.others.forEach(arrive); shared.inside = true; shared.id = me.id = msg.id; for (const o of msg.others) animal(o); again(); told = me.ride; note(''); roster(); },
+    da(msg) { [...guests.keys()].forEach(depart); callers.calls = cleanCalls(msg.calls); neighbourhood(msg.homes); display(cleanMuseum(msg.museum)); msg.others.forEach(arrive); shared.inside = true; shared.id = me.id = msg.id; for (const o of msg.others) animal(o); again(); told = me.ride; note(''); roster(); },
     neu(msg) { const fresh = !guests.has(msg.id); arrive(msg); if (fresh) animal(msg); roster(); },
     hat({ id, h }) { const o = guests.get(id); if (o) o.h = cleanHeld(h); },
     tier(msg) { const o = msg.id === shared.id ? me : guests.get(msg.id); if (o) petEvent(o, msg); },
@@ -1229,6 +1276,7 @@ function join(id) {
     },
     besuch({ calls }) { callers.calls = cleanCalls(calls); },
     post({ slips, n, ok }) { if (slips) slipsCame(slips); else { const house = vacant()[n]; hint(ok ? `Dein Zettel liegt im Briefkasten von ${house?.owned ?? 'nebenan'}.` : 'In den Briefkasten passt gerade nichts mehr von dir.'); } },
+    museum({ got, id, k }) { donated(cleanMuseum(got), k, id === undefined ? null : id === shared.id ? me : guests.get(id)); },
     topf({ n, soup, a, id, v }) { const house = vacant()[n]; if (house) served(house, cleanSoup(soup), a, id === shared.id ? me : guests.get(id), folk.find((o) => o.id === v)); },
     weg({ id }) { depart(id); roster(); },
     halt({ x, y }) { me.put(x, y); shared.net.settled(x, y); },
