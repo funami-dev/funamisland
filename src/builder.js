@@ -4,8 +4,8 @@ import { tone, RAMP } from './palette.js';
 
 const TURNS = [[true, false], [true, true], [false, true], [false, false]]; // vier Ansichten: zugewandt?, gespiegelt?
 
-/** onChange bekommt jede Änderung sofort, onDone das fertige Aussehen. */
-export function builder(dialog, still, { onChange, onDone }) {
+/** onChange bekommt jede Änderung sofort, onDone das fertige Aussehen. owns(Teil, Nummer): gehört es einem? */
+export function builder(dialog, still, { onChange, onDone, owns = () => true }) {
   const $ = (name) => dialog.querySelector(`[data-${name}]`), canvas = $('preview'), rows = $('parts'), name = $('name');
   let look, before, art, turn = 0, beat = 0, timer = 0;
   name.maxLength = NAME_MAX;
@@ -33,7 +33,7 @@ export function builder(dialog, still, { onChange, onDone }) {
     const value = document.createElement('output'), step = (d, text, title) => {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', `${p.label}: ${title}`);
-      b.onclick = () => change({ [p.key]: (look[p.key] + d + p.names.length) % p.names.length });
+      b.onclick = () => { let i = look[p.key]; do i = (i + d + p.names.length) % p.names.length; while (!owns(p.key, i)); change({ [p.key]: i }); }; // was man nicht hat, wird übersprungen
       return b;
     };
     const box = document.createElement('div'); box.className = 'stepper';

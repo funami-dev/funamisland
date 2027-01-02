@@ -6,14 +6,14 @@ const CLOTH = [['Rot', 'tile', 0.34], ['Orange', 'timber', 0.5], ['Gelb', 'yello
 const HAIR = [['Schwarz', 'bark', 0.02], ['Braun', 'soil', 0.18], ['Rotbraun', 'timber', 0.28], ['Blond', 'straw', 0.4], ['Grau', 'stone', 0.4], ['Weiß', 'white', 0.4], ['Rosa', 'blossom', 0.3], ['Blau', 'glass', 0.3]];
 const SKIN = [['Hell', 'skin', 0.5], ['Warm', 'skin', 0.36], ['Gebräunt', 'umber', 0.5], ['Braun', 'umber', 0.32], ['Dunkel', 'umber', 0.16]];
 
-/** Was man einstellen kann: Auswahl mit Namen oder Farbfelder. */
+/** Was man einstellen kann: Auswahl mit Namen oder Farbfelder. Ab Nummer sold bekommt man es nur beim Händler (WARES in trader.js). */
 export const PARTS = [
   { key: 'skin', label: 'Haut', colors: SKIN },
   { key: 'hair', label: 'Frisur', names: ['Kurz', 'Lang', 'Dutt', 'Locken', 'Zopf', 'Glatze'] },
   { key: 'hairColor', label: 'Haarfarbe', colors: HAIR },
-  { key: 'hat', label: 'Kopf', names: ['Nichts', 'Strohhut', 'Mütze', 'Zylinder', 'Kopftuch', 'Blumenkranz'] },
+  { key: 'hat', label: 'Kopf', names: ['Nichts', 'Strohhut', 'Mütze', 'Zylinder', 'Kopftuch', 'Blumenkranz', 'Kapitänsmütze', 'Dreispitz', 'Muschelkranz'], sold: 6 },
   { key: 'hatColor', label: 'Hutfarbe', colors: CLOTH },
-  { key: 'top', label: 'Oberteil', names: ['Hemd', 'Ringelshirt', 'Weste', 'Latzhose', 'Umhang'] },
+  { key: 'top', label: 'Oberteil', names: ['Hemd', 'Ringelshirt', 'Weste', 'Latzhose', 'Umhang', 'Matrosenhemd'], sold: 5 },
   { key: 'topColor', label: 'Farbe oben', colors: CLOTH },
   { key: 'bottom', label: 'Unterteil', names: ['Hose', 'Kurze Hose', 'Rock'] },
   { key: 'bottomColor', label: 'Farbe unten', colors: CLOTH },
@@ -24,7 +24,7 @@ export const NAME_MAX = 16;
 export const LANTERN = 2; // Nummer der Laterne in item
 
 export function randomLook(name = '') {
-  return { name, ...Object.fromEntries(PARTS.map((p) => [p.key, Math.floor(Math.random() * sizeOf(p))])) };
+  return { name, ...Object.fromEntries(PARTS.map((p) => [p.key, Math.floor(Math.random() * (p.sold ?? sizeOf(p)))])) };
 }
 /** Macht aus beliebigen Daten ein gültiges Aussehen, null wenn nichts Brauchbares dabei ist. */
 export function cleanLook(data) {
@@ -51,6 +51,9 @@ const HATS = [
   [-4, ['..UUUUU..', '..UUUUU..', '..UUUUU..', '..uuuuu..', '.UUUUUUU.']],
   [0, ['..UUUUU..', '.UUUUUUU.', '.UUUUUUU.', 'UUu......', 'Uu.......', 'u........'], ['..UUUUU..', '.UUUUUUU.', '.UUUUUUU.', '.UUUUUUU.', '.uUUUUUu.', '..uuuuu..']],
   [0, ['..FgFgF..', '.gFgFgFg.']],
+  [-2, ['..WWWWW..', '.WWWWWWW.', '.UUUUYUU.', '....uuuu.'], ['..WWWWW..', '.WWWWWWW.', '.UUUUUUU.']],
+  [-2, ['...UUU...', 'Y.UUUUU.Y', 'YUUUUUUUY', '.YYYYYYY.']],
+  [-1, ['..F.W.F..', '.WFWFWFW.']],
 ];
 const TOPS = [
   [['..TTTTT..', '.TTTTTTT.', '.TTTTTTT.', '.sTTTTTs.', '..ttttt..']],
@@ -58,6 +61,7 @@ const TOPS = [
   [['..TWWWT..', '.WTTWTTW.', '.WTTWTTW.', '.sTTWTTs.', '..ttwtt..'], ['..TTTTT..', '.WTTTTTW.', '.WTTTTTW.', '.sTTTTTs.', '..ttttt..']],
   [['..TPTPT..', '.TTPPPTT.', '.TTPPPTT.', '.sPPPPPs.', '..PPPPP..'], ['..TPTPT..', '.TTPTPTT.', '.TTTPTTT.', '.sPPPPPs.', '..PPPPP..']],
   [['.TTTTTT..', 'TTTWWWWW.', 'TTTWWWWW.', 'TTtWWWWs.', 'TTtwwww..', 'TTt......', 'tt.......'], ['..TTTTT..', '.TTTTTTT.', '.TTTTTTT.', 'TTTTTTTTT', 'TTTTTTTTT', 'TTtTTTtTT', 'ttttttttt']],
+  [['..TTTTT..', '.WTWWWTW.', '.WWTWTWW.', '.sWWTWWs.', '..wwwww..'], ['..TTTTT..', '.WTTTTTW.', '.WTTTTTW.', '.sWWWWWs.', '..wwwww..']],
 ];
 // Je vier Schrittphasen
 const BOTTOMS = [

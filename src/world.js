@@ -8,6 +8,9 @@ import { populate } from './routine.js';
 import { festoon } from './objects/feast.js';
 import { pets } from './pets.js';
 import { ducks } from './objects/ducks.js';
+import { timetable } from './ferry.js';
+import { voyage } from './trader.js';
+import { tradeship } from './objects/trader.js';
 import { fireflies } from './objects/fireflies.js';
 import { lookouts } from './objects/rest.js';
 import { gardens } from './objects/garden.js';
@@ -112,6 +115,7 @@ export function generate(seed) {
   objects.push(...beds); plan.bare.push(...beds); // dort wächst kein Gras
   const beasts = fauna(dice(seed * 1031 + 5), land, objects, HALF);
   objects.push(...beasts); plan.bare.push(...beasts.flatMap((o) => (o.hills ?? []).map(([x, y, s]) => ({ x, y, w: s * 1.6, d: s * 1.6 }))));
+  objects.push(tradeship({ plan: voyage(plan.piers, land, plan.ferry && timetable(plan.ferry)), seed }));
   return { objects, land, fields: group(objects), gate: plan.gate.door, towns: land.towns, ferry: plan.ferry };
 }
 

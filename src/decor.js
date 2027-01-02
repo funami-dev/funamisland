@@ -3,12 +3,12 @@ import { RAMP } from './palette.js';
 import { COLORS, FURNITURE, KINDS } from './objects/furniture.js';
 import { carries, fits, lift, MOST, nearest, size, snap, SPACE } from './home.js';
 
-const source = (k) => FURNITURE[k].bloom ?? FURNITURE[k].find; // davon braucht man eins, um es hinzustellen
+const source = (k) => FURNITURE[k].bloom ?? FURNITURE[k].find ?? FURNITURE[k].ware; // davon braucht man eins, um es hinzustellen
 const CUT = 0.5; // an den vorderen Wänden sind Möbel in dieser Höhe abgeschnitten (room.js)
 
 /**
  * bar: Leiste aus index.html. apply(items): neue Einrichtung zeigen, save(items): merken, hint(text): Hinweis.
- * stock: Sträuße im Korb und Funde vom Strand, count(Art), take(Art) und give(Art). done() wird nach dem Schließen gerufen.
+ * stock: Sträuße im Korb Funde vom Strand und Tauschware, count(Art), take(Art) und give(Art). done() wird nach dem Schließen gerufen.
  */
 export function decorator(bar, { apply, save, hint, stock, done }) {
   const $ = (name) => bar.querySelector(`[data-${name}]`), list = $('list');
@@ -17,7 +17,7 @@ export function decorator(bar, { apply, save, hint, stock, done }) {
   const entries = KINDS.map((k) => [k, Object.assign(document.createElement('button'), { type: 'button', textContent: FURNITURE[k].name, onclick: () => add(k) })]);
   list.append(...entries.map(([, b]) => b));
   const open = (on) => {
-    for (const [k, b] of entries) { const from = source(k); if (from) { b.className = 'long'; b.hidden = !stock.count(from); b.textContent = `${FURNITURE[k].name.replace('Vase mit ', '').replace(/^(Herz|Schnecken|Jakobs|Meer|Treib|Flaschen|Stern|Sonnen)(?=\p{Ll}{4})/u, '$1\u00AD')} (${stock.count(from)})`; } }
+    for (const [k, b] of entries) { const from = source(k); if (from) { b.className = 'long'; b.hidden = !stock.count(from); b.textContent = `${FURNITURE[k].name.replace('Vase mit ', '').replace(/^(Herz|Schnecken|Jakobs|Meer|Treib|Flaschen|Stern|Sonnen|Hänge|Buddel|Korallen|Orient)(?=\p{Ll}{4})/u, '$1\u00AD')} (${stock.count(from)})`; } }
     list.hidden = !on; $('new').setAttribute('aria-expanded', on);
   };
   function show() {
@@ -28,7 +28,7 @@ export function decorator(bar, { apply, save, hint, stock, done }) {
   function change() { apply(items); save(items); show(); }
   function add(k) {
     if (items.length >= MOST) { hint(`Mehr als ${MOST} Möbel passen nicht hinein.`); return; }
-    const { small, wall } = FURNITURE[k], from = source(k), it = { k, x: 0, y: 0, r: 0, c: from ? COLORS.findIndex(([n]) => n === 'Weiß') : chosen?.c ?? 0 };
+    const { small, wall } = FURNITURE[k], from = source(k), it = { k, x: 0, y: 0, r: 0, c: from && !FURNITURE[k].ware ? COLORS.findIndex(([n]) => n === 'Weiß') : chosen?.c ?? 0 };
     const table = small && items.find((o) => FURNITURE[o.k].top), at = table ? nearest(items, it, table.x, table.y) : nearest(items, it, 0, wall ? SPACE.B : -1.7); // Vasen auf den Tisch, Regal und Ofen gleich an die Wand
     if (!at) { hint('Dafür ist kein Platz mehr.'); return; }
     if (from && !stock.take(from)) return;

@@ -91,6 +91,7 @@ export function describe(o, { world, land, bond, level }) {
         const aboard = people.filter((p) => p.ride?.k === o.index).length;
         return { title: 'Fähre', sub: o.dock === null ? `nach ${land.towns[o.next].name}` : `liegt in ${land.towns[o.dock].name}`, lines: aboard ? [`${aboard} ${aboard === 1 ? 'Reisender' : 'Reisende'} an Bord`] : [] };
       }
+      if (o.type === 'trader') return { title: 'Händlerboot', sub: `gehört ${o.name}`, lines: [o.state === 'da' ? 'tauscht Schätze gegen Strandfunde' : o.state === 'kommt' ? 'legt gleich an' : 'ist auf dem Weg aufs Meer'] };
       const crew = people.find((p) => p.place.vessel === o && !p.busy);
       return { title: o.mast ? 'Segelboot' : 'Fischerboot', sub: crew ? `${crew.who.first} ${crew.who.family} ist an Bord` : '', lines: [] };
     }

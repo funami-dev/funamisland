@@ -14,7 +14,7 @@ const lid = (b, f, w, d) => quad(b, f, [-w / 2, -d / 2, CUT - 0.005], [w, 0, 0],
 
 /**
  * w, d: Stellfläche; h: Höhe; flat: man kann darauf stehen und etwas darüberstellen; soft: man kann hindurchgehen.
- * top: so hoch liegt die Platte, darauf passt, was small ist; bloom: braucht einen Strauß dieser Art aus dem Garten, find: einen Fund vom Strand.
+ * top: so hoch liegt die Platte, darauf passt, was small ist; bloom: braucht einen Strauß dieser Art aus dem Garten, find: einen Fund vom Strand, ware: ein Stück vom Händler.
  * spot: Platz zum Sitzen oder Liegen; lights, candles, fires: [x, y, ...] wie in room.js.
  */
 export const FURNITURE = {
@@ -151,4 +151,75 @@ for (const [k, [find, name, h, draw]] of Object.entries(BEACH)) FURNITURE[k] = {
   name, find, small: true, w: 0.25, d: 0.25, h, ...(k === 'starlight' && { lights: [[0, 0, 2.2]] }),
   draw(b, f, c) { round(b, f, [0, 0], 0, 0.035, (z) => 0.1 + z, (a, z, out) => set(out, c, 0.36), { sides: 10, cap: [c, 0.46] }); draw(b, f); },
 };
+// Schätze vom Händlerboot, siehe trader.js
+const line = (b, f, p, q, r, ramp, amb, n = 12) => { for (let i = 0; i <= n; i++) b.addBall(...f.at(p.map((v, j) => v + (q[j] - v) * i / n)), r, ramp, amb); };
+const TREASURE = {
+  hammock: { name: 'Hängematte', w: 0.75, d: 1.625, h: 0.75, spot: { at: [0, -0.36], bed: true },
+    draw(b, f, c) {
+      const sag = (t) => 0.2 + 0.34 * (2 * t - 1) ** 2, STEPS = 8;
+      for (const y of [-0.78, 0.72]) { box(b, f, [-0.04, y, 0], [0.08, 0.08, 0.74], wood); box(b, f, [-0.3, y, 0], [0.6, 0.08, 0.06], wood); }
+      for (let i = 0; i < STEPS; i++) {
+        const t = i / STEPS, z = sag(t), z1 = sag(t + 1 / STEPS);
+        quad(b, f, [-0.31, -0.68 + t * 1.36, z], [0.62, 0, 0], [0, 1.36 / STEPS, z1 - z], [0, 0, 1], (u, v, out) => { const k = Math.floor(u * 5) % 2; set(out, k ? RAMP.white : c, k ? 0.3 : 0.2); }, [10, 3]);
+        for (const x of [-0.31, 0.31]) line(b, f, [x, -0.68 + t * 1.36, z], [x, -0.68 + (t + 1 / STEPS) * 1.36, z1], 0.025, RAMP.white, 0.4, 3);
+      }
+      for (const s of [-1, 1]) for (const x of [-0.31, 0, 0.31]) line(b, f, [x, s * 0.68, 0.54], [0, s * 0.74, 0.7], 0.018, RAMP.straw, 0.44, 6);
+    } },
+  clock: { name: 'Standuhr', wall: true, w: 0.5, d: 0.35, h: 1.3,
+    draw(b, f, c) {
+      lid(b, f, 0.42, 0.28);
+      box(b, f, [-0.22, -0.15, 0], [0.44, 0.3, 0.22], wood); box(b, f, [-0.17, -0.13, 0.22], [0.34, 0.26, 0.56], (U, V, out, side) => (side === 'front' && U > 1 && U < 4 && V > 1 && V < 10 ? set(out, V < 5 ? RAMP.yellow : RAMP.bark, V < 5 ? 0.46 : 0.08) : wood(U, V, out)));
+      box(b, f, [-0.22, -0.15, 0.78], [0.44, 0.3, 0.42], (U, V, out, side) => { if (side !== 'front') return wood(U, V, out); const r = Math.hypot(U - 3, V - 4); if (r > 3.2) return set(out, c, 0.34); set(out, (U === 3 && V >= 4) || (V === 4 && U > 3 && U < 5) ? RAMP.bark : RAMP.white, (U === 3 && V >= 4) || (V === 4 && U > 3 && U < 5) ? 0 : 0.6); }, [RAMP.bark, 0.42]);
+      for (const x of [-0.16, 0, 0.16]) b.addBall(...f.at([x, 0, x ? 1.22 : 1.27]), 0.045, RAMP.yellow, 0.46);
+    } },
+  globe: { name: 'Globus', w: 0.4, d: 0.4, h: 0.68,
+    draw(b, f, c) {
+      for (let i = 0; i < 3; i++) line(b, f, [cos(i * 2.094) * 0.16, sin(i * 2.094) * 0.16, 0.02], [0, 0, 0.22], 0.03, RAMP.bark, 0.34, 8);
+      for (let i = 0; i <= 14; i++) { const a = -1.4 + i * 0.2; b.addBall(...f.at([cos(a) * 0.2, 0, 0.44 + sin(a) * 0.2]), 0.018, RAMP.yellow, 0.44); }
+      b.addBall(...f.at([0, 0, 0.44]), 0.17, RAMP.glass, 0.44);
+      for (let i = 0; i < 26; i++) { const z = -0.8 + hash(i >> 2, 5) * 1.6, a = hash(i >> 2, 6) * 6.28 + (i % 4) * 0.28, r = Math.sqrt(1 - z * z); b.addBall(...f.at([cos(a) * r * 0.15, sin(a) * r * 0.15, 0.44 + z * 0.15]), 0.036, c, 0.46); }
+    } },
+  ship: { name: 'Buddelschiff', small: true, w: 0.375, d: 0.25, h: 0.24,
+    draw(b, f, c) {
+      for (const x of [-0.09, 0.07]) box(b, f, [x, -0.06, 0], [0.03, 0.12, 0.05], [RAMP.bark, 0.34]);
+      line(b, f, [-0.08, 0, 0.09], [0.06, 0, 0.09], 0.036, RAMP.paint, 0.5, 7); line(b, f, [-0.05, 0.02, 0.12], [0.04, 0.02, 0.12], 0.02, RAMP.bark, 0.3, 5);
+      for (const x of [-0.03, 0.025]) for (const z of [0.15, 0.18, 0.205]) b.addBall(...f.at([x, 0.02, z]), 0.022, z > 0.2 ? c : RAMP.white, 0.62);
+      line(b, f, [0.11, 0, 0.13], [0.15, 0, 0.13], 0.026, RAMP.glass, 0.56, 4); b.addBall(...f.at([0.17, 0, 0.13]), 0.026, RAMP.umber, 0.5);
+      for (let i = 0; i < 16; i++) b.addBall(...f.at([-0.03 + cos(i * 0.3927) * 0.14, -0.02, 0.13 + sin(i * 0.3927) * 0.095]), 0.011, RAMP.glass, 0.72);
+    } },
+  coral: { name: 'Korallenlampe', small: true, w: 0.25, d: 0.25, h: 0.42, lights: [[0, 0, 2.6]],
+    draw(b, f, c) {
+      round(b, f, [0, 0], 0, 0.05, () => 0.1, (a, z, out) => set(out, RAMP.stone, 0.36), { sides: 8, cap: [RAMP.stone, 0.46] });
+      b.addBall(...f.at([0, 0, 0.15]), 0.045, RAMP.glow, 0.7);
+      for (let i = 0; i < 6; i++) { const a = i * 1.047, x = cos(a), y = sin(a), up = 0.3 + (i % 2) * 0.08; line(b, f, [x * 0.05, y * 0.05, 0.05], [x * 0.1, y * 0.1, up - 0.1], 0.026, c, 0.24, 6); line(b, f, [x * 0.1, y * 0.1, up - 0.1], [x * 0.07, y * 0.12, up], 0.02, c, 0.36, 4); }
+    } },
+  carpet: { name: 'Orientteppich', w: 2, d: 1.25, h: 0.03, flat: true,
+    draw(b, f, c) {
+      const other = c === RAMP.paint ? RAMP.tile : RAMP.paint;
+      quad(b, f, [-1, -0.625, 0.03], [2, 0, 0], [0, 1.25, 0], [0, 0, 1], (u, v, out) => {
+        const X = Math.floor(u * 32), Y = Math.floor(v * 20), e = Math.min(X, Y, 31 - X, 19 - Y), m = Math.abs(X - 15.5) * 0.62 + Math.abs(Y - 9.5);
+        if (X === 0 || X === 31) return Y % 2 ? set(out, RAMP.white, 0.5) : false;
+        if (e === 1 || e === 4) return set(out, RAMP.yellow, 0.44);
+        if (e < 4) return set(out, (X + Y) % 4 < 2 ? other : RAMP.white, (X + Y) % 4 < 2 ? 0.3 : 0.46);
+        set(out, m < 1.6 ? RAMP.yellow : m < 3.4 ? other : m < 4.4 ? RAMP.white : c, m < 1.6 ? 0.5 : m < 3.4 ? 0.3 : m < 4.4 ? 0.48 : (X * 3 + Y * 5) % 11 === 0 ? 0.48 : 0.3);
+      }, [32, 20]);
+    } },
+  parrot: { name: 'Papagei', w: 0.4, d: 0.4, h: 1,
+    draw(b, f, c) {
+      round(b, f, [0, 0], 0, 0.05, () => 0.16, (a, z, out) => set(out, RAMP.bark, 0.3), { sides: 8, cap: [RAMP.bark, 0.42] });
+      box(b, f, [-0.025, -0.025, 0.05], [0.05, 0.05, 0.6], wood); line(b, f, [-0.18, 0, 0.66], [0.18, 0, 0.66], 0.025, RAMP.timber, 0.42);
+      line(b, f, [0.01, -0.04, 0.5], [0.01, -0.02, 0.68], 0.03, RAMP.paint, 0.42, 6); // Schwanz
+      for (const [z, r] of [[0.74, 0.07], [0.8, 0.075], [0.9, 0.062]]) b.addBall(...f.at([0, 0, z]), r, c, 0.44);
+      for (const s of [-1, 1]) { line(b, f, [s * 0.07, -0.01, 0.72], [s * 0.065, 0, 0.82], 0.032, RAMP.leaf, 0.46, 4); b.addBall(...f.at([s * 0.035, 0.05, 0.915]), 0.016, RAMP.white, 0.7); b.addBall(...f.at([s * 0.037, 0.062, 0.915]), 0.009, RAMP.bark, 0); }
+      b.addBall(...f.at([0, 0.07, 0.885]), 0.026, RAMP.yellow, 0.5);
+    } },
+  gong: { name: 'Gong', w: 0.75, d: 0.25, h: 0.85,
+    draw(b, f, c) {
+      for (const x of [-0.34, 0.27]) { box(b, f, [x, -0.03, 0], [0.07, 0.07, 0.8], [c, 0.34]); box(b, f, [x - 0.01, -0.12, 0], [0.09, 0.24, 0.05], [c, 0.26]); }
+      box(b, f, [-0.37, -0.03, 0.78], [0.74, 0.07, 0.07], [c, 0.36], [c, 0.46]);
+      for (let q = 0.04; q <= 0.22; q += 0.045) for (let i = 0; i < 26; i++) b.addBall(...f.at([cos(i * 0.2417) * q, 0, 0.46 + sin(i * 0.2417) * q]), 0.032, RAMP.yellow, q < 0.1 ? 0.6 : q > 0.2 ? 0.26 : 0.42);
+      for (const x of [-0.12, 0.12]) line(b, f, [x, 0, 0.64], [x, 0, 0.78], 0.014, RAMP.straw, 0.5, 5);
+    } },
+};
+for (const [k, o] of Object.entries(TREASURE)) FURNITURE[k] = { ...o, ware: k };
 export const KINDS = Object.keys(FURNITURE);

@@ -92,18 +92,19 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
 #info b{font:inherit;font-size:20px;color:#f7d65c}
 #info span:nth-child(2){color:#f6f3e2}
 #info i{font-style:normal;color:#a9d47c}
-#home,#shop,#adopt,#garden,#cook,#knock,#mail,#gift,#lift,#wish,#donate,#catch{padding:0 14px;color:#fff;background:#3f7f45}
-:is(#home,#shop,#adopt,#garden,#cook,#knock,#gift,#lift,#wish,#donate,#catch):hover{background:#4a9150}
+#home,#shop,#adopt,#garden,#cook,#knock,#mail,#gift,#lift,#wish,#donate,#catch,#deal{padding:0 14px;color:#fff;background:#3f7f45}
+:is(#home,#shop,#adopt,#garden,#cook,#knock,#gift,#lift,#wish,#donate,#catch,#deal):hover{background:#4a9150}
 :is(#shop,#cook):disabled{background:#241a30cc;color:#c9bdd2}
 #eat,#play{padding:0 14px}
-#counter,#patch,#letters,#bottle{position:fixed;z-index:2;left:50%;bottom:max(10px,env(safe-area-inset-bottom));translate:-50%;width:min(430px,calc(100% - 20px));padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
-:is(#counter,#patch,#letters,#bottle) p{margin:0;padding:2px 4px 6px;color:#f7d65c;font-size:19px}
-:is(#counter,#patch,#letters,#bottle) button{width:auto;height:54px;padding:0 4px;font:inherit;line-height:1.05;white-space:pre-line}
+#counter,#patch,#letters,#bottle,#trade{position:fixed;z-index:2;left:50%;bottom:max(10px,env(safe-area-inset-bottom));translate:-50%;width:min(430px,calc(100% - 20px));padding:6px;background:#241a30;box-shadow:0 0 0 2px #402a38}
+:is(#counter,#patch,#letters,#bottle,#trade) p{margin:0;padding:2px 4px 6px;color:#f7d65c;font-size:19px}
+:is(#counter,#patch,#letters,#bottle,#trade) button{width:auto;height:54px;padding:0 4px;font:inherit;line-height:1.05;white-space:pre-line}
 #counter .tools{grid-template-columns:3fr 3fr 2fr}
 #decor [data-list]{max-height:calc(100vh - 120px);overflow:auto}
 #decor [data-list] .long{font-size:17px;line-height:1}
 #patch .tools{grid-template-columns:repeat(3,1fr)}
 #patch button,#letters button,#bottle button{height:44px}
+#trade .tools{grid-template-columns:1fr 1fr}#trade button{height:62px;font-size:17px;line-height:1}#trade button.short{color:#c9bdd2;background:#402a38}#trade [data-leave-trade]{grid-column:1/-1;height:38px}#trade p+p{padding-top:0;font-size:17px;color:#f6f3e2}
 #letters .tools{grid-template-columns:repeat(3,1fr)}
 :is(#letters,#bottle) [data-text]{margin-bottom:6px;padding:10px 12px 12px;min-height:66px;background:#f6f3e2;color:#241a30;font-size:20px;line-height:1.15;overflow-wrap:anywhere}
 #patch.rare button{height:38px}
@@ -179,6 +180,7 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
   <button id="lift" class="small" hidden></button>
   <button id="donate" class="small" hidden></button>
   <button id="catch" class="small" hidden></button>
+  <button id="deal" class="small" hidden>Tauschen</button>
   <button id="wish" class="small" hidden>Wünsch dir was</button>
   <button id="garden" class="small" hidden></button>
   <button id="play" class="small" title="Taste T" hidden></button>
@@ -205,6 +207,11 @@ dialog button{width:auto;height:44px;padding:0 10px;font:inherit}
   <p data-from></p>
   <p data-text role="status"></p>
   <div class="tools"><button type="button" data-next>Nächster</button><button type="button" data-toss>Wegwerfen</button><button type="button" data-leave-post class="quiet" title="Esc">Fertig</button></div>
+</div>
+<div id="trade" role="group" aria-label="Händlerboot" hidden>
+  <p data-line role="status"></p>
+  <p data-purse></p>
+  <div class="tools"><button type="button" data-offer="0"></button><button type="button" data-offer="1"></button><button type="button" data-offer="2"></button><button type="button" data-offer="3"></button><button type="button" data-leave-trade class="quiet" title="Esc">Fertig</button></div>
 </div>
 <div id="bottle" role="group" aria-label="Flaschenpost" hidden>
   <p data-from></p>

@@ -17,6 +17,7 @@ import { accept, cleanMuseum, cleanPail, cleanShelf, exhibitName, EXHIBITS, muse
 import { bite, FISH } from './fish.js';
 import { BUGS, haunts, it, one, shift } from './bugs.js';
 import { haunt } from './objects/insects.js';
+import { cleanTrade, costs, hello as cry, hurdle as snag, offers as bargains, swap, WARES, wears } from './trader.js';
 import { meteor, streak } from './stars.js';
 import { find as findObject } from './objects/finds.js';
 import { describe, under } from './inspect.js';
@@ -54,11 +55,11 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', POST = 'funamisland.post', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen', FOUND = 'funamisland.fund', TIDES = 'funamisland.strand', MUSEUM = 'funamisland.museum', PAIL = 'funamisland.eimer';
+const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', POST = 'funamisland.post', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen', FOUND = 'funamisland.fund', TIDES = 'funamisland.strand', MUSEUM = 'funamisland.museum', PAIL = 'funamisland.eimer', TRADE = 'funamisland.handel';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
-const state = { turn: 0, hour: 15.5, wind: calm.matches ? 0 : 0.6, zoom: 0, x: 0, y: 0, seed: 0, day: 0, follow: true, look: null, me: null, running: !calm.matches, weather: 'auto', season: 'auto', sail: 0 }; // sail: Uhr der Fähren beim Alleinspielen, läuft auch bei angehaltener Tageszeit
+const state = { turn: 0, hour: 15.5, wind: calm.matches ? 0 : 0.6, zoom: 0, x: 0, y: 0, seed: 0, day: 0, follow: true, look: null, me: null, running: !calm.matches, weather: 'auto', season: 'auto', sail: 15.5 }; // sail: beginnt wie hour, damit das Händlerboot den Fähren ausweicht; Uhr der Fähren beim Alleinspielen, läuft auch bei angehaltener Tageszeit
 const HOURS = 24 / (8 * 60); // Stunden pro Sekunde, ein Tag dauert acht Minuten
 const sky = createSky(), year = seasonOf('sommer'); // Himmel und Natur, wie sie gerade zu sehen sind
 let kind = 'klar', shone = {}, force = 0; // aktuelle Wetterlage, zuletzt gesetztes Licht, tatsächliche Windstärke
@@ -70,7 +71,7 @@ let ferries = [], line = null, boarding = null; // Fähren, ihre Strecke samt Fa
 let patches = [], grown = 0; // Gärten bei den Häusern, wann ihr Bild wieder nachgesehen wird
 let me, map, spots = [], drift = [0, 0, 0], rise = 0; // eigene Figur, Lauffläche, Rückstand der Kamera hinter der Figur, Höhe der Bildmitte
 const drawMap = minimap($('map'), (x, y) => { roam(); moveTo(x, y); });
-const studio = builder($('studio'), () => calm.matches, { onChange: (look) => me.dress(look), onDone: (look) => { me.dress(look); state.look = look; remember(LOOK, JSON.stringify(look)); const house = ownHouse(); if (house) house.owned = look.name || 'dir'; canvas.focus(); if (shared) shared.inside ? shared.net.look(look) : enter(); roster(); } });
+const studio = builder($('studio'), () => calm.matches, { onChange: (look) => me.dress(look), onDone: (look) => { me.dress(look); state.look = look; remember(LOOK, JSON.stringify(look)); const house = ownHouse(); if (house) house.owned = look.name || 'dir'; canvas.focus(); if (shared) shared.inside ? shared.net.look(look) : enter(); roster(); }, owns: (part, i) => wears(trade, part, i) });
 
 function resize() {
   const dpr = devicePixelRatio || 1, dw = Math.round(innerWidth * dpr), dh = Math.round(innerHeight * dpr);
@@ -81,7 +82,7 @@ function resize() {
   $('out').disabled = scale === least; $('in').disabled = scale === fit + 4;
   state.zoom = scale - fit;
   const w = Math.ceil(dw / scale), h = Math.ceil(dh / scale);
-  midX = Math.floor(w / 2); midY = decor.on ? Math.floor(h * 0.42) : Math.floor(h / 2) + 14; // unten liegt die Leiste
+  midX = Math.floor(w / 2); midY = decor.on ? Math.floor(h * 0.42) : document.body.classList.contains('trading') ? Math.floor(h * 0.27) : Math.floor(h / 2) + 14; // unten liegt die Leiste
   canvas.width = w; canvas.height = h;
   canvas.style.width = `${w * scale / dpr}px`; canvas.style.height = `${h * scale / dpr}px`;
   g.resize(w, h);
@@ -106,7 +107,7 @@ function build(seed, keep = true) {
   spots = places(made.objects);
   world = [...made.objects, me]; sands = null; heading = null; star = null; swarm = null; quarry = swing = null;
   folk = made.objects.filter((o) => o.kind === 'villager'); beasts = made.objects.filter((o) => o.kind === 'pet'); patches = made.objects.filter((o) => o.kind === 'garden'); callers = made.objects.find((o) => o.kind === 'clockwork'); grown = 0; stroke = visit = null; toys.clear();
-  ferries = world.filter((o) => o.type === 'ferry'); boarding = fitted = null;
+  ferries = world.filter((o) => o.type === 'ferry'); boarding = fitted = null; merchant = world.find((o) => o.type === 'trader'); bound = false; horizon = performance.now() + 9000; harbored = null;
   line = made.ferry && { ...made.ferry, ...timetable(made.ferry) };
   sailOn();
   scene = new Scene(made.fields);
@@ -129,13 +130,16 @@ const keepBasket = () => remember(BASKET, JSON.stringify(basket));
 let found = cleanFinds(null), tide = cleanTide(null); // Funde vom Strand und was heute daliegt, siehe beach.js
 try { found = cleanFinds(JSON.parse(recall(FOUND))); tide = cleanTide(JSON.parse(recall(TIDES))); } catch { /* unlesbar: von vorn */ }
 const keepFound = () => remember(FOUND, JSON.stringify(found)), keepTide = () => remember(TIDES, JSON.stringify(tide));
+let trade = cleanTrade(null); // was man beim Händler getauscht hat, siehe trader.js
+try { trade = cleanTrade(JSON.parse(recall(TRADE))); } catch { /* unlesbar: noch nichts */ }
+const keepTrade = () => remember(TRADE, JSON.stringify(trade));
 const decor = decorator($('decor'), {
   apply: (items) => { furnish(ownHouse(), items); lodge(); }, hint: (text) => hint(text),
   save: (items) => { lair().items = items.map((o) => ({ ...o })); if (shared) report(400); else remember(HOME, JSON.stringify(nest)); },
   stock: {
-    count: (k) => basket[k] ?? found[k],
-    take: (k) => { if (k in found) { if (!found[k]) return false; found[k]--; keepFound(); return true; } const ok = take(basket, [k]); keepBasket(); return ok; },
-    give: (k) => { if (k in found) { if (spare(found, k)) found[k]++; keepFound(); } else { put(basket, k); keepBasket(); } },
+    count: (k) => basket[k] ?? found[k] ?? trade.own[k],
+    take: (k) => { if (k in trade.own) { if (!trade.own[k]) return false; trade.own[k]--; keepTrade(); return true; } if (k in found) { if (!found[k]) return false; found[k]--; keepFound(); return true; } const ok = take(basket, [k]); keepBasket(); return ok; },
+    give: (k) => { if (k in trade.own) { trade.own[k]++; keepTrade(); } else if (k in found) { if (spare(found, k)) found[k]++; keepFound(); } else { put(basket, k); keepBasket(); } },
   },
   done: () => { if (shared?.late) report(0); document.body.classList.remove('decor'); state.zoom = wide; resize(); follow(); canvas.focus(); },
 });
@@ -319,7 +323,7 @@ function moveCamera(dt) {
 // --- Fähre ---------------------------------------------------------------------
 
 const ferryClock = () => (shared ? state.day * 24 + state.hour : state.sail);
-function sailOn() { for (const f of ferries) f.sail(ferryClock(), time, sky.storm ?? 0); }
+function sailOn() { for (const f of ferries) f.sail(ferryClock(), time, sky.storm ?? 0); merchant?.sail(now24(), time, sky.storm ?? 0); }
 /** Der Steg, auf dem die eigene Figur steht, sonst -1. */
 const pierHere = () => (!line || me.ride || map.height(me.x, me.y) !== DECK ? -1 : line.docks.findIndex(([x, y]) => Math.hypot(x - me.x, y - me.y) < 11));
 /** Die Fähre, in die man von hier aus steigen kann. */
@@ -463,6 +467,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') leavePatch(); });
 
 // --- Strandgut und Sternschnuppen, siehe beach.js und stars.js ----
 
+let merchant = null, bound = false, harbored = null, horizon = 0; // Händlerboot; geht man gerade hin; letzter Stand und ab wann davon erzählt wird
 let sands = null, strand = 0, heading = null, star = null; // Stellen am Strand; wann wieder nach der Flut gesehen wird; Fund, zu dem man gerade geht; letzte Sternschnuppe {id, until, wished}
 const bottle = $('bottle');
 /** Legt den Strand neu aus. */
@@ -611,6 +616,52 @@ $('catch').onclick = () => {
   if (list[0]) { quarry = null; swoop(list[0], performance.now()); }
   canvas.focus();
 };
+
+// --- Händlerboot, siehe trader.js ----
+
+const stand = $('trade'), lots = [...stand.querySelectorAll('[data-offer]')];
+/** Nah genug am Händler, um zu tauschen? */
+const atTrader = (here) => merchant?.state === 'da' && !here && !me.ride && !decor.on && Math.hypot(merchant.plan.spot[0] - me.x, merchant.plan.spot[1] - me.y) < 2.8;
+const lotsHere = () => bargains(state.seed, tide.n, trade);
+function leaveTrade() { if (stand.hidden) return; stand.hidden = true; document.body.classList.remove('buying', 'trading'); resize(); if (stand.contains(document.activeElement)) canvas.focus(); }
+function showLots() {
+  const list = lotsHere(), asked = list.flatMap((o) => Object.keys(o.price)), have = listing(Object.fromEntries(Object.entries(found).filter(([k]) => asked.includes(k)))); // nur, was gerade gefragt ist
+  setText(stand.querySelector('[data-purse]'), have ? `Du hast ${have}.` : 'Passendes findest du am Strand, jeden Morgen neu.');
+  list.forEach((o, i) => { const gone = trade.got.includes(o.k); setText(lots[i], gone ? `${WARES[o.k].name}\ngehört jetzt dir` : `${WARES[o.k].name}\n${costs(o.price).join('\n')}`); lots[i].classList.toggle('short', !!snag(o, found, trade)); });
+}
+function openTrade() {
+  const visit = `${tide.isle}:${tide.n}`;
+  if (trade.when !== visit) { trade.when = visit; trade.got = []; keepTrade(); }
+  bound = false; me.walkTo([me.x, me.y]); me.face(merchant.x, merchant.y); showBox(null); held.clear();
+  setText(stand.querySelector('[data-line]'), `${merchant.name}: ${cry(state.seed, tide.n)}`);
+  showLots(); stand.hidden = false; document.body.classList.add('buying', 'trading'); resize(); follow(); lots[0].focus({ preventScroll: true });
+}
+function tradeNote(here, now) {
+  const near = atTrader(here);
+  $('deal').hidden = !near;
+  if (!stand.hidden && (!near || me.moving)) { if (!near && merchant.state === 'geht') hint('Das Händlerboot legt ab. Übermorgen kommt es wieder.'); leaveTrade(); }
+  if (bound && near && !me.moving) openTrade();
+  if (bound && !me.target && !me.moving) bound = false;
+  if (now < horizon || !merchant || (shared && !shared.inside)) return;
+  const was = harbored; harbored = merchant.state ?? 'weg';
+  if (harbored === was || harbored === 'geht' || harbored === 'weg' || (was === 'kommt' && harbored === 'da')) return;
+  const { x, y } = world.filter((o) => o.kind === 'pier').at(-1), town = land.towns.reduce((a, t) => (Math.hypot(t.x - x, t.y - y) < Math.hypot(a.x - x, a.y - y) ? t : a)).name;
+  hint(harbored === 'kommt' ? `Das Händlerboot kommt! Es legt am Steg von ${town} an.` : `Heute liegt das Händlerboot am Steg von ${town}.`);
+}
+for (const b of lots) b.onclick = () => {
+  const o = lotsHere()[b.dataset.offer], why = snag(o, found, trade), say = stand.querySelector('[data-line]');
+  if (why) { setText(say, `${merchant.name}: ${why}`); return; }
+  swap(o, found, trade); keepFound(); keepTrade(); audio?.glint([me.x, me.y], true); showLots();
+  const { wear, name } = WARES[o.k];
+  if (wear) { // gleich anziehen
+    const look = cleanLook({ ...state.look, [wear[0]]: wear[1] });
+    me.dress(look); state.look = look; remember(LOOK, JSON.stringify(look)); if (shared?.inside) shared.net.look(look);
+  }
+  setText(say, `${merchant.name}: ${wear ? `${name}, steht dir gut! Wechseln kannst du bei deiner Figur.` : ownHouse() ? `${name}, gute Wahl! Liegt zu Hause beim Einrichten bereit.` : `${name}, gute Wahl! Zum Hinstellen brauchst du nur noch ein Haus.`}`);
+};
+$('deal').onclick = openTrade;
+stand.querySelector('[data-leave-trade]').onclick = leaveTrade;
+addEventListener('keydown', (e) => { if (e.key === 'Escape') leaveTrade(); });
 
 let sipping = 0, giving = 0, near = null, gifts = 0; // bis wann Teller und Strauß zu sehen sind; wen man gerade gegrüßt hat
 /** Ofen, vor dem man in einem bewohnten Haus steht. */
@@ -1087,7 +1138,7 @@ function draw(now) {
   here?.sweep(); playNote(now); shopNote(here, now); for (const toy of toys.values()) toy.draw(g, now); // erst jetzt steht fest, wer im Raum ist
   snow.step(dt, [me, ...others, ...folk, ...beasts], { snow: year.snow, rain: sky.rain, land, map, eye: [state.x, state.y] });
   if (year.snow > 0) { snow.beasts(g, year.snow, world, land, env); snow.draw(g, year.snow); }
-  decor.draw(g); beachNote(here, now); bugNote(here, now, env);
+  decor.draw(g); beachNote(here, now); bugNote(here, now, env); tradeNote(here, now);
   g.render(env);
   if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year, goal: inviter()?.who.house }, me, others);
   friendsNear(now); inform(now);
@@ -1197,7 +1248,7 @@ function loop(now) {
   if ((x || y) && me.ride && !ashore()) held.clear();
   else if (x || y) { // Richtung im Bild, schräg entlang der Kachelkanten
     const d = g.ground(x, y / 2), len = Math.hypot(...d);
-    me.go([d[0] / len, d[1] / len]); boarding = visit = quarry = null; follow();
+    me.go([d[0] / len, d[1] / len]); boarding = visit = quarry = null; bound = false; follow();
   } else me.go(null);
   me.step(dt);
   if (boarding) { // auf dem Weg zur Fähre: einsteigen, sobald sie erreicht ist
@@ -1522,9 +1573,10 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   }
   if (person?.kind === 'villager' || person?.kind === 'pet') { approachTo(person); return; }
   if (me.ride && !ashore()) return;
-  heading = quarry = null;
+  heading = quarry = null; bound = false;
   if (person?.kind === 'bug') { boarding = null; quarry = { o: person, k: person.k, next: 0 }; follow(); return; }
   if (person?.kind === 'find') { boarding = null; me.walkTo(map.nearest(person.x, person.y)); heading = person; follow(); return; }
+  if (merchant?.state === 'da' && [0.3, 0.8, 1.4].some((up) => merchant.covers(...[0, 1].map((i) => p[i] + g.F[i] / g.F[2] * (up - SEA))))) { boarding = null; bound = true; me.walkTo(map.nearest(...merchant.plan.spot)); follow(); return; }
   const ferry = ferries.find((f) => f.dock !== null && [0.2, 0.6, 1].some((up) => f.covers(...[0, 1].map((i) => p[i] + g.F[i] / g.F[2] * (up - SEA)))));
   boarding = ferry ?? null;
   if (ferry) { me.walkTo(map.nearest(...line.docks[ferry.dock])); follow(); return; }

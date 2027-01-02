@@ -44,7 +44,7 @@ export function pier({ x, y, out, length = 9.5, seed = 1 }) {
 }
 
 /** Rumpf aus einem Umriss: außen und innen Planken, Boden, Sitzbänke. */
-function hull(b, f, long, wide, high, ramp, benches = [[-0.28 * long, wide * 0.44], [0.1 * long, wide * 0.44]], lift = high * 0.45) {
+export function hull(b, f, long, wide, high, ramp, benches = [[-0.28 * long, wide * 0.44], [0.1 * long, wide * 0.44]], lift = high * 0.45) {
   const half = [[-0.5, 0.72], [-0.25, 1], [0.05, 1], [0.28, 0.74], [0.42, 0.38], [0.5, 0]].map(([t, w]) => [w * wide / 2, t * long]);
   const line = [...half, ...half.slice(0, -1).reverse().map(([a, t]) => [-a, t])];
   line.forEach((p, i) => {

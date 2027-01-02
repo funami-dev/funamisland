@@ -357,6 +357,15 @@ Elf Arten stehen in `src/bugs.js` (`BUGS`): wo sie vorkommen (Wiese, Baumstamm, 
 - Gefangen wird mit dem Kescher: Insekt antippen oder den Knopf unten links drücken. Was fliegt, entwischt manchmal. Jeder fängt für sich, den Kescher sehen alle (`HELD`).
 - Was dem Museum fehlt, kommt ins Glas (`funamisland.eimer`, zusammen mit den Fischen), alles andere wird wieder freigelassen. Im Museum gibt es dafür zwei Schaukästen.
 
+## Händlerboot
+
+An jedem zweiten Inseltag (`EVERY`) legt am Steg des zweiten Dorfs ein Segelboot an, morgens gegen acht bis abends. `src/trader.js` enthält Ware, Fahrplan und Tausch, `src/objects/trader.js` das Bild.
+
+- `voyage()` sucht einen Liegeplatz neben dem Steg, einen Kurs durch tiefes Wasser und Uhrzeiten, zu denen keine Fähre im Weg ist. Hat eine Insel keine Fähre, liegt es vor dem Steg des ersten Dorfs.
+- `offers()` stellt je Besuch vier Angebote zusammen: Möbel und ein Kleidungsstück, das man noch nicht hat. Bezahlt wird mit Strandfunden. Alle sehen dasselbe Angebot, tauschen kann jeder für sich, jedes Stück einmal je Besuch.
+- Neue Ware: Eintrag in `WARES`, dazu ein Möbel in `TREASURE` (`objects/furniture.js`) oder ein Kleidungsstück hinter der Nummer `sold` in `PARTS` (`look.js`). `test/handel.test.js` prüft, dass beides zusammenpasst.
+- Getauschtes merkt sich der Browser (`funamisland.handel`). Möbel erscheinen beim Einrichten, Kleidung zieht man sofort an.
+
 ## Bäckerei
 
 In jeder Bäckerei kann man einkaufen, solange dort jemand verkauft. `src/bakery.js` enthält Waren (`GOODS`), Geldbeutel und die Sätze des
