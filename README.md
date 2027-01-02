@@ -375,6 +375,17 @@ Wer am Stamm steht, kann den Baum schütteln. `src/shake.js` enthält Sorten, Ta
 - Obst kann man essen, nach einem Gruß verschenken oder auf dem Händlerboot gegen Strandfunde tauschen (`DEAL`, `swap`).
 - Das Wackeln macht die Grafikkarte: `jolt` nennt Ort, Kennzahl und Ausschlag eines Baums. Es wackelt immer nur der zuletzt geschüttelte.
 
+## Gut und Maschinen
+
+Auf jeder Insel liegt ein Gut (40 x 30 Kacheln) mit Maschinenhalle, Silo und drei Feldern. Es gehört allen. Plan und nächste Schritte stehen in `docs/landwirtschaft.md`.
+
+- **Kreislauf**: Stoppeln pflügen, säen (Weizen, Raps, Mais, Kartoffeln), nach einem Spieltag mähen, am Silo abladen. Im Winter ruht das Wachstum, nichts verdirbt. Alle Regeln ohne Bild und Netz stehen in `src/estate.js`.
+- **Fahren**: Einsteigen mit `F` oder dem Knopf, lenken mit Pfeiltasten oder durch Antippen. Arbeit geschieht beim Überfahren. „Bahn fahren“ (`B`) zieht eine Bahn und stellt sich vor die nächste. Jede Maschine hat einen zweiten Sitz zum Mitfahren.
+- **Festgefahren**: Kommt eine Maschine gut eine Sekunde lang nicht weiter, setzt sie auf ihrer eigenen Spur zurück (`withdraw` in `src/drive.js`). „Zur Halle“ stellt sie heim.
+- **Halme**: Jede Zelle hat feste Plätze im Puffer der Grafikkarte (`src/objects/crops.js`). Ändert sich eine Zelle, wird nur ihr Stück neu geschrieben.
+- **Zusammen**: Der Server prüft Sitz, Tempo, Abstand und Gerät (`haul`, `farmyard` in `server/island.js`) und sichert den Stand gebündelt. Allein liegt er im Browser unter `funamisland.gut`.
+- **Code**: `src/cab.js` verbindet Maschinen mit Spielfigur, Knöpfen und Netz, `src/objects/estate.js` und `src/objects/machines.js` zeichnen. Tests: `test/gut.test.js`, `test/server.test.js`.
+
 ## Bäckerei
 
 In jeder Bäckerei kann man einkaufen, solange dort jemand verkauft. `src/bakery.js` enthält Waren (`GOODS`), Geldbeutel und die Sätze des

@@ -1,6 +1,6 @@
 # Landwirtschaft: Plan
 
-Stand: Entwurf, noch nichts davon gebaut.
+Stand: Schritt 1 (Erprobung) und Schritt 2 (Kern) sind gebaut. Schritt 3 (Pflege und Ernte) und Schritt 4 sind offen.
 
 ## Ziel
 
@@ -8,7 +8,7 @@ Ein großes Gut, auf dem man selbst mit Traktor und Mähdrescher arbeitet: pflü
 
 ## Das Gut
 
-- Eins je Insel, 40 x 28 Kacheln. Gemessen auf 25 Inseln: Überall gibt es freie, ebene Flächen dieser Größe (77 bis 1378 mögliche Stellen im Zwei-Kachel-Raster).
+- Eins je Insel, 40 x 30 Kacheln. Geprüft auf 105 Inseln: Überall findet sich ein Platz, kein Haus und kein Garten muss dafür weichen.
 - Oben der Hofplatz: offene Maschinenhalle, Silo mit Füllanzeige, Wassertank, Misthaufen, Feldweg zum Wegenetz.
 - Darunter drei Felder zu je 12 x 18 Kacheln, rundum ein Streifen zum Wenden. Ein Feld ist damit gut siebenmal so groß wie ein heutiger Acker. Die kleinen Höfe bleiben, wie sie sind.
 - Das Gut wird nach allem anderen platziert. Häuser behalten so ihre Nummern, und Spieler auf bestehenden gemeinsamen Inseln ihr Zuhause. Nur Bäume und Wiese an der Stelle weichen. Weltfassung 12 wird 13, der Server vermisst alte Inseln neu.

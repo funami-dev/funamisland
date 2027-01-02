@@ -16,10 +16,10 @@ for (const seed of seeds(3)) test(`Insel ${seed}: jeder hat Namen und Beruf, all
     for (const o of objects) if (o.type === 'ferry') o.sail(24 + hour, step / 4, 0);
     for (const o of [...of(objects, 'clockwork'), ...people]) o.update({ time: step / 4, hour, day: 1, sky: { rain: 0, storm: 0 }, wind: 0.5 });
     if (step % 80 === 0) for (const o of [...people, ...of(objects, 'house')]) {
-      const text = Object.values(describe(o, { world: objects, land, bond })).flat();
+      const text = Object.values(describe(o, { manor: { describe: (q) => ({ title: q.kind, lines: [] }) }, world: objects, land, bond })).flat();
       assert.ok(text[0] && text.every((t) => typeof t === 'string' && !/undefined|null/.test(t)), text.join(' | '));
     }
-    if (hour === 12) for (const p of people) assert.ok(describe(p, { world: objects, land, bond }).lines[0], 'Tätigkeit fehlt');
+    if (hour === 12) for (const p of people) assert.ok(describe(p, { manor: { describe: (q) => ({ title: q.kind, lines: [] }) }, world: objects, land, bond }).lines[0], 'Tätigkeit fehlt');
   }
   const looked = {};
   for (let turn = 0; turn < 4; turn++) {
@@ -30,7 +30,7 @@ for (const seed of seeds(3)) test(`Insel ${seed}: jeder hat Namen und Beruf, all
       const { px, py } = g; g.project(o.x, o.y, 0);
       const d = g.ground(px - g.px, py - g.py), hit = under({ g: Object.assign(g, { room: null }), world: objects, land, map, guests: [], time: 0 }, px, py, [o.x + d[0], o.y + d[1]]);
       assert.ok(hit, `${o.kind} ${o.type ?? ''} nicht zu finden`);
-      assert.ok(describe(hit.o, { world: objects, land, bond }).title);
+      assert.ok(describe(hit.o, { manor: { describe: (q) => ({ title: q.kind, lines: [] }) }, world: objects, land, bond }).title);
       const c = looked[o.kind] ??= [0, 0]; c[0]++; if (hit.o === o) c[1]++;
     }
   }
