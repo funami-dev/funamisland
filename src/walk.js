@@ -107,10 +107,12 @@ export function walkable(objects, land, start) {
   }
   /** Wie viel Platz ist rund um eine Stelle für eine Maschine? */
   const clear = (x, y) => { if (!space) measure(); return space[cellOf(x, y)]; };
-  /** Weg für eine Maschine, die rundum need Kacheln braucht. Kommt sie nicht hin, endet er so nah wie möglich. */
-  function haul(a, b, need) {
+  /** Weg für eine Maschine, die rundum need Kacheln braucht, um avoid {x, y, r} herum. Kommt sie nicht hin, endet er so nah wie möglich. */
+  function haul(a, b, need, avoid = []) {
+    if (![...a, ...b].every(Number.isFinite)) return [];
     if (!space) measure();
-    const ok = (c) => space[c] >= need, from = closest(cellOf(...a), ok), to = closest(cellOf(...b), ok), gx = to % N, gy = Math.floor(to / N);
+    const shy = (x, y) => avoid.some((o) => hypot(o.x - x, o.y - y) < o.r + need);
+    const ok = (c) => space[c] >= need && !(avoid.length && shy(...center(c))), from = closest(cellOf(...a), ok), to = closest(cellOf(...b), ok), gx = to % N, gy = Math.floor(to / N);
     const prev = new Map([[from, -1]]), far = (c) => hypot(c % N - gx, Math.floor(c / N) - gy);
     const cost = new Map([[from, 0]]); // nur jede zweite Zelle, das reicht für grobe Wege und bleibt schnell
     let best = from;
@@ -131,10 +133,10 @@ export function walkable(objects, land, start) {
     }
     const cells = [];
     for (let c = best; c !== -1; c = prev.get(c)) cells.unshift(center(c));
-    const wide = (p, q) => { const n = Math.ceil(hypot(q[0] - p[0], q[1] - p[1]) / 0.15); for (let i = 1; i <= n; i++) if (clear(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n) < need) return false; return true; };
+    const wide = (p, q) => { const n = Math.ceil(hypot(q[0] - p[0], q[1] - p[1]) / 0.15); for (let i = 1; i <= n; i++) { const m = [p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n]; if (clear(...m) < need || shy(...m)) return false; } return true; };
     const out = [];
     for (let i = 0; i < cells.length - 1;) { let j = cells.length - 1; while (j > i + 1 && !wide(cells[i], cells[j])) j = j - i > 40 ? i + ((j - i) >> 1) : j - 1; out.push(cells[j]); i = j; }
-    if (far(best) < 3 && clear(...b) >= need) out.splice(out.length ? -1 : 0, 1, b);
+    if (far(best) < 3 && clear(...b) >= need && !shy(...b)) out.splice(out.length ? -1 : 0, 1, b);
     return out;
   }
   function straight(a, b) {

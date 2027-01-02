@@ -22,6 +22,8 @@ export function cab({ at, world, map, me, saved, save, people, guests, net, now,
   const list = world.filter((o) => o.kind === 'machine'), field = world.find((o) => o.kind === 'crops'), silo = world.find((o) => o.kind === 'silo');
   let gut = cleanGut(saved) ?? found(now(), epoch()), looked = -1e9, stored = 0, dirty = false, parked = '', crop = 0;
   let path = [], auto = null, sent = 0, batch = [], drive = null, warned = ''; // drive: {n, x, y, a, v}, solange man selbst am Steuer sitzt
+  let near0 = Infinity, late = 0, lane0; // größte Annäherung ans Ziel und wie lange sie her ist
+  const skip = new Map(), t0 = () => performance.now(); // Bahnen, auf denen gerade etwas steht, und bis wann man sie auslässt
   const trails = list.map(() => []);
   let homed = false; // selbst schon heimgestellt, die Antwort des Servers ändert dann nichts mehr
 
@@ -32,6 +34,8 @@ export function cab({ at, world, map, me, saved, save, people, guests, net, now,
 
   /** Zeigt Zellen so, wie sie jetzt sind. */
   function show(cells) { for (const i of cells) field.show(i, gut.cells[i], gut.cells[i] < SOWN ? 0 : stage(growth(gut, i, now(), epoch()))); }
+  /** Bauchige Hindernisse für die Wegsuche: die anderen Maschinen. */
+  const bulks = () => list.filter((q) => q !== driving()).flatMap((q) => outline(q.no, q));
   const all = Array.from(gut.cells, (_, i) => i);
   /** Übernimmt Geräte, Ladung und Silo in die Bilder; place: auch die Standorte. */
   function dressed(place) {
@@ -95,7 +99,11 @@ export function cab({ at, world, map, me, saved, save, people, guests, net, now,
     get gut() { return gut; }, machines: list, mine, driving,
     get crop() { return crop; },
     /** Die Maschine, in die man von hier aus steigen kann. */
-    near() { return me.ride || !free() ? null : list.filter((o) => riders(o).length < o.seats.length && outline(o.no, o).some((c) => Math.hypot(c.x - me.x, c.y - me.y) < c.r + REACH)).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0] ?? null; },
+    near() {
+      if (me.ride || !free()) return null;
+      const gap = (o) => Math.min(...outline(o.no, o).map((c) => Math.hypot(c.x - me.x, c.y - me.y) - c.r));
+      return list.filter((o) => gap(o) < REACH && riders(o).length < o.seats.length).sort((a, b) => gap(a) - gap(b))[0] ?? null;
+    },
     board(o) {
       const used = new Set(riders(o).map((p) => p.ride.seat)), seat = o.seats.findIndex((_, i) => !used.has(i));
       if (seat < 0) { hint('Hier sind beide Plätze besetzt.'); return false; }
@@ -107,14 +115,14 @@ export function cab({ at, world, map, me, saved, save, people, guests, net, now,
     /** Der Server hat das Einsteigen abgelehnt oder die Verbindung ist neu. */
     thrown() { drive = null; path = []; auto = null; parked = ''; },
     /** Ziel antippen. */
-    tap([x, y]) { if (!drive) return; auto = null; path = map.haul([drive.x, drive.y], [x, y], MACHINES[drive.n].need); if (!path.length) hint('Da kommt die Maschine nicht hin.'); },
+    tap([x, y]) { if (!drive) return; auto = null; path = map.haul([drive.x, drive.y], [x, y], MACHINES[drive.n].need, bulks()); near0 = Infinity; if (!path.length) hint('Da kommt die Maschine nicht hin.'); },
     get target() { return path.at(-1); },
     /** Knopf „Bahn fahren“. */
     lane() {
       if (!drive) return;
       if (auto) { auto = null; return; }
-      path = []; auto = row(gut, drive, at, now, epoch());
-      if (!auto.lane) { auto = null; hint({ plough: 'Hier gibt es keine Stoppeln mehr.', drill: 'Zum Säen muss erst gepflügt sein.', reap: 'Gerade ist nichts reif.' }[gear(gut.machines[drive.n], drive.n)?.k] ?? 'Dafür braucht der Traktor ein Gerät.'); }
+      path = []; auto = row(gut, drive, at, now, epoch(), (to) => map.haul([drive.x, drive.y], to, MACHINES[drive.n].need, bulks()), (x, y) => t0() < (skip.get(x) ?? 0) || bulks().some((c) => Math.hypot(c.x - at.x - x, c.y - at.y - y) < c.r + 0.9)); near0 = Infinity;
+      if (!auto.lane) { auto = null; hint([...skip.values()].some((v) => v > t0()) ? 'Auf dem Rest steht etwas im Weg.' : { plough: 'Hier gibt es keine Stoppeln mehr.', drill: 'Zum Säen muss erst gepflügt sein.', reap: 'Gerade ist nichts reif.' }[gear(gut.machines[drive.n], drive.n)?.k] ?? 'Dafür braucht der Traktor ein Gerät.'); }
     },
     get busy() { return !!auto; },
     seed() { crop = (crop + 1) % CROPS.length; },
@@ -153,7 +161,10 @@ export function cab({ at, world, map, me, saved, save, people, guests, net, now,
         if (!want && auto) { want = auto.step(); if (!want) { auto = null; } }
         if (!want && path.length) want = chase(drive, path);
         const moved = roll(drive, want, dt, feel.top, map, others) * (drive.v < 0 ? -1 : 1);
-        if (drive.stuck > 1.6 && (auto || path.length)) { auto = null; path = []; hint('Da steht etwas im Weg.'); }
+        // Kommt man dem Ziel lange nicht näher, steht etwas im Weg
+        const aim = path.at(-1) ?? (auto?.goal ?? null), gap = aim ? Math.hypot(aim[0] - drive.x, aim[1] - drive.y) : 0;
+        if (!aim || gap < near0 - 0.3 || gap > near0 + 12 || auto?.lane !== lane0) { near0 = gap; late = 0; lane0 = auto?.lane; } else late += dt;
+        if ((drive.stuck > 1.6 || late > 12) && (auto || path.length)) { if (auto?.lane) skip.set(auto.lane.x, t0() + 30000); auto = null; path = []; late = 0; hint('Da steht etwas im Weg.'); }
         const now2 = touch(gut, drive, at, ms, ep), done = now2.cells.length ? work(gut, drive.n, now2.cells, crop, ms, ep) : [];
         if (done.length) { show(done); batch.push(...done); touched(); }
         if (now2.full && warned !== 'voll') { warned = 'voll'; hint('Der Korntank ist voll. Lade am Silo ab.'); } else if (!now2.full && load(gut.machines[drive.n]) < TANKFUL) warned = '';

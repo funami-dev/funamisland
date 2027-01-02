@@ -195,7 +195,7 @@ export class Island extends DurableObject {
   seated(act, p, now) {
     if (!this.survey?.gut || this.players().some(([, q]) => q.id !== p.id && q.act?.m === act.m && q.act.p === act.p)) return false;
     const s = spot(this.gut.machines[act.m], act.m, this.survey.gut), [c, d] = [Math.cos(s.a), Math.sin(s.a)];
-    return MACHINES[act.m].circles.some(([off]) => Math.hypot(s.x + c * off - p.x, s.y + d * off - p.y) < REACH);
+    return MACHINES[act.m].circles.some(([off, r]) => Math.hypot(s.x + c * off - p.x, s.y + d * off - p.y) - r < REACH + 0.5);
   }
   /** Jemand fährt: Tempo und Lauffläche prüfen, dann die Zellen, die in Reichweite des Geräts liegen. */
   haul(ws, p, msg, now, gone) {

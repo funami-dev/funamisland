@@ -5,12 +5,13 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { fingerprint } from '../src/walk.js';
 import { cleanBeds } from '../src/garden.js';
 import { pack, unpack } from '../src/home.js';
+import { cleanGut, COMBINE, MACHINES, SILO, spot } from '../src/estate.js';
 import { MAX_PLAYERS } from '../src/protocol.js';
 import { far, furnished, island, LOOK } from './hilfe.js';
 
 const { createServer } = await import('vite').catch(() => ({}));
 const skip = createServer ? false : 'erst npm install ausführen';
-const { objects, gate, ferry, map } = island(4242), start = map.nearest(...gate), docks = ferry.docks.map((d) => map.nearest(...d));
+const { objects, gate, ferry, map, gut: farm } = island(4242), start = map.nearest(...gate), docks = ferry.docks.map((d) => map.nearest(...d));
 let vite, base, id, calls = 0;
 
 const post = (query, Origin = base) => fetch(`${base}/api/insel${query}`, { method: 'POST', headers: { Origin } });
@@ -152,6 +153,47 @@ test('Häuser: einziehen, umräumen, umziehen, wiederkommen', { skip }, async ()
   assert.ok(!JSON.stringify([a.log, b.log, c.log, again.log]).match(/a{32}|b{32}/), 'fremde Kennung verraten');
   again.ws.close(); c.ws.close();
 });
+test('Gut: fahren, arbeiten, abladen, mitfahren und Unsinn', { skip }, async () => {
+  const s = spot({ x: null }, COMBINE, farm), near = map.nearest(s.x, s.y + 3.6), yardAt = [farm.x + SILO.x, farm.y - 8.9];
+  const a = await join(near), b = await join(near), c = await join(start);
+  const gut = a.of('gut')[0]; assert.ok(gut, 'Stand des Guts fehlt'); assert.ok(cleanGut(gut));
+  const board = (p, m, place) => p.send({ t: 'tut', act: { m, p: place } });
+  // Zu weit weg, kein Platz dieser Nummer
+  board(c, COMBINE, 0); await until(() => c.of('halt').length, 'Ablehnung aus der Ferne');
+  c.send({ t: 'fahr', x: s.x, y: s.y + 0.2, a: 1.57, w: [0] });
+  // Zwei greifen zugleich nach dem Steuer: einer bekommt es
+  board(a, COMBINE, 0); board(b, COMBINE, 0);
+  await until(() => a.of('halt').length + b.of('halt').length, 'einer muss warten'); await wait(150);
+  const [fahrer, gast] = b.of('halt').length ? [a, b] : [b, a];
+  assert.equal(fahrer.of('halt').length, 0);
+  board(gast, COMBINE, 1); await until(() => fahrer.of('tut').some((m) => m.act?.p === 1), 'Mitfahrer');
+  // Der Mitfahrer lenkt nicht, der Fahrer mäht, alle sehen es
+  gast.send({ t: 'fahr', x: s.x, y: s.y + 0.3, a: 1.57 });
+  const path = map.haul([s.x, s.y], [farm.x - 18.5, farm.y - 5.6], MACHINES[COMBINE].need); let at = [s.x, s.y];
+  const go = async (to, extra = {}) => { for (;;) { const d = Math.hypot(to[0] - at[0], to[1] - at[1]), k = Math.min(1, 0.35 / d); at = [at[0] + (to[0] - at[0]) * k, at[1] + (to[1] - at[1]) * k]; fahrer.send({ t: 'fahr', x: at[0], y: at[1], a: 1.57, ...(k === 1 ? extra : {}) }); await wait(100); if (k === 1) return; } };
+  for (const q of path) await go(q);
+  await go([farm.x - 17.5, farm.y - 7.2], { w: [0, 1, 2, 600, -4, 1.5, 'x', 9999], k: 0 });
+  const hit = await until(() => c.of('fahr').find((m) => m.w), 'Mähen'); assert.deepEqual(hit.w, [0, 1, 2]);
+  await until(() => fahrer.of('feld').length, 'Zurechtweisung für ferne Zellen'); assert.deepEqual(fahrer.of('feld')[0].c.map((q) => q[0]), [600]);
+  assert.equal(c.of('fahr').filter((m) => m.y > s.y + 20).length, 0);
+  // Sprung wird zurückgesetzt, Abladen geht nur am Silo
+  fahrer.send({ t: 'fahr', x: farm.x + 15, y: farm.y, a: 0 });
+  const halt = await until(() => fahrer.of('halt')[0], 'Sprung abgelehnt'); assert.ok(Math.hypot(halt.x - at[0], halt.y - at[1]) < 0.02);
+  fahrer.send({ t: 'hof', a: 'laden', m: COMBINE }); gast.send({ t: 'hof', a: 'heim', m: COMBINE }); gast.send({ t: 'hof', a: 'kuppeln', m: 0, w: 1 });
+  for (const bad of [{ t: 'hof' }, { t: 'hof', a: 'heim', m: 'x' }, { t: 'hof', a: 'heim', m: 99 }, { t: 'fahr' }, { t: 'fahr', x: 'a', y: null, a: {} }]) fahrer.send(bad);
+  board(c, 7, 0); board(c, 0, 9);
+  await wait(300); assert.equal(c.of('hof').length, 0);
+  for (const q of map.haul(at, yardAt, MACHINES[COMBINE].need)) await go(q);
+  fahrer.send({ t: 'hof', a: 'laden', m: COMBINE });
+  const hof = await until(() => c.of('hof')[0], 'Abladen'); assert.equal(hof.yard.silo[0], 3);
+  // Abbruch am Steuer: die Maschine bleibt stehen, der Platz wird frei, der Stand überlebt
+  fahrer.ws.close(); await until(() => gast.of('weg').length, 'Fahrer weg');
+  const d = await join(map.nearest(at[0], at[1] + 3)); const now = cleanGut(d.of('gut')[0]);
+  assert.ok(Math.hypot(now.machines[COMBINE].x - at[0], now.machines[COMBINE].y - at[1]) < 0.02); assert.deepEqual([...now.cells.slice(0, 4)], [0, 0, 0, 2]); assert.equal(now.silo[0], 3);
+  board(d, COMBINE, 0); await until(() => gast.of('tut').some((m) => m.act?.p === 0 && m.id === d.of('da')[0].id), 'neuer Fahrer');
+  d.send({ t: 'hof', a: 'heim', m: COMBINE }); await until(() => gast.of('hof').some((m) => m.a === 'heim'), 'Heimstellen');
+  for (const p of [gast, c, d]) p.ws.close();
+}, { timeout: 60000 });
 test('Neu verbinden und volle Insel', { skip }, async () => {
   const own = (await (await post('?seed=4242')).json()).id, key = 'derselbe-schluessel'; // eigene Insel, damit niemand aus anderen Tests mitzählt
   const old = await join(start, key, own), fresh = await join(start, key, own);

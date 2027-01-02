@@ -21,11 +21,40 @@ export function jam(n, x, y, a, map, others = []) {
 export const outline = (n, { x, y, a }) => MACHINES[n].circles.map(([off, r]) => ({ x: x + cos(a) * off, y: y + sin(a) * off, r }));
 export const person = (o) => ({ x: o.x, y: o.y, r: PERSON });
 
+/** Merkt sich die Stellung. War die Maschine hier schon einmal, fällt die Schleife dazwischen weg. */
+function note(m) {
+  const a = wrap(m.a), i = m.trail.findIndex((p) => Math.abs(p[0] - m.x) < 0.04 && Math.abs(p[1] - m.y) < 0.04 && Math.abs(wrap(p[2] - a)) < 0.06);
+  if (i >= 0 && i < m.trail.length - 3) m.trail.length = i + 1;
+  m.trail.push([m.x, m.y, a]);
+  if (m.trail.length > 1200) m.trail.splice(0, 300);
+}
+
+/**
+ * Setzt auf der eigenen Spur zurück. Wo die Maschine hineinkam, kommt sie so auch wieder heraus:
+ * Die Spur besteht nur aus Stellungen, in denen sie frei stand.
+ */
+function withdraw(m, dt, map, others) {
+  const from = [m.x, m.y];
+  m.v = -1.5; m.stuck = (m.stuck ?? 0) + dt; m.slack = (m.slack ?? 0) + 1.5 * dt;
+  while (m.trail.length) {
+    const [x, y, a] = m.trail.at(-1), far = Math.max(hypot(x - m.x, y - m.y), Math.abs(wrap(a - m.a)) * 0.7);
+    if (far > m.slack) break;
+    if (jam(m.n, x, y, a, map, others) > Math.max(1e-6, jam(m.n, m.x, m.y, m.a, map, others))) { m.trail.length = 0; break; } // da steht inzwischen etwas
+    m.trail.pop(); m.slack -= far;
+    [m.x, m.y, m.a] = [x, y, a];
+  }
+  if (!m.trail.length || hypot(m.x - m.retreat.x, m.y - m.retreat.y) > 2.2) { m.retreat = null; m.v = m.slack = 0; }
+  return hypot(m.x - from[0], m.y - from[1]);
+}
+
 /**
  * Bewegt eine Maschine. m: {n, x, y, a, v}, want: {dir: [dx, dy], pace: 0 bis 1, back} oder null.
  * top: Höchsttempo. Setzt m.stuck, solange es nicht weitergeht.
  */
 export function roll(m, want, dt, top, map, others) {
+  const end = m.trail?.at(-1);
+  if (!end || hypot(end[0] - m.x, end[1] - m.y) > 0.5) { m.trail = []; m.retreat = null; } // neu oder versetzt worden
+  if (m.retreat) { if (want) return withdraw(m, dt, map, others); m.retreat = null; m.v = 0; }
   const goal = want ? atan2(want.dir[1], want.dir[0]) : m.a, off = want ? wrap(goal - m.a) : 0, bend = Math.abs(off);
   // Je enger die Kurve, desto langsamer
   const wish = !want ? 0 : want.back ? -1.3 * want.pace : top * want.pace * (bend > 1.2 ? 0.16 : 1 - 0.7 * bend);
@@ -34,7 +63,7 @@ export function roll(m, want, dt, top, map, others) {
   const from = [m.x, m.y, m.a];
   let left = dt;
   while (left > 1e-6) {
-    const t = Math.min(left, 0.08 / Math.max(1, Math.abs(m.v)));
+    const t = Math.min(left, 0.05 / Math.max(1, Math.abs(m.v)));
     left -= t;
     const turn = want ? Math.max(-TURN * t, Math.min(TURN * t, wrap(goal - m.a))) : 0, deep = jam(m.n, m.x, m.y, m.a, map, others);
     const tries = [[m.v, turn], [m.v, turn * 0.4], ...(want && !want.back ? [[0, turn], [-0.9, turn], [-0.9, 0], [-0.9, -turn], [m.v, -turn], [0.7, 0]] : [[m.v, 0]])];
@@ -46,10 +75,16 @@ export function roll(m, want, dt, top, map, others) {
       return true;
     });
     if (!go) { m.v = 0; break; }
+    const last = m.trail.at(-1);
+    if (!last || hypot(m.x - last[0], m.y - last[1]) > 0.03 || Math.abs(wrap(m.a - last[2])) > 0.03) note(m);
     if (go[0] !== m.v) m.v = Math.max(-0.9, Math.min(go[0], m.v));
   }
   m.a = wrap(m.a);
   const moved = hypot(m.x - from[0], m.y - from[1]);
+  // Eine gute Sekunde lang weder vom Fleck gekommen noch gedreht: auf der eigenen Spur zurück
+  const w = m.wedge;
+  if (!want || !w || hypot(m.x - w.x, m.y - w.y) > 0.3 || Math.abs(wrap(m.a - w.a)) > 0.35) m.wedge = { x: m.x, y: m.y, a: m.a, t: 0 };
+  else if ((w.t += dt) > 1.2) { m.retreat = { x: m.x, y: m.y }; m.wedge = null; m.slack = 0; }
   m.stuck = want && (want.pace > 0) && moved < 0.15 * dt && Math.abs(wrap(m.a - from[2])) < 0.2 * dt ? (m.stuck ?? 0) + dt : 0;
   return moved;
 }
@@ -68,17 +103,17 @@ export function chase(m, path) {
 
 /** Mitten der Bahnen eines Felds ab Mitte des Guts. */
 export const lanes = (f, width) => { const b = fieldBox(f), n = Math.ceil(COLS / width); return Array.from({ length: n }, (_, i) => b.x - COLS / 2 + (i + 0.5) * (COLS / n)); };
-/** Wie viele Zellen sind in Bahn x des Felds f noch zu tun? */
-function todo(gut, f, x, tool, now, epoch) {
+/** Wie viele Zellen sind in Bahn x des Felds f noch zu tun? Mit way nur die, die von y aus in dieser Richtung liegen. */
+function todo(gut, f, x, tool, now, epoch, y = 0, way = 0) {
   let n = 0;
-  for (let i = f * COLS * ROWS; i < (f + 1) * COLS * ROWS; i++) if (Math.abs(cellAt(i)[0] - x) < tool.width / 2 && ready(gut, i, tool.k, now, epoch)) n++;
+  for (let i = f * COLS * ROWS; i < (f + 1) * COLS * ROWS; i++) if (Math.abs(cellAt(i)[0] - x) < tool.width / 2 && (cellAt(i)[1] - y) * way >= 0 && ready(gut, i, tool.k, now, epoch)) n++;
   return n;
 }
 /**
  * Sucht die nächste Bahn für Maschine m {n, x, y, a} (Stelle ab Mitte des Guts). Liefert {f, x, way: 1 | -1, from, to} oder null.
- * except: diese Bahn nicht {f, x}
+ * except: diese Bahn nicht {f, x}; shut(x, y): Steht dort etwas im Weg? Dann beginnt die Bahn am anderen Ende oder fällt aus.
  */
-export function nextLane(gut, m, now, epoch, except = null) {
+export function nextLane(gut, m, now, epoch, except = null, shut = () => false) {
   const tool = gear(gut.machines[m.n], m.n);
   if (!tool) return null;
   let best = null;
@@ -86,28 +121,36 @@ export function nextLane(gut, m, now, epoch, except = null) {
     const b = fieldBox(f), top = b.y - ROWS / 2, end = b.y + ROWS / 2;
     for (const x of lanes(f, tool.width)) {
       if (except && except.f === f && except.x === x) continue;
-      const side = Math.abs(x - m.x), within = m.y > top + 1 && m.y < end - 1 && side < 1;
+      if (shut(x, NaN)) continue; // die ganze Bahn
+      const side = Math.abs(x - m.x), inner = m.y > top + 1 && m.y < end - 1 && side < 1, ahead = sin(m.a) < 0 ? -1 : 1;
       const d = side + (Math.abs(m.x - b.x) > COLS / 2 + 1 ? 12 : 0);
       if ((best && d >= best.d) || !todo(gut, f, x, tool, now, epoch)) continue;
-      const way = within ? (sin(m.a) < 0 ? -1 : 1) : m.y < b.y ? 1 : -1;
+      const within = inner && todo(gut, f, x, tool, now, epoch, m.y + ahead * tool.off, ahead) > 0; // sonst liegt der Rest hinter einem
+      const start = (w) => (w > 0 ? top : end) - w * (tool.off > 0 ? tool.off - 0.9 : 0.3);
+      const first = within ? ahead : m.y < b.y ? 1 : -1, way = within || !shut(x, start(first)) ? first : -first;
+      if (way !== first && shut(x, start(way))) continue;
       // Die Mitte der Maschine steht am Anfang so, dass das Gerät gerade vor dem Feld ist, und am Ende so, dass es die letzte Zelle hatte
-      const edge = way > 0 ? top : end, far = way > 0 ? end : top, lead = tool.off > 0 ? 0.9 : 0.9 + Math.min(0, tool.off + 0.9);
-      best = { d, f, x, way, from: edge - way * (tool.off > 0 ? tool.off - 0.9 : Math.max(lead, 0.3)), to: far - way * (tool.off - 0.35), within };
+      const far = way > 0 ? end : top;
+      best = { d, f, x, way, from: start(way), to: far - way * (tool.off - 0.35), within };
     }
   }
   return best;
 }
-/** Zieht eine Bahn: erst an den Anfang, dort ausrichten, dann gerade durch, danach vor die nächste. Ein Aufruf von step() je Bild liefert want oder null, wenn alles getan ist. */
-export function row(gut, m, at, clock, epoch) {
-  let lane = nextLane(gut, { ...m, x: m.x - at.x, y: m.y - at.y }, clock(), epoch), phase = lane?.within ? 'zieht' : 'hin', turned = false;
+/** Zieht eine Bahn: erst an den Anfang, dort ausrichten, dann gerade durch, danach vor die nächste. Ein Aufruf von step() je Bild liefert want oder null, wenn alles getan ist. route(to) sucht den Weg zu einer fernen Bahn. */
+export function row(gut, m, at, clock, epoch, route = () => [], shut) {
+  let lane = nextLane(gut, { ...m, x: m.x - at.x, y: m.y - at.y }, clock(), epoch, null, shut), phase = lane?.within ? 'zieht' : 'hin', turned = false, path = null;
   return {
     get lane() { return lane; },
     get phase() { return phase; },
+    /** Wohin es gerade geht, in der Welt. */
+    get goal() { return lane && [at.x + lane.x, at.y + (phase === 'zieht' ? lane.to : lane.from)]; },
     step() {
       if (!lane) return null;
       const x = m.x - at.x, y = m.y - at.y, { way } = lane;
       if (phase === 'hin') {
         const dx = lane.x - x, dy = lane.from - y, d = hypot(dx, dy);
+        path ??= d > 5 ? route([at.x + lane.x, at.y + lane.from]) : [];
+        if (path.length && d > 2.5) { const want = chase(m, path); if (want) return want; }
         if (d < 0.22 || (Math.abs(dx) < 0.2 && dy * way > 0 && dy * way < 1)) phase = 'stellt';
         // ist das Ziel gleich hinter einem, setzt man zurück statt zu wenden
         else if (d < 4.5 && Math.abs(dx) < 0.5 && dy * way < 0 && sin(m.a) * way > 0.8) return { dir: [-dx * 0.6, way * d], pace: Math.min(1, d / 0.8 + 0.2), back: true };
@@ -120,7 +163,7 @@ export function row(gut, m, at, clock, epoch) {
       }
       if ((lane.to - y) * way > 0) return { dir: [(lane.x - x) * 1.1, way * 1.4], pace: 1 };
       // Ende der Bahn: schon einmal vor die nächste stellen
-      lane = nextLane(gut, { ...m, x, y }, clock(), epoch, lane); phase = 'hin'; turned = true;
+      lane = nextLane(gut, { ...m, x, y }, clock(), epoch, lane, shut); phase = 'hin'; turned = true; path = null;
       return lane ? this.step() : null;
     },
   };
