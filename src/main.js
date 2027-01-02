@@ -12,6 +12,9 @@ import { purr } from './pets.js';
 import { aim, fetching } from './play.js';
 import { hello, reply } from './greet.js';
 import { tracks } from './tracks.js';
+import { cleanFinds, cleanTide, FINDS, listing, message, room as spare, shore, turn as tideTurn, washed, WISHES } from './beach.js';
+import { meteor, streak } from './stars.js';
+import { find as findObject } from './objects/finds.js';
 import { describe, under } from './inspect.js';
 import { createSky, forecast, FROZEN, WEATHER } from './weather.js';
 import { approach, seasonAt, seasonOf, SEASONS } from './season.js';
@@ -47,7 +50,7 @@ const FRAME_IDLE = 1000 / 30; // für Wind und Rauch reicht weniger, das schont 
 const TURN_MS = 420;
 // Obergrenze beim Herauszoomen, auf Geräten mit Touchbedienung vorsichtiger
 const MAX_PIXELS = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 2.4e6;
-const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', POST = 'funamisland.post', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen';
+const STORE = 'funamisland.seed', LOOK = 'funamisland.figur', NEWER = 'funamisland.neu', TON = 'funamisland.ton', HOME = 'funamisland.haus', PURSE = 'funamisland.beutel', OWN = 'funamisland.kennung', BASKET = 'funamisland.korb', POST = 'funamisland.post', INVITED = 'funamisland.einladung', SEEDS = 'funamisland.samen', FOUND = 'funamisland.fund', TIDES = 'funamisland.strand';
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } }; // kein Speicher: nichts gemerkt
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht */ } };
 
@@ -97,7 +100,7 @@ function build(seed, keep = true) {
   map = walkable(made.objects, land, made.gate);
   me = player(state.look, map, state.me ?? made.gate);
   spots = places(made.objects);
-  world = [...made.objects, me];
+  world = [...made.objects, me]; sands = null; heading = null; star = null;
   folk = made.objects.filter((o) => o.kind === 'villager'); beasts = made.objects.filter((o) => o.kind === 'pet'); patches = made.objects.filter((o) => o.kind === 'garden'); callers = made.objects.find((o) => o.kind === 'clockwork'); grown = 0; stroke = visit = null; toys.clear();
   ferries = world.filter((o) => o.type === 'ferry'); boarding = fitted = null;
   line = made.ferry && { ...made.ferry, ...timetable(made.ferry) };
@@ -119,10 +122,17 @@ const lair = () => (shared ? shared.nest : nest);
 let basket = cleanBasket(null); // die Ernte, siehe harvest.js
 try { basket = cleanBasket(JSON.parse(recall(BASKET))); } catch { /* unlesbar: leerer Korb */ }
 const keepBasket = () => remember(BASKET, JSON.stringify(basket));
+let found = cleanFinds(null), tide = cleanTide(null); // Funde vom Strand und was heute daliegt, siehe beach.js
+try { found = cleanFinds(JSON.parse(recall(FOUND))); tide = cleanTide(JSON.parse(recall(TIDES))); } catch { /* unlesbar: von vorn */ }
+const keepFound = () => remember(FOUND, JSON.stringify(found)), keepTide = () => remember(TIDES, JSON.stringify(tide));
 const decor = decorator($('decor'), {
   apply: (items) => { furnish(ownHouse(), items); lodge(); }, hint: (text) => hint(text),
   save: (items) => { lair().items = items.map((o) => ({ ...o })); if (shared) report(400); else remember(HOME, JSON.stringify(nest)); },
-  stock: { count: (k) => basket[k], take: (k) => { const ok = take(basket, [k]); keepBasket(); return ok; }, give: (k) => { put(basket, k); keepBasket(); } },
+  stock: {
+    count: (k) => basket[k] ?? found[k],
+    take: (k) => { if (k in found) { if (!found[k]) return false; found[k]--; keepFound(); return true; } const ok = take(basket, [k]); keepBasket(); return ok; },
+    give: (k) => { if (k in found) { if (spare(found, k)) found[k]++; keepFound(); } else { put(basket, k); keepBasket(); } },
+  },
   done: () => { if (shared?.late) report(0); document.body.classList.remove('decor'); state.zoom = wide; resize(); follow(); canvas.focus(); },
 });
 const vacant = () => world.filter((o) => o.type === 'home');
@@ -445,6 +455,68 @@ patch.querySelector('[data-leave-patch]').onclick = leavePatch;
 addEventListener('keydown', (e) => { if (e.key === 'Escape') leavePatch(); });
 
 // --- Suppe kochen am eigenen Ofen und Blumen verschenken, siehe harvest.js ----
+
+// --- Strandgut und Sternschnuppen, siehe beach.js und stars.js ----
+
+let sands = null, strand = 0, heading = null, star = null; // Stellen am Strand; wann wieder nach der Flut gesehen wird; Fund, zu dem man gerade geht; letzte Sternschnuppe {id, until, wished}
+const bottle = $('bottle');
+/** Legt den Strand neu aus. */
+function strew() {
+  sands ??= shore(land, map, HALF);
+  world = world.filter((o) => o.kind !== 'find');
+  for (const o of washed(sands, state.seed, tide.n, tide.stars)) if (!tide.got.includes(o.i)) world.push(findObject({ ...o, z: land.height(o.x, o.y) }));
+}
+function beachNote(here, now) {
+  if (now > strand) {
+    strand = now + 1000;
+    const was = tide.stars, news = tideTurn(tide, { isle: `${shared ? shared.epoch : 'allein'}:${state.seed}`, hours: now24(), now: Date.now(), fixed: !!shared });
+    if (news) keepTide();
+    if (news === 'new' || !sands) strew();
+    if (news === 'new' && tide.stars) hint(tide.stars === 1 ? 'Irgendwo am Strand glitzert etwas.' : 'Irgendwo am Strand glitzert es.');
+  }
+  const o = here || me.ride || decor.on ? null : findHere();
+  $('lift').hidden = !o;
+  if (o) setText($('lift'), `${o.name} aufheben`);
+  if (heading && (!world.includes(heading) || (!me.target && !me.moving && o !== heading))) heading = null;
+  if (heading && o === heading && !me.moving) pickUp(o);
+  if (!bottle.hidden && me.moving) leaveBottle();
+
+  const fall = here ? null : meteor(now24(), state.seed + (shared ? 0 : tide.n), sky.cover);
+  if (fall) {
+    if (fall.id !== star?.id) { star = { id: fall.id, until: now + 8000, wished: false }; audio?.glint(null, true); }
+    g.project(state.x, state.y, 0);
+    streak(g, fall, state.seed, g.pc + 40, calm.matches);
+  }
+  $('wish').hidden = !star || star.wished || now > star.until || !!here || !!me.ride || tide.wish >= WISHES;
+}
+/** Fund, neben dem man steht. */
+function findHere() {
+  let best = null, least = 0.9;
+  for (const o of world) if (o.kind === 'find') { const d = Math.hypot(o.x - me.x, o.y - me.y); if (d < least) { least = d; best = o; } }
+  return best;
+}
+function pickUp(o) {
+  heading = null;
+  if (!spare(found, o.k)) { hint(`Mehr ${FINDS[o.k].n} kannst du nicht tragen.`); return; }
+  found[o.k]++; tide.got.push(o.i); keepFound(); keepTide();
+  world = world.filter((q) => q !== o); audio?.glint([o.x, o.y], o.k === 'star');
+  if (o.k === 'bottle') {
+    const { from, text } = message(state.seed, tide.n);
+    setText(bottle.querySelector('[data-from]'), `Flaschenpost von ${from}`); setText(bottle.querySelector('[data-text]'), text);
+    showBox(null); held.clear(); bottle.hidden = false; document.body.classList.add('buying'); follow(); me.walkTo([me.x, me.y]);
+    bottle.querySelector('button').focus({ preventScroll: true });
+  } else hint(o.k === 'star' ? 'Ein Sternsplitter! Er leuchtet auch bei dir zu Hause.' : `Gesammelt: ${listing(found)}`);
+}
+function leaveBottle() { if (bottle.hidden) return; bottle.hidden = true; document.body.classList.remove('buying'); if (bottle.contains(document.activeElement)) canvas.focus(); }
+bottle.querySelector('button').onclick = leaveBottle;
+addEventListener('keydown', (e) => { if (e.key === 'Escape') leaveBottle(); });
+$('lift').onclick = () => { const o = findHere(); if (o) pickUp(o); if (bottle.hidden) canvas.focus(); };
+$('wish').onclick = () => {
+  if (!star || star.wished || tide.wish >= WISHES) return;
+  star.wished = true; tide.wish++; keepTide(); me.walkTo([me.x, me.y]);
+  say(me, 'Ich wünsche mir … ach, das verrate ich nicht.', true); audio?.glint([me.x, me.y], true);
+  hint('Dein Wunsch ist unterwegs. Schau morgen früh am Strand nach.'); canvas.focus();
+};
 
 let sipping = 0, giving = 0, near = null, gifts = 0; // bis wann Teller und Strauß zu sehen sind; wen man gerade gegrüßt hat
 /** Ofen, vor dem man in einem bewohnten Haus steht. */
@@ -921,7 +993,7 @@ function draw(now) {
   here?.sweep(); playNote(now); shopNote(here, now); for (const toy of toys.values()) toy.draw(g, now); // erst jetzt steht fest, wer im Raum ist
   snow.step(dt, [me, ...others, ...folk, ...beasts], { snow: year.snow, rain: sky.rain, land, map, eye: [state.x, state.y] });
   if (year.snow > 0) { snow.beasts(g, year.snow, world, land, env); snow.draw(g, year.snow); }
-  decor.draw(g);
+  decor.draw(g); beachNote(here, now);
   g.render(env);
   if (!$('chartBox').hidden) drawMap(g, world, land, midX, midY, { x: state.x, y: state.y, season: year, goal: inviter()?.who.house }, me, others);
   friendsNear(now); inform(now);
@@ -1354,6 +1426,8 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   }
   if (person?.kind === 'villager' || person?.kind === 'pet') { approachTo(person); return; }
   if (me.ride && !ashore()) return;
+  heading = null;
+  if (person?.kind === 'find') { boarding = null; me.walkTo(map.nearest(person.x, person.y)); heading = person; follow(); return; }
   const ferry = ferries.find((f) => f.dock !== null && [0.2, 0.6, 1].some((up) => f.covers(...[0, 1].map((i) => p[i] + g.F[i] / g.F[2] * (up - SEA)))));
   boarding = ferry ?? null;
   if (ferry) { me.walkTo(map.nearest(...line.docks[ferry.dock])); follow(); return; }

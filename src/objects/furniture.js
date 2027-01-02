@@ -14,7 +14,7 @@ const lid = (b, f, w, d) => quad(b, f, [-w / 2, -d / 2, CUT - 0.005], [w, 0, 0],
 
 /**
  * w, d: Stellfläche; h: Höhe; flat: man kann darauf stehen und etwas darüberstellen; soft: man kann hindurchgehen.
- * top: so hoch liegt die Platte, darauf passt, was small ist; bloom: braucht einen Strauß dieser Art aus dem Garten.
+ * top: so hoch liegt die Platte, darauf passt, was small ist; bloom: braucht einen Strauß dieser Art aus dem Garten, find: einen Fund vom Strand.
  * spot: Platz zum Sitzen oder Liegen; lights, candles, fires: [x, y, ...] wie in room.js.
  */
 export const FURNITURE = {
@@ -132,5 +132,21 @@ for (const [k, [bloom, name, flower]] of Object.entries(BLOOMS)) FURNITURE[k] = 
       flower(b, f.at([x, y, z]));
     }
   },
+};
+// Fundstücke vom Strand, jedes auf einer kleinen Schale; die Farbe ist die der Schale
+const ray = (b, f, n, reach, z, ramp, amb) => { for (let i = 0; i < n; i++) for (const t of [0.2, 0.45, 0.7, 1]) b.addBall(...f.at([cos(i * 6.2832 / n + 0.3) * reach * t, sin(i * 6.2832 / n + 0.3) * reach * t, z]), 0.036 - t * 0.016, ramp, amb + t * 0.12); };
+const BEACH = {
+  cockle: ['cockle', 'Herzmuschel', 0.16, (b, f) => { for (let i = -2; i <= 2; i++) for (const t of [0, 0.05, 0.1]) b.addBall(...f.at([i * (0.014 + t * 0.16), 0.05 - t, 0.075 + t * 0.35]), 0.03, RAMP.blossom, i % 2 ? 0.36 : 0.58); }],
+  snail: ['snail', 'Schneckenhaus', 0.2, (b, f) => { for (let i = 0; i < 16; i++) { const a = i * 0.62, r = 0.075 - i * 0.0045; b.addBall(...f.at([cos(a) * r, 0, 0.12 + sin(a) * r]), 0.045 - i * 0.0018, RAMP.sand, i % 3 ? 0.62 : 0.3); } }],
+  scallop: ['scallop', 'Jakobsmuschel', 0.2, (b, f) => { for (let i = -3; i <= 3; i++) for (const t of [0.03, 0.08, 0.13]) b.addBall(...f.at([sin(i * 0.28) * t, 0, 0.055 + cos(i * 0.28) * t]), 0.014 + t * 0.1, RAMP.tile, i % 2 ? 0.34 : 0.58); }],
+  starfish: ['starfish', 'Seestern', 0.12, (b, f) => { b.addBall(...f.at([0, 0, 0.065]), 0.045, RAMP.tile, 0.5); ray(b, f, 5, 0.11, 0.06, RAMP.tile, 0.36); }],
+  seaglass: ['glass', 'Meerglas', 0.14, (b, f) => { for (const [x, y, z, r, ramp] of [[-0.04, 0, 0.065, 0.045, RAMP.glass], [0.045, 0.03, 0.06, 0.038, RAMP.leaf], [0.02, -0.05, 0.06, 0.04, RAMP.paint], [0.01, 0, 0.1, 0.036, RAMP.glass]]) b.addBall(...f.at([x, y, z]), r, ramp, 0.62); }],
+  flotsam: ['wood', 'Treibholz', 0.24, (b, f) => { for (let i = 0; i <= 12; i++) { const t = i / 12; b.addBall(...f.at([-0.1 + t * 0.2, 0.03 - t * 0.05, 0.07 + t * 0.09]), 0.034 - t * 0.014, RAMP.path, i % 4 ? 0.42 : 0.24); } for (const t of [0, 0.5, 1]) b.addBall(...f.at([0.01 - t * 0.04, 0, 0.12 + t * 0.09]), 0.02 - t * 0.008, RAMP.path, 0.36); }],
+  flask: ['bottle', 'Flaschenpost', 0.3, (b, f) => { round(b, f, [0, 0], 0.03, 0.26, (z) => (z < 0.17 ? 0.065 : 0.028), (a, z, out) => set(out, z > 0.07 && z < 0.15 ? RAMP.white : RAMP.leaf, z > 0.07 && z < 0.15 ? 0.5 : 0.34), { sides: 8, cap: [RAMP.leaf, 0.3] }); b.addBall(...f.at([0, 0, 0.27]), 0.026, RAMP.umber, 0.4); }],
+  starlight: ['star', 'Sternsplitter', 0.28, (b, f) => { b.addBall(...f.at([0, 0, 0.15]), 0.05, RAMP.glow, 0.95); for (let i = 0; i < 5; i++) for (const t of [0.5, 0.8, 1.1]) b.addBall(...f.at([sin(i * 1.2566) * 0.1 * t, 0, 0.15 + cos(i * 1.2566) * 0.1 * t]), 0.036 - t * 0.02, RAMP.glow, 0.9 - t * 0.2); }],
+};
+for (const [k, [find, name, h, draw]] of Object.entries(BEACH)) FURNITURE[k] = {
+  name, find, small: true, w: 0.25, d: 0.25, h, ...(k === 'starlight' && { lights: [[0, 0, 2.2]] }),
+  draw(b, f, c) { round(b, f, [0, 0], 0, 0.035, (z) => 0.1 + z, (a, z, out) => set(out, c, 0.36), { sides: 10, cap: [c, 0.46] }); draw(b, f); },
 };
 export const KINDS = Object.keys(FURNITURE);

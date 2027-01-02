@@ -326,6 +326,17 @@ Die Ernte kommt in einen Korb (`src/harvest.js`, gemerkt im Browser als `funamis
 - Bewohner schreiben zum Einzug, als Dank für Blumen, Suppe und Besuche, vor einem Fest oder einfach so. Diese Briefe entstehen im Browser und bleiben dort (`funamisland.post`, höchstens 20).
 - Auf gemeinsamen Inseln wirft man anderen Zettel ein, auch wenn sie nicht da sind (Nachricht `zettel`). Der Server hebt höchstens acht je Haus auf, drei je Absender, schickt sie nur dem Besitzer und vergisst sie, sobald dessen Browser sie hat (Nachricht `post`).
 
+## Strandgut und Sternschnuppen
+
+Jeden Morgen um fünf spült die Flut Neues an: Muscheln, Seesterne, Meerglas, Treibholz und manchmal eine Flaschenpost. Die Regeln stehen in `src/beach.js`, die Bilder in `src/objects/finds.js`.
+
+- `washed()` würfelt aus Startwert und Tag, was wo liegt. Auf gemeinsamen Inseln liegt für alle dasselbe da, aber jeder findet seins: Der Server weiß nichts davon.
+- Der Browser merkt sich den Beutel (`funamisland.fund`) und was schon aufgehoben ist (`funamisland.strand`). Allein beginnt jeder Besuch am ersten Tag, darum zählt `turn()` die Morgen selbst mit.
+- Jeder Fund lässt sich zu Hause hinstellen (`find` in `furniture.js`). Ein neuer Fund braucht Einträge in `FINDS`, `LOOKS` und `BEACH`.
+- Die Grüße in der Flaschenpost sind erfunden, sie kommen nicht von anderen Spielern.
+
+**Sternschnuppen** (`src/stars.js`) ziehen in klaren Nächten durchs Bild, in jeder fünften Nacht besonders viele. Wer sich etwas wünscht, findet am nächsten Morgen einen leuchtenden Sternsplitter am Strand, höchstens drei je Nacht.
+
 ## Bäckerei
 
 In jeder Bäckerei kann man einkaufen, solange dort jemand verkauft. `src/bakery.js` enthält Waren (`GOODS`), Geldbeutel und die Sätze des

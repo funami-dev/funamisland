@@ -3,11 +3,12 @@ import { RAMP } from './palette.js';
 import { COLORS, FURNITURE, KINDS } from './objects/furniture.js';
 import { carries, fits, lift, MOST, nearest, size, snap, SPACE } from './home.js';
 
+const source = (k) => FURNITURE[k].bloom ?? FURNITURE[k].find; // davon braucht man eins, um es hinzustellen
 const CUT = 0.5; // an den vorderen Wänden sind Möbel in dieser Höhe abgeschnitten (room.js)
 
 /**
  * bar: Leiste aus index.html. apply(items): neue Einrichtung zeigen, save(items): merken, hint(text): Hinweis.
- * stock: Sträuße im Korb, count(Art), take(Art) und give(Art). done() wird nach dem Schließen gerufen.
+ * stock: Sträuße im Korb und Funde vom Strand, count(Art), take(Art) und give(Art). done() wird nach dem Schließen gerufen.
  */
 export function decorator(bar, { apply, save, hint, stock, done }) {
   const $ = (name) => bar.querySelector(`[data-${name}]`), list = $('list');
@@ -16,7 +17,7 @@ export function decorator(bar, { apply, save, hint, stock, done }) {
   const entries = KINDS.map((k) => [k, Object.assign(document.createElement('button'), { type: 'button', textContent: FURNITURE[k].name, onclick: () => add(k) })]);
   list.append(...entries.map(([, b]) => b));
   const open = (on) => {
-    for (const [k, b] of entries) { const { bloom, name } = FURNITURE[k]; if (bloom) { b.hidden = !stock.count(bloom); b.textContent = `${name.replace('Vase mit ', '')} (${stock.count(bloom)})`; } }
+    for (const [k, b] of entries) { const from = source(k); if (from) { b.className = 'long'; b.hidden = !stock.count(from); b.textContent = `${FURNITURE[k].name.replace('Vase mit ', '').replace(/^(Herz|Schnecken|Jakobs|Meer|Treib|Flaschen|Stern|Sonnen)(?=\p{Ll}{4})/u, '$1\u00AD')} (${stock.count(from)})`; } }
     list.hidden = !on; $('new').setAttribute('aria-expanded', on);
   };
   function show() {
@@ -27,10 +28,10 @@ export function decorator(bar, { apply, save, hint, stock, done }) {
   function change() { apply(items); save(items); show(); }
   function add(k) {
     if (items.length >= MOST) { hint(`Mehr als ${MOST} Möbel passen nicht hinein.`); return; }
-    const { bloom, small, wall } = FURNITURE[k], it = { k, x: 0, y: 0, r: 0, c: bloom ? COLORS.findIndex(([n]) => n === 'Weiß') : chosen?.c ?? 0 };
+    const { small, wall } = FURNITURE[k], from = source(k), it = { k, x: 0, y: 0, r: 0, c: from ? COLORS.findIndex(([n]) => n === 'Weiß') : chosen?.c ?? 0 };
     const table = small && items.find((o) => FURNITURE[o.k].top), at = table ? nearest(items, it, table.x, table.y) : nearest(items, it, 0, wall ? SPACE.B : -1.7); // Vasen auf den Tisch, Regal und Ofen gleich an die Wand
     if (!at) { hint('Dafür ist kein Platz mehr.'); return; }
-    if (bloom && !stock.take(bloom)) return;
+    if (from && !stock.take(from)) return;
     items.push(Object.assign(it, at)); chosen = it; open(false); change();
   }
   function turn() {
@@ -39,7 +40,7 @@ export function decorator(bar, { apply, save, hint, stock, done }) {
     Object.assign(chosen, next, at); change();
   }
   function paint() { chosen.c = (chosen.c + 1) % COLORS.length; change(); }
-  function away() { const { bloom } = FURNITURE[chosen.k]; if (bloom) stock.give(bloom); items = items.filter((o) => o !== chosen); chosen = null; change(); $('new').focus(); }
+  function away() { const from = source(chosen.k); if (from) stock.give(from); items = items.filter((o) => o !== chosen); chosen = null; change(); $('new').focus(); }
   /** Rückt das gewählte Möbel in die Nähe von (x, y), sofern dort Platz ist. */
   function move(x, y) {
     const at = snap(chosen, x, y);
